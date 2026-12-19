@@ -1,0 +1,6 @@
+{
+  "name": "LavePro CI",
+  "description": "ERP de gestion de station de lavage automobile en Côte d'Ivoire : baies, tickets, laveurs, plans d'abonnement et espace Super Admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
