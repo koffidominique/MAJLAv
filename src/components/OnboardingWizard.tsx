@@ -19,7 +19,7 @@ import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, CASH_ONLY_PAYMENTS } from '
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
-import { onboardingSchema, stationSchema, washerSchema } from '../lib/validation/schemas';
+import { onboardingSchema, stationSchema, washerSchema, withCiPhoneFallback } from '../lib/validation/schemas';
 
 export interface OnboardingSubmission {
   station: {
@@ -87,7 +87,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const [stationPhone, setStationPhone] = useState(user.phone || '+225 07 ');
   const [openingHours, setOpeningHours] = useState('07:00 - 20:00');
   const [managerName, setManagerName] = useState('');
-  const [managerPhone, setManagerPhone] = useState('+225 ');
+  const [managerPhone, setManagerPhone] = useState('');
   const [commissionRate, setCommissionRate] = useState(20);
 
   // Step 2: Bays configuration
@@ -175,7 +175,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
         phone: stationPhone,
         openingHours: openingHours.trim() || '07:00 - 20:00',
         managerName: managerName.trim() || user.fullName,
-        managerPhone: managerPhone.trim() || stationPhone,
+        managerPhone: withCiPhoneFallback(managerPhone, stationPhone),
         commissionRate,
       });
       if (!validation.success) {
@@ -214,7 +214,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
           phone: stationPhone.trim(),
           openingHours: openingHours.trim() || '07:00 - 20:00',
           managerName: managerName.trim() || user.fullName,
-          managerPhone: managerPhone.trim() || stationPhone.trim(),
+          managerPhone: withCiPhoneFallback(managerPhone, stationPhone),
           commissionRate,
         },
         bays: builtBays,
