@@ -62,6 +62,23 @@ end;
 $$;
 
 select set_config('request.jwt.claim.sub', '21111111-1111-4111-8111-111111111111', true);
+
+-- PostgREST insert(...).select('id') utilise RETURNING. Le propriétaire doit
+-- pouvoir lire la nouvelle ligne pendant cette opération, pas seulement après.
+do $$
+declare
+  v_station_id uuid;
+begin
+  insert into public.stations (owner_id, name, commune, city, phone) values (
+    '21111111-1111-4111-8111-111111111111',
+    'P2 RLS RETURNING Station', 'Cocody', 'Abidjan', '0700000007'
+  ) returning id into v_station_id;
+  if v_station_id is null then
+    raise exception 'TEST_FAILED: INSERT RETURNING sans identifiant';
+  end if;
+end;
+$$;
+
 do $$
 begin
   if (select count(*) from public.washer_daily_stats
