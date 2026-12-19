@@ -15,6 +15,8 @@ import {
   FCFA_MESSAGE,
   optionalCiPhoneSchema,
   CI_PHONE_MESSAGE,
+  stationSchema,
+  withCiPhoneFallback,
 } from '../src/lib/validation/schemas.ts';
 import { resolvePermissions } from '../src/lib/permissions.ts';
 import { setupPwaNotifications, showPwaNotification } from '../src/lib/pwaNotifications.ts';
@@ -85,6 +87,23 @@ test('P1 runtime: validations métier et permissions', async (t) => {
     assert.equal(nullAmount.success, false);
     assert.equal(nullAmount.error?.issues[0]?.message, FCFA_MESSAGE);
     assert.equal(fcfAmountSchema.safeParse('2500').data, 2500);
+  });
+
+  await t.test('onboarding réutilise le téléphone station pour un gérant vide', () => {
+    const stationPhone = '+225 05 00 00 00 00';
+    const validation = stationSchema.safeParse({
+      name: 'Station test',
+      city: 'Abidjan',
+      commune: 'Cocody',
+      phone: stationPhone,
+      openingHours: '07:00 - 20:00',
+      managerName: 'Gérant test',
+      managerPhone: withCiPhoneFallback('+225 ', stationPhone),
+      commissionRate: 20,
+    });
+    assert.equal(validation.success, true);
+    assert.equal(withCiPhoneFallback('', stationPhone), stationPhone);
+    assert.equal(withCiPhoneFallback('+225 07', stationPhone), '+225 07');
   });
 
   await t.test('rôles et plans restent centralisés', () => {

@@ -16,6 +16,12 @@ export function isValidCiPhone(value: string): boolean {
   return /^0[1-9]\d{8}$/.test(normalizeCiPhone(clean));
 }
 
+/** Use a fallback only for an empty or country-code-only optional phone field. */
+export function withCiPhoneFallback(value: string, fallback: string): string {
+  const clean = value.trim();
+  return !clean || clean === '+225' ? fallback.trim() : clean;
+}
+
 export function normalizePlate(value: string): string {
   return value.trim().toUpperCase().replace(/\s+/g, ' ');
 }
