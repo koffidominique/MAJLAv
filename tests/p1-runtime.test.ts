@@ -19,6 +19,7 @@ import {
   withCiPhoneFallback,
 } from '../src/lib/validation/schemas.ts';
 import { resolvePermissions } from '../src/lib/permissions.ts';
+import { parseRouteHash } from '../src/router/types.ts';
 import { setupPwaNotifications, showPwaNotification } from '../src/lib/pwaNotifications.ts';
 import type { ERPDatabase, UserAccount } from '../src/types.ts';
 
@@ -117,6 +118,19 @@ test('P1 runtime: validations métier et permissions', async (t) => {
     assert.equal(cashier.canCollectPayment, true);
     assert.equal(cashier.canManageStations, false);
     assert.equal(resolvePermissions(user('super_admin')).canAccessWebmaster, true);
+  });
+
+  await t.test('routes Webmaster pour chaque écran', () => {
+    const clients = parseRouteHash('#/webmaster/clients');
+    assert.equal(clients.name, 'webmaster');
+    if (clients.name === 'webmaster') {
+      assert.equal(clients.tab, 'clients');
+      assert.equal(clients.path, '/webmaster/clients');
+    }
+    const payments = parseRouteHash('#/webmaster/payments');
+    if (payments.name === 'webmaster') assert.equal(payments.tab, 'payments');
+    const consoleRoute = parseRouteHash('#/webmaster');
+    if (consoleRoute.name === 'webmaster') assert.equal(consoleRoute.tab, 'console');
   });
 });
 

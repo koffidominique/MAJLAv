@@ -39,8 +39,9 @@ import { isCashSubscriptionRequest } from '../lib/cashSubscriptionUtils';
 
 export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit' | 'password';
 
-interface Props {
+export interface SuperAdminViewProps {
   initialTab?: SuperAdminTab;
+  embedded?: boolean;
   users: UserAccount[];
   stations: Station[];
   requests: SubscriptionRequest[];
@@ -63,6 +64,7 @@ interface Props {
 
 export function SuperAdminView({
   initialTab = 'requests',
+  embedded = false,
   users,
   stations,
   requests,
@@ -81,7 +83,7 @@ export function SuperAdminView({
   onExtendTrial,
   onReplySupport,
   onUpdateSupportStatus,
-}: Props) {
+}: SuperAdminViewProps) {
   const [tab, setTab] = useState<SuperAdminTab>(initialTab);
   useEffect(() => setTab(initialTab), [initialTab]);
   const [adminNote, setAdminNote] = useState<Record<string, string>>({});
@@ -161,7 +163,7 @@ export function SuperAdminView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div hidden={embedded} className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 mb-1">
             <ShieldCheck className="h-4 w-4" />
@@ -223,7 +225,7 @@ export function SuperAdminView({
       {actionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{actionError}</p>}
 
       {/* KPI Row */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <section hidden={embedded} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="surface-elevated rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Revenus mensuels (MRR)</span>

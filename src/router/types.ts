@@ -19,7 +19,8 @@ export const OWNER_TABS = [
 ] as const;
 
 export type OwnerTab = (typeof OWNER_TABS)[number];
-export type WebmasterTab = 'console' | 'audit';
+export type WebmasterTab = 'console' | 'audit' | 'dashboard' | 'clients' | 'payments' | 'support' | 'access' | 'password';
+export type WebmasterPath = '/webmaster' | `/webmaster/${Exclude<WebmasterTab, 'console'>}`;
 
 export type AppRoute =
   | { name: 'home'; path: '/' }
@@ -29,7 +30,7 @@ export type AppRoute =
   | { name: 'verify-email'; path: '/verify-email' }
   | { name: 'invite'; path: `/invite/${string}`; token: string }
   | { name: 'legal'; path: '/legal'; section: LegalSection }
-  | { name: 'webmaster'; path: '/webmaster' | '/webmaster/audit'; tab: WebmasterTab }
+  | { name: 'webmaster'; path: WebmasterPath; tab: WebmasterTab }
   | { name: 'app'; path: `/app/${OwnerTab}`; tab: OwnerTab }
   | { name: 'not-found'; path: string };
 
@@ -80,10 +81,13 @@ export function parseRouteHash(hash: string): AppRoute {
     }
   }
   if (segments[0] === 'webmaster') {
+    const requestedTab = segments[1] as WebmasterTab;
+    const tabs: WebmasterTab[] = ['audit', 'dashboard', 'clients', 'payments', 'support', 'access', 'password'];
+    const tab = tabs.includes(requestedTab) ? requestedTab : 'console';
     return {
       name: 'webmaster',
-      path: segments[1] === 'audit' ? '/webmaster/audit' : '/webmaster',
-      tab: segments[1] === 'audit' ? 'audit' : 'console',
+      path: (tab === 'console' ? '/webmaster' : `/webmaster/${tab}`) as WebmasterPath,
+      tab,
     };
   }
   if (segments[0] === 'app' && isOwnerTab(segments[1]) && segments.length === 2) {
