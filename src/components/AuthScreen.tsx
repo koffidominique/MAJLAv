@@ -28,6 +28,7 @@ import {
   StaggerItem,
 } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAInstallButton';
+import { EmailAvatar } from './EmailAvatar';
 import { getAuthRoute, getRequestedPlan } from '../lib/publicRoutes';
 import { emailSchema, loginSchema, registerSchema } from '../lib/validation/schemas';
 import { useOptionalAppRouter } from '../router';
@@ -519,6 +520,23 @@ export function AuthScreen({
                     onSubmit={handleRegisterSubmit}
                     className="mt-5 space-y-3.5"
                   >
+                    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+                      <EmailAvatar
+                        email={regEmail}
+                        name={fullName}
+                        size={96}
+                        className="h-11 w-11 shrink-0 rounded-full border border-slate-200 bg-white object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800">Avatar de votre compte</p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                          {emailSchema.safeParse(regEmail).success
+                            ? 'Votre avatar Gravatar sera associé à cette adresse e-mail.'
+                            : 'Saisissez une adresse e-mail valide pour charger votre avatar.'}
+                        </p>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
