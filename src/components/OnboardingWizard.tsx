@@ -73,6 +73,14 @@ const BAY_TYPE_OPTIONS: { value: Bay['type']; label: string; minutes: number }[]
 
 export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const plan = PLANS[user.plan];
+  const bayCountOptions = [2, 3, 4, 6].filter(
+    (count) => plan.maxBays === -1 || count <= plan.maxBays
+  );
+  const isBayCountValid = (count: number) =>
+    Number.isInteger(count) && count > 0 && (plan.maxBays === -1 || count <= plan.maxBays);
+  const bayQuotaMessage = plan.maxBays === -1
+    ? 'Le nombre de baies est invalide.'
+    : `Votre plan ${plan.name} autorise ${plan.maxBays} baies maximum.`;
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +99,9 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const [commissionRate, setCommissionRate] = useState(20);
 
   // Step 2: Bays configuration
-  const [bayCount, setBayCount] = useState<number>(Math.min(3, plan.maxBays > 0 ? plan.maxBays : 3));
+  const [bayCount, setBayCount] = useState<number>(
+    bayCountOptions.includes(3) ? 3 : bayCountOptions[0] ?? 1
+  );
   const [bayTypeList, setBayTypeList] = useState<Bay['type'][]>([
     'haute_pression',
     'standard',
@@ -123,6 +133,11 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   };
 
   const handleBayCountChange = (count: number) => {
+    if (!isBayCountValid(count)) {
+      setError(bayQuotaMessage);
+      return;
+    }
+    setError(null);
     setBayCount(count);
     setBayTypeList((prev) => {
       const next = [...prev];
@@ -167,6 +182,10 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
 
   const goNext = () => {
     setError(null);
+    if (step === 2 && !isBayCountValid(bayCount)) {
+      setError(bayQuotaMessage);
+      return;
+    }
     if (step === 1) {
       const validation = stationSchema.safeParse({
         name: stationName,
@@ -193,6 +212,10 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
 
   const handleFinish = async () => {
     setError(null);
+    if (!isBayCountValid(bayCount)) {
+      setError(bayQuotaMessage);
+      return;
+    }
     setSubmitting(true);
     try {
       const builtBays = Array.from({ length: bayCount }, (_, idx) => {
@@ -485,8 +508,8 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2.5">
-                  {[2, 3, 4, 6].map((n) => {
+                <div className={`grid gap-2.5 ${bayCountOptions.length === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
+                  {bayCountOptions.map((n) => {
                     const selected = bayCount === n;
                     return (
                       <button
@@ -504,6 +527,11 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                     );
                   })}
                 </div>
+                <p className="text-xs text-slate-500">
+                  {plan.maxBays === -1
+                    ? 'Nombre de baies illimité sur ce plan.'
+                    : `Votre plan ${plan.name} autorise ${plan.maxBays} baies maximum.`}
+                </p>
 
                 <div className="space-y-2.5">
                   {Array.from({ length: bayCount }, (_, idx) => (

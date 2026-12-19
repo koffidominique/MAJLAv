@@ -171,7 +171,9 @@ create policy "tickets_delete_station" on public.wash_tickets for delete using (
 -- Station pricing is a separate permission from operational access.
 drop policy if exists "stations_access_owner_or_admin" on public.stations;
 drop policy if exists "stations_select_team" on public.stations;
-create policy "stations_select_team" on public.stations for select using (public.can_access_station(id));
+create policy "stations_select_team" on public.stations for select using (
+  owner_id = auth.uid() or public.can_access_station(id)
+);
 drop policy if exists "stations_insert_owner" on public.stations;
 create policy "stations_insert_owner" on public.stations for insert with check (owner_id = auth.uid() or public.is_super_admin());
 drop policy if exists "stations_update_pricing" on public.stations;
