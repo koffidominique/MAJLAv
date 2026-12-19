@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'owner' | 'manager';
+export type UserRole = 'super_admin' | 'owner' | 'manager' | 'cashier';
 
 export type PlanId = 'free_trial' | 'starter' | 'pro';
 
@@ -8,7 +8,9 @@ export type PaymentMethod = 'cash' | 'wave' | 'orange_money' | 'mtn_momo' | 'moo
 
 export type VehicleType = 'berline' | 'suv' | 'pickup' | 'moto' | 'minibus';
 
-export type WashFormulaId = 'exterieur' | 'complet' | 'interieur' | 'premium' | 'moteur';
+// The five original formulas remain available; stations can also define their
+// own formula IDs in the station pricing JSON catalog.
+export type WashFormulaId = 'exterieur' | 'complet' | 'interieur' | 'premium' | 'moteur' | (string & {});
 
 export type TicketStatus = 'waiting' | 'washing' | 'drying' | 'ready' | 'completed' | 'cancelled';
 
@@ -21,6 +23,188 @@ export type SupportStatus = 'open' | 'in_progress' | 'resolved';
 export type SupportPriority = 'urgent' | 'normal';
 
 export type SubscriptionRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export type ExpenseCategory =
+  | 'water'
+  | 'electricity_cie'
+  | 'electricity_sodeci'
+  | 'products'
+  | 'repairs'
+  | 'washer_advance'
+  | 'other';
+
+export type CashSessionStatus = 'open' | 'closed';
+export type PayrollStatus = 'pending' | 'paid';
+export type ManagerInviteStatus = 'pending' | 'accepted' | 'revoked';
+
+export type AuditAction =
+  | 'ticket_created'
+  | 'ticket_cancelled'
+  | 'ticket_status_changed'
+  | 'ticket_paid'
+  | 'ticket_price_changed'
+  | 'ticket_discount'
+  | 'pricing_changed'
+  | 'fleet_invoice_issued'
+  | 'fleet_invoice_paid';
+
+export interface AuditEntry {
+  id: string;
+  localId?: string;
+  stationId: string;
+  ticketId?: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  label: string;
+  field?: string;
+  oldValue?: string | number;
+  newValue?: string | number;
+  reason?: string;
+  amount?: number;
+  entityType?: string;
+  entityId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface FleetAccount {
+  id: string;
+  localId?: string;
+  stationId: string;
+  ownerId: string;
+  name: string;
+  contactName: string;
+  phone: string;
+  email?: string;
+  plateNumbers: string[];
+  monthlyAmount: number;
+  billingDay: number;
+  status: 'active' | 'suspended';
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type FleetInvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue';
+
+export interface FleetInvoice {
+  id: string;
+  invoiceNumber: string;
+  localId?: string;
+  fleetAccountId: string;
+  stationId: string;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string;
+  amount: number;
+  status: FleetInvoiceStatus;
+  ticketIds: string[];
+  issuedAt?: string;
+  paidAt?: string;
+  paymentMethod?: PaymentMethod;
+  receiptNumber?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ManagerPermissions {
+  canDeleteTickets: boolean;
+  canViewProfit: boolean;
+  canManagePricing: boolean;
+  canCloseCash: boolean;
+  canManageTeam: boolean;
+}
+
+export interface StationFormulaPricing {
+  formulaId: WashFormulaId;
+  name: string;
+  description: string;
+  basePrice: number;
+  estimatedMinutes: number;
+  vehiclePrices: Partial<Record<VehicleType, number>>;
+  enabled: boolean;
+}
+
+export interface StationPricing {
+  formulas: StationFormulaPricing[];
+}
+
+export interface CashSession {
+  id: string;
+  localId?: string;
+  stationId: string;
+  openedAt: string;
+  closedAt?: string;
+  closureDate?: string;
+  openingFloat: number;
+  actualByMethod: Partial<Record<PaymentMethod, number>>;
+  theoreticalByMethod?: Partial<Record<PaymentMethod, number>>;
+  expectedByMethod?: Partial<Record<PaymentMethod, number>>;
+  theoreticalTotal?: number;
+  expectedTotal?: number;
+  countedTotal?: number;
+  difference?: number;
+  locked?: boolean;
+  lockedBy?: string;
+  lockedAt?: string;
+  status: CashSessionStatus;
+  closedBy?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface Expense {
+  id: string;
+  localId?: string;
+  stationId: string;
+  category: ExpenseCategory;
+  label: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  expenseDate: string;
+  washerId?: string;
+  receiptUrl?: string;
+  authorId?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PayrollEntry {
+  id: string;
+  localId?: string;
+  stationId: string;
+  washerId: string;
+  periodStart: string;
+  periodEnd: string;
+  grossCommission: number;
+  advanceAmount: number;
+  netPay: number;
+  status: PayrollStatus;
+  paidAt?: string;
+  paymentMethod?: PaymentMethod;
+  receiptNumber?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ManagerInvite {
+  id: string;
+  localId?: string;
+  stationId: string;
+  ownerId: string;
+  email: string;
+  role: 'manager' | 'cashier';
+  permissions: ManagerPermissions;
+  status: ManagerInviteStatus;
+  inviteToken: string;
+  expiresAt?: string;
+  acceptedAt?: string;
+  acceptedBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
 
 export interface PlanDefinition {
   id: PlanId;
@@ -45,7 +229,6 @@ export interface UserAccount {
   fullName: string;
   email: string;
   phone: string;
-  passwordHash: string; // Stored locally for demo sign-in only (bcrypt/Auth handled by Supabase in prod)
   role: UserRole;
   plan: PlanId;
   status: AccountStatus;
@@ -55,6 +238,7 @@ export interface UserAccount {
   city: string;
   ownerId?: string; // For managers attached to an owner
   onboardingCompleted?: boolean;
+  permissions?: ManagerPermissions;
 }
 
 export interface Station {
@@ -68,7 +252,9 @@ export interface Station {
   managerName: string;
   managerPhone: string;
   commissionRate: number; // % paid to washers on Pro plan
+  pricing?: StationPricing;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Bay {
@@ -82,6 +268,7 @@ export interface Bay {
   assignedWasherIds: string[];
   startedAt?: string;
   estimatedMinutes: number;
+  updatedAt?: string;
 }
 
 export interface Washer {
@@ -92,9 +279,12 @@ export interface Washer {
   specialty: string;
   status: 'disponible' | 'occupe' | 'repos';
   commissionPercent: number;
+  payrollRule?: 'commission' | 'fixed';
+  fixedMonthlySalary?: number;
   washesToday: number;
   earnedToday: number;
   hiredAt: string;
+  updatedAt?: string;
 }
 
 export interface WashTicket {
@@ -118,6 +308,12 @@ export interface WashTicket {
   startedAt?: string;
   completedAt?: string;
   estimatedMinutes: number;
+  originalPrice?: number;
+  discountAmount?: number;
+  readyAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  updatedAt?: string;
 }
 
 export interface InventoryItem {
@@ -144,6 +340,7 @@ export interface FleetClient {
   totalSpent: number;
   freeWashThreshold: number;
   lastVisit: string;
+  updatedAt?: string;
 }
 
 export interface DailyTask {
@@ -155,6 +352,8 @@ export interface DailyTask {
   completed: boolean;
   completedAt?: string;
   icon: 'droplets' | 'clock' | 'users' | 'shield' | 'wallet' | 'wrench' | 'sparkles' | 'package';
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface SubscriptionRequest {
@@ -169,10 +368,14 @@ export interface SubscriptionRequest {
   amount: number;
   paymentMethod: PaymentMethod;
   paymentReference: string;
+  checkoutSessionId?: string;
+  waveLaunchUrl?: string;
+  provider?: 'manual' | 'wave';
   status: SubscriptionRequestStatus;
   adminNote?: string;
   createdAt: string;
   reviewedAt?: string;
+  updatedAt?: string;
 }
 
 export interface SupportMessage {
@@ -181,10 +384,15 @@ export interface SupportMessage {
   senderName: string;
   body: string;
   createdAt: string;
+  updatedAt?: string;
+  ticketId?: string;
+  senderId?: string;
+  localId?: string;
 }
 
 export interface SupportTicket {
   id: string;
+  localId?: string;
   userId: string;
   ownerName: string;
   stationName: string;
@@ -203,6 +411,28 @@ export interface PowerUpEvent {
   tone: 'success' | 'info' | 'warning' | 'upgrade';
 }
 
+export interface PaymentIntent {
+  id: string;
+  userId: string;
+  stationId?: string;
+  reference: string;
+  checkoutSessionId?: string;
+  transactionId?: string;
+  provider?: 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
+  paymentMethod?: PaymentMethod;
+  webhookPayload?: Record<string, unknown>;
+  verifiedAt?: string;
+  ticketId?: string;
+  subscriptionRequestId?: string;
+  amount: number;
+  currency: 'XOF';
+  status: 'pending' | 'succeeded' | 'failed' | 'expired';
+  plan: 'starter' | 'pro';
+  currentPlan: PlanId;
+  startedAt: string;
+  updatedAt?: string;
+}
+
 export interface ERPDatabase {
   users: UserAccount[];
   stations: Station[];
@@ -213,5 +443,13 @@ export interface ERPDatabase {
   clients: FleetClient[];
   tasks: DailyTask[];
   subscriptionRequests: SubscriptionRequest[];
+  cashSessions: CashSession[];
+  expenses: Expense[];
+  payrollEntries: PayrollEntry[];
+  managerInvites: ManagerInvite[];
+  paymentIntents: PaymentIntent[];
   supportTickets: SupportTicket[];
+  fleetAccounts: FleetAccount[];
+  fleetInvoices: FleetInvoice[];
+  auditEntries: AuditEntry[];
 }

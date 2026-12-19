@@ -1,28 +1,44 @@
 import { useState, type FormEvent } from 'react';
-import { LifeBuoy, Send, Plus, MessageSquare } from 'lucide-react';
+import { Send, Plus, MessageSquare, Trash2 } from 'lucide-react';
 import type { SupportPriority, SupportTicket } from '../types';
 import { formatDateShort, formatTimeShort } from '../utils/format';
+import { supportMessageSchema, supportTicketSchema } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
 
 interface Props {
   tickets: SupportTicket[];
   onCreateTicket: (subject: string, priority: SupportPriority, body: string) => void;
   onReplyTicket: (ticketId: string, body: string) => void;
+  onDeleteTicket: (ticketId: string) => void;
+  onDeleteMessage: (ticketId: string, messageId: string) => void;
 }
 
-export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
+export function SupportView({
+  tickets,
+  onCreateTicket,
+  onReplyTicket,
+  onDeleteTicket,
+  onDeleteMessage,
+}: Props) {
   const [selectedId, setSelectedId] = useState<string>(tickets[0]?.id ?? '');
   const [showNew, setShowNew] = useState(false);
   const [subject, setSubject] = useState('');
   const [priority, setPriority] = useState<SupportPriority>('normal');
   const [body, setBody] = useState('');
   const [reply, setReply] = useState('');
+  const [formError, setFormError] = useState('');
 
   const selected = tickets.find((t) => t.id === selectedId) ?? tickets[0];
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !body.trim()) return;
-    onCreateTicket(subject.trim(), priority, body.trim());
+    setFormError('');
+    const validation = supportTicketSchema.safeParse({ subject, body, priority });
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Demande invalide.');
+      return;
+    }
+    onCreateTicket(validation.data.subject, validation.data.priority, validation.data.body);
     setSubject('');
     setBody('');
     setShowNew(false);
@@ -30,8 +46,14 @@ export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
 
   const handleReply = (e: FormEvent) => {
     e.preventDefault();
-    if (!selected || !reply.trim()) return;
-    onReplyTicket(selected.id, reply.trim());
+    setFormError('');
+    if (!selected) return;
+    const validation = supportMessageSchema.safeParse({ body: reply });
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Réponse invalide.');
+      return;
+    }
+    onReplyTicket(selected.id, validation.data.body);
     setReply('');
   };
 
@@ -55,6 +77,8 @@ export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
           Nouvelle demande
         </button>
       </div>
+
+      {formError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{formError}</p>}
 
       {showNew && (
         <form onSubmit={handleCreate} className="bg-white border border-sky-200 rounded-xl p-5 space-y-3 animate-slide-up">
@@ -109,10 +133,7 @@ export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
           </div>
           <div className="divide-y divide-slate-100">
             {tickets.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
-                <LifeBuoy className="mx-auto h-6 w-6 text-slate-300 mb-2" />
-                Aucune demande de support pour le moment.
-              </div>
+              <EmptyState title="Aucune demande de support" message="Créez une demande pour échanger avec l’administrateur." />
             ) : (
               tickets.map((t) => (
                 <button
@@ -155,6 +176,14 @@ export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
                         : 'En attente de réponse'}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => onDeleteTicket(selected.id)}
+                  aria-label="Supprimer la conversation"
+                  className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
               <div className="flex-1 p-5 space-y-3 overflow-y-auto">
                 {selected.messages.map((m) => {
@@ -172,6 +201,14 @@ export function SupportView({ tickets, onCreateTicket, onReplyTicket }: Props) {
                         {m.senderName} · {formatTimeShort(m.createdAt)}
                       </div>
                       <p className="leading-relaxed">{m.body}</p>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMessage(selected.id, m.id)}
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Supprimer le message
+                      </button>
                     </div>
                   );
                 })}

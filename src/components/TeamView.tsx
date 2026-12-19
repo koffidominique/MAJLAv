@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Plus, Users, UserCheck, Phone, ArrowUpRight, Lock, Trash2 } from 'lucide-react';
 import type { PlanDefinition, Station, Washer } from '../types';
 import { formatFCFA } from '../utils/format';
+import { stationSchema, washerSchema } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
 
 interface Props {
   station: Station;
@@ -34,6 +36,7 @@ export function TeamView({
   const [phone, setPhone] = useState('+225 ');
   const [specialty, setSpecialty] = useState('Lavage complet');
   const [commissionPercent, setCommissionPercent] = useState(station.commissionRate);
+  const [formError, setFormError] = useState('');
 
   const [editManager, setEditManager] = useState(false);
   const [managerName, setManagerName] = useState(station.managerName);
@@ -44,13 +47,20 @@ export function TeamView({
 
   const handleCreateWasher = (e: FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !canAddWasher) return;
-    onAddWasher({
+    setFormError('');
+    if (!canAddWasher) return;
+    const candidate = {
       fullName: fullName.trim(),
       phone: phone.trim(),
-      specialty,
+      specialty: specialty.trim(),
       commissionPercent,
-    });
+    };
+    const validation = washerSchema.safeParse(candidate);
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Informations du laveur invalides.');
+      return;
+    }
+    onAddWasher(candidate);
     setFullName('');
     setPhone('+225 ');
     setShowAdd(false);
@@ -58,6 +68,16 @@ export function TeamView({
 
   const handleSaveManager = (e: FormEvent) => {
     e.preventDefault();
+    setFormError('');
+    const validation = stationSchema.safeParse({
+      ...station,
+      managerName: managerName.trim(),
+      managerPhone: managerPhone.trim(),
+    });
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Informations du gérant invalides.');
+      return;
+    }
     onUpdateManager(managerName.trim(), managerPhone.trim());
     setEditManager(false);
   };
@@ -96,6 +116,8 @@ export function TeamView({
           </button>
         )}
       </div>
+
+      {formError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{formError}</p>}
 
       {/* Quota Bar */}
       {plan.maxWashers !== -1 && (
@@ -338,6 +360,8 @@ export function TeamView({
             </div>
           ))}
         </div>
+
+        {washers.length === 0 && <EmptyState title="Aucune équipe" message="Ajoutez un premier laveur pour suivre les commissions et la disponibilité." />}
 
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">

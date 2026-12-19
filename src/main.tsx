@@ -1,8 +1,29 @@
 import { createRoot } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
 import App from './App.tsx';
+import { initializeSupabaseAuth, shouldAwaitSupabaseAuth } from './lib/supabase';
+import { queryClient } from './lib/queryClient';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const root = createRoot(document.getElementById('root')!);
+const renderApp = (error: string | null = null) => root.render(
+  <QueryClientProvider client={queryClient}>
+    <App initialAuthError={error} />
+  </QueryClientProvider>
+);
+const authInitialization = initializeSupabaseAuth();
+
+if (shouldAwaitSupabaseAuth) {
+  // Email callbacks must be consumed before App reads the hash route.
+  root.render(<div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">Chargement de LavePro…</div>);
+  void authInitialization
+    .catch(() => ({ error: 'La vérification Supabase est momentanément indisponible.' }))
+    .then((result) => renderApp(result.error));
+} else {
+  // Normal/offline startup must not wait for a network session refresh.
+  renderApp();
+  void authInitialization.catch(() => undefined);
+}
 
 // Register offline-first Service Worker for station usage without internet
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {

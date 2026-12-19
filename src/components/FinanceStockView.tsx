@@ -8,10 +8,12 @@ import {
   Award,
   Wallet,
   ArrowUpRight,
+  Trash2,
 } from 'lucide-react';
 import type { FleetClient, InventoryItem, PlanDefinition, Station, WashTicket } from '../types';
 import { PAYMENT_METHODS } from '../constants';
 import { downloadCSV, formatFCFA, getPaymentLabel } from '../utils/format';
+import { inventoryItemSchema } from '../lib/validation/schemas';
 
 interface Props {
   station: Station;
@@ -19,8 +21,10 @@ interface Props {
   inventory: InventoryItem[];
   clients: FleetClient[];
   plan: PlanDefinition;
+  canViewFinancials?: boolean;
   onUpdateStock: (itemId: string, delta: number) => void;
   onAddStockItem: (name: string, category: InventoryItem['category'], qty: number, unit: string) => void;
+  onRemoveStockItem: (itemId: string) => void;
   onUpgradeClick: () => void;
 }
 
@@ -30,14 +34,18 @@ export function FinanceStockView({
   inventory,
   clients,
   plan,
+  canViewFinancials = true,
   onUpdateStock,
   onAddStockItem,
+  onRemoveStockItem,
   onUpgradeClick,
 }: Props) {
+  const money = (value: number) => canViewFinancials ? formatFCFA(value) : '•••';
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState<InventoryItem['category']>('shampoing');
   const [newQty, setNewQty] = useState(5);
   const [newUnit, setNewUnit] = useState('bidons');
+  const [formError, setFormError] = useState('');
 
   const paidTickets = tickets.filter((t) => t.paid && t.status !== 'cancelled');
   const totalRevenue = paidTickets.reduce((s, t) => s + t.price, 0);
@@ -53,6 +61,7 @@ export function FinanceStockView({
   });
 
   const handleExportCSV = () => {
+    if (!canViewFinancials) return;
     downloadCSV(
       `caisse-${station.name.toLowerCase().replace(/\s+/g, '-')}.csv`,
       ['Ticket', 'Plaque', 'Client', 'Formule', 'Paiement', 'Payé', 'Montant FCFA'],
@@ -69,8 +78,23 @@ export function FinanceStockView({
   };
 
   const handleAddItem = () => {
-    if (!newName.trim()) return;
-    onAddStockItem(newName.trim(), newCategory, Math.max(0, newQty), newUnit.trim() || 'unités');
+    setFormError('');
+    const validation = inventoryItemSchema.safeParse({
+      name: newName,
+      category: newCategory,
+      quantity: newQty,
+      unit: newUnit.trim() || 'unités',
+    });
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Produit invalide.');
+      return;
+    }
+    onAddStockItem(
+      validation.data.name,
+      validation.data.category,
+      validation.data.quantity,
+      validation.data.unit
+    );
     setNewName('');
   };
 
@@ -90,6 +114,7 @@ export function FinanceStockView({
         <button
           type="button"
           onClick={plan.hasAdvancedReports ? handleExportCSV : onUpgradeClick}
+          disabled={!canViewFinancials}
           className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
         >
           {plan.hasAdvancedReports ? (
@@ -115,7 +140,7 @@ export function FinanceStockView({
               <span>Total encaissé</span>
             </div>
             <p className="mt-2 font-display text-3xl font-extrabold text-slate-900 tabular-nums">
-              {formatFCFA(totalRevenue)}
+              {money(totalRevenue)}
             </p>
             <p className="mt-1 text-xs text-slate-500 tabular-nums">
               {paidTickets.length} ticket{paidTickets.length > 1 ? 's' : ''} réglé{paidTickets.length > 1 ? 's' : ''}
@@ -124,7 +149,7 @@ export function FinanceStockView({
           <div className="mt-6 pt-4 border-t border-slate-100">
             <p className="text-xs text-slate-500">Reste à encaisser</p>
             <p className="font-mono text-lg font-bold text-amber-700 tabular-nums">
-              {formatFCFA(unpaidTotal)}
+              {money(unpaidTotal)}
             </p>
           </div>
         </div>
@@ -142,7 +167,7 @@ export function FinanceStockView({
                     <span className="font-normal text-slate-400">({pm.count} ticket{pm.count > 1 ? 's' : ''})</span>
                   </span>
                   <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatFCFA(pm.total)} · {pm.pct}%
+                    {money(pm.total)} · {canViewFinancials ? `${pm.pct}%` : '•••'}
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -214,10 +239,18 @@ export function FinanceStockView({
                           )}
                         </div>
                         <p className="text-xs text-slate-500 tabular-nums">
-                          Seuil d’alerte : {item.minThreshold} {item.unit} · {formatFCFA(item.unitCost)} / unité
+                          Seuil d’alerte : {item.minThreshold} {item.unit} · {money(item.unitCost)} / unité
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onRemoveStockItem(item.id)}
+                          aria-label="Supprimer le produit"
+                          className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 active:scale-95"
+                        >
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => onUpdateStock(item.id, -1)}
@@ -243,7 +276,8 @@ export function FinanceStockView({
                 })}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              {formError && <p role="alert" className="col-span-2 text-xs text-rose-700">{formError}</p>}
+              <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:flex sm:flex-wrap gap-2 col-span-2">
                 <input
                   type="text"
                   value={newName}
@@ -323,7 +357,7 @@ export function FinanceStockView({
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="text-sm font-semibold text-slate-900 truncate">{c.name}</p>
                       <span className="font-mono text-xs font-bold text-slate-900 tabular-nums shrink-0">
-                        {formatFCFA(c.totalSpent)}
+                        {money(c.totalSpent)}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">{c.company || c.phone}</p>

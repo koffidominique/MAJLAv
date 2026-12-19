@@ -1,18 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Clock, Send, CheckCircle2, AlertCircle, Building2, Plus } from 'lucide-react';
+import { Check, Clock, CheckCircle2, AlertCircle, Building2, Plus, Trash2 } from 'lucide-react';
 import { MOTION_SPRING } from './MotionPrimitives';
-import type { PaymentMethod, PlanId, Station, SubscriptionRequest, UserAccount } from '../types';
-import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, PLAN_LIST } from '../constants';
+import type { PlanId, Station, SubscriptionRequest, UserAccount } from '../types';
+import { CI_CITIES_COMMUNES, PLANS, PLAN_LIST } from '../constants';
 import { formatDateShort, formatFCFA, formatTrialCountdown, getPaymentLabel } from '../utils/format';
+import { stationContactSchema } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
 
 interface Props {
   user: UserAccount;
   stations: Station[];
   requests: SubscriptionRequest[];
   nowMs: number;
-  onSubmitRequest: (requestedPlan: PlanId, paymentMethod: PaymentMethod, paymentReference: string) => void;
+  cashOnly?: boolean;
+  selectedOffer?: Extract<PlanId, 'starter' | 'pro'>;
+  onSelectOffer?: (plan: Extract<PlanId, 'starter' | 'pro'>) => void;
   onAddStation: (data: { name: string; city: string; commune: string; phone: string }) => void;
+  onDeleteStation: (stationId: string) => void;
+  onDeleteRequest: (requestId: string) => void;
 }
 
 export function SubscriptionView({
@@ -20,19 +26,26 @@ export function SubscriptionView({
   stations,
   requests,
   nowMs,
-  onSubmitRequest,
+  cashOnly = false,
+  selectedOffer: controlledOffer,
+  onSelectOffer,
   onAddStation,
+  onDeleteStation,
+  onDeleteRequest,
 }: Props) {
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>(user.plan === 'free_trial' ? 'starter' : 'pro');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('wave');
-  const [paymentRef, setPaymentRef] = useState('');
-  const [showRequestForm, setShowRequestForm] = useState(false);
 
+  const [internalOffer, setInternalOffer] = useState<Extract<PlanId, 'starter' | 'pro'>>('pro');
+  const selectedOffer = controlledOffer ?? internalOffer;
+  const chooseOffer = (offer: Extract<PlanId, 'starter' | 'pro'>) => {
+    setInternalOffer(offer);
+    onSelectOffer?.(offer);
+  };
   const [showAddStation, setShowAddStation] = useState(false);
   const [stName, setStName] = useState('');
   const [stCity, setStCity] = useState('Abidjan');
   const [stCommune, setStCommune] = useState('Cocody');
   const [stPhone, setStPhone] = useState(user.phone);
+  const [stationError, setStationError] = useState('');
 
   const currentPlan = PLANS[user.plan];
   const countdown = formatTrialCountdown(user.trialEndsAt, nowMs);
@@ -40,23 +53,22 @@ export function SubscriptionView({
   const currentCommunes =
     CI_CITIES_COMMUNES.find((c) => c.city === stCity)?.communes ?? ['Centre'];
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!paymentRef.trim()) return;
-    onSubmitRequest(selectedPlan, paymentMethod, paymentRef.trim().toUpperCase());
-    setPaymentRef('');
-    setShowRequestForm(false);
-  };
-
   const handleCreateStation = (e: FormEvent) => {
     e.preventDefault();
-    if (!stName.trim() || !canAddStation) return;
-    onAddStation({
+    setStationError('');
+    if (!canAddStation) return;
+    const candidate = {
       name: stName.trim(),
       city: stCity,
       commune: stCommune,
       phone: stPhone.trim(),
-    });
+    };
+    const validation = stationContactSchema.safeParse(candidate);
+    if (!validation.success) {
+      setStationError(validation.error.issues[0]?.message ?? 'Informations de la station invalides.');
+      return;
+    }
+    onAddStation(validation.data);
     setStName('');
     setShowAddStation(false);
   };
@@ -93,6 +105,7 @@ export function SubscriptionView({
             <Building2 className="h-4 w-4 text-sky-700" />
             <h2 className="font-display text-sm font-bold text-slate-900">Nouvelle station de lavage</h2>
           </div>
+          {stationError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{stationError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <input
               type="text"
@@ -170,8 +183,15 @@ export function SubscriptionView({
             </div>
           </div>
           <p className="text-xs text-amber-900 max-w-sm">
-            Choisissez l’offre Starter (10 000 FCFA) ou Professionnel (25 000 FCFA) ci-dessous et soumettez votre référence de paiement pour activation rapide de votre compte.
+            {cashOnly ? 'Les paiements sont acceptés en espèces au comptoir pour le moment.' : 'Choisissez l’offre Starter (10 000 FCFA) ou Professionnel (25 000 FCFA), puis utilisez le Checkout Wave ci-dessus. L’activation attend la confirmation signée du webhook.'}
           </p>
+        </div>
+      )}
+
+      {cashOnly && (
+        <div id="cash-offer-summary" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <p className="font-bold">Offre sélectionnée : {PLANS[selectedOffer].name} · {formatFCFA(PLANS[selectedOffer].priceMonthly)}/mois</p>
+          <p className="mt-1 text-xs">Présentez-vous au comptoir pour le versement en espèces. Aucun paiement Wave n’est ouvert et aucune activation locale n’est effectuée.</p>
         </div>
       )}
 
@@ -231,8 +251,9 @@ export function SubscriptionView({
                 type="button"
                 disabled={isCurrent || plan.id === 'free_trial'}
                 onClick={() => {
-                  setSelectedPlan(plan.id);
-                  setShowRequestForm(true);
+                  if (plan.id === 'free_trial') return;
+                  chooseOffer(plan.id as Extract<PlanId, 'starter' | 'pro'>);
+                  document.getElementById(cashOnly ? 'cash-offer-summary' : 'wave-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }}
                 className={`mt-5 w-full rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                   !isCurrent && isPro
@@ -244,69 +265,40 @@ export function SubscriptionView({
                   ? 'Votre formule actuelle'
                   : plan.id === 'free_trial'
                     ? 'Inclus à l’inscription'
-                    : `Demander ${plan.name}`}
+                    : cashOnly ? `Sélectionner · ${plan.name} au comptoir` : `Payer ${plan.name} avec Wave`}
               </button>
             </motion.div>
           );
         })}
       </div>
 
-      {/* Upgrade Request Form */}
-      {showRequestForm && (
-        <form onSubmit={handleSubmit} className="bg-white border border-sky-200 rounded-xl p-6 animate-slide-up">
-          <h3 className="font-display text-base font-bold text-slate-900">
-            Demande de validation · Plan {PLANS[selectedPlan].name} ({formatFCFA(PLANS[selectedPlan].priceMonthly)})
-          </h3>
-          <p className="mt-1 text-xs text-slate-500">
-            Envoyez votre règlement via Wave, Orange Money, MTN MoMo ou Moov Money puis indiquez la référence. Notre équipe activera votre compte rapidement.
-          </p>
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Moyen de paiement</label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-sky-600"
-              >
-                {PAYMENT_METHODS.map((pm) => (
-                  <option key={pm.id} value={pm.id}>
-                    {pm.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Référence de transaction *
-              </label>
-              <input
-                type="text"
-                required
-                value={paymentRef}
-                onChange={(e) => setPaymentRef(e.target.value)}
-                placeholder="Ex. WV-CI-904512 ou OM-225-338810"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase outline-none focus:border-sky-600"
-              />
-            </div>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowRequestForm(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800"
-            >
-              <Send className="h-3.5 w-3.5" />
-              Envoyer la demande
-            </button>
-          </div>
-        </form>
-      )}
+      <section className="surface-elevated rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h2 className="font-display text-base font-bold text-slate-900">Mes stations</h2>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {stations.length === 0 ? (
+            <EmptyState title="Aucune station configurée" message="Ajoutez une station pour commencer à suivre vos opérations." />
+          ) : (
+            stations.map((station) => (
+              <div key={station.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{station.name}</p>
+                  <p className="text-xs text-slate-500">{station.commune} · {station.city}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDeleteStation(station.id)}
+                  aria-label={`Supprimer ${station.name}`}
+                  className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
 
       {/* Request History */}
       <section className="surface-elevated rounded-2xl overflow-hidden">
@@ -317,9 +309,7 @@ export function SubscriptionView({
         </div>
         <div className="divide-y divide-slate-100">
           {requests.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">
-              Aucune demande envoyée pour le moment.
-            </div>
+            <EmptyState title="Aucune demande envoyée" message="Les demandes de souscription apparaîtront ici." />
           ) : (
             requests.map((req) => (
               <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
@@ -354,6 +344,14 @@ export function SubscriptionView({
                       ? 'Refusée'
                       : 'En attente de validation'}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteRequest(req.id)}
+                  aria-label="Supprimer la demande d’abonnement"
+                  className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             ))
           )}

@@ -28,6 +28,9 @@ import {
   StaggerItem,
 } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAInstallButton';
+import { getAuthRoute, getRequestedPlan } from '../lib/publicRoutes';
+import { emailSchema, loginSchema, registerSchema } from '../lib/validation/schemas';
+import { useOptionalAppRouter } from '../router';
 
 export interface RegisterPayload {
   fullName: string;
@@ -51,6 +54,9 @@ interface Props {
   onQuickLogin: (userId: string) => void;
   onRegister: (payload: RegisterPayload) => Promise<AuthResult> | AuthResult;
   onForgotPassword: (email: string) => Promise<AuthResult> | AuthResult;
+  onResendVerification?: (email: string) => Promise<AuthResult> | AuthResult;
+  allowDemo?: boolean;
+  initialError?: string | null;
 }
 
 export function AuthScreen({
@@ -60,7 +66,12 @@ export function AuthScreen({
   onQuickLogin,
   onRegister,
   onForgotPassword,
+  onResendVerification,
+  allowDemo = false,
+  initialError = null,
 }: Props) {
+  const router = useOptionalAppRouter();
+  const routerHash = router?.location.hash;
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -73,43 +84,62 @@ export function AuthScreen({
   const [regPassword, setRegPassword] = useState('');
   const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
-  const [requestedPlan, setRequestedPlan] = useState<PlanId>('free_trial');
+  const [requestedPlan, setRequestedPlan] = useState<PlanId>(() =>
+    routerHash ? getRequestedPlan(routerHash) : 'free_trial'
+  );
 
   const [resetEmail, setResetEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [error, setError] = useState<string | null>(initialError);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [awaitingEmailConfirm, setAwaitingEmailConfirm] = useState(false);
 
-  // Sync URL hash cleanly for dedicated #/login and #/register pages
+  // The router owns deep links; no component installs a competing hash listener.
   useEffect(() => {
-    const syncFromHash = () => {
-      if (window.location.hash === '#/register' || window.location.hash === '#register') {
-        setMode('register');
-      } else if (window.location.hash === '#/login' || window.location.hash === '#login') {
-        setMode('login');
-      }
-    };
-    syncFromHash();
-    window.addEventListener('hashchange', syncFromHash);
-    return () => window.removeEventListener('hashchange', syncFromHash);
-  }, []);
+    if (!router) return;
+    const authRoute = getAuthRoute(routerHash ?? '');
+    if (authRoute === 'register') {
+      setMode('register');
+      setRequestedPlan(getRequestedPlan(routerHash ?? ''));
+    } else if (authRoute === 'login') {
+      setMode('login');
+    }
+  }, [router, routerHash]);
+
+  const resendConfirmation = async () => {
+    if (!onResendVerification || !regEmail.trim()) return;
+    setResending(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const result = await onResendVerification(regEmail.trim());
+      if (!result.ok) setError(result.error ?? 'Impossible de renvoyer le lien.');
+      else setSuccessMsg(`Un nouveau lien de confirmation a été envoyé à ${regEmail.trim().toLowerCase()}.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Impossible de renvoyer le lien.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const switchMode = (next: 'login' | 'register' | 'forgot') => {
     setMode(next);
     setError(null);
     setSuccessMsg(null);
     setAwaitingEmailConfirm(false);
-    if (next === 'login') window.location.hash = '#/login';
-    if (next === 'register') window.location.hash = '#/register';
+    if (next === 'login' || next === 'register') {
+      router?.navigate(`/${next}`);
+    }
   };
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    if (!email.trim() || !password) {
-      setError('Veuillez saisir votre e-mail et votre mot de passe.');
+    const validation = loginSchema.safeParse({ email, password });
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message ?? 'Identifiants invalides.');
       return;
     }
     setSubmitting(true);
@@ -125,16 +155,17 @@ export function AuthScreen({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    if (!fullName.trim() || !regEmail.trim()) {
-      setError('Veuillez renseigner votre nom complet et votre adresse e-mail.');
-      return;
-    }
-    if (regPassword.length < 6) {
-      setError('Le mot de passe doit contenir au moins 6 caractères.');
-      return;
-    }
-    if (regPassword !== regPasswordConfirm) {
-      setError('Les deux mots de passe ne correspondent pas.');
+    const validation = registerSchema.safeParse({
+      fullName,
+      email: regEmail,
+      phone,
+      password: regPassword,
+      confirmPassword: regPasswordConfirm,
+      city,
+      requestedPlan,
+    });
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message ?? 'Vérifiez les informations du formulaire.');
       return;
     }
     setSubmitting(true);
@@ -164,8 +195,9 @@ export function AuthScreen({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    if (!resetEmail.trim()) {
-      setError('Veuillez saisir votre adresse e-mail.');
+    const validation = emailSchema.safeParse(resetEmail);
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message ?? 'Adresse e-mail invalide.');
       return;
     }
     setSubmitting(true);
@@ -183,29 +215,23 @@ export function AuthScreen({
     }
   };
 
-  const demoAccounts = [
-    {
-      id: 'usr_owner_pro',
-      label: 'Compte Pro',
-      detail: 'Étoile Lavage · Cocody & Plateau',
-      icon: Building2,
-      accent: 'text-sky-700 bg-sky-100/90',
-    },
-    {
-      id: 'usr_owner_starter',
-      label: 'Compte Starter',
-      detail: 'Aqua Zone 4 · 10 000 FCFA / mois',
-      icon: UserCheck,
-      accent: 'text-emerald-700 bg-emerald-100/90',
-    },
-    {
-      id: 'usr_owner_trial',
-      label: 'Essai 5 jours',
-      detail: 'Fresh Wash · Chrono actif',
-      icon: Clock,
-      accent: 'text-amber-700 bg-amber-100/90',
-    },
-  ].filter((d) => users.some((u) => u.id === d.id));
+  const demoAccounts = allowDemo
+    ? users
+        .filter((user) => user.role === 'owner')
+        .slice(0, 3)
+        .map((user, index) => ({
+          id: user.id,
+          label: PLAN_LIST.find((plan) => plan.id === user.plan)?.name ?? 'Compte démo',
+          detail: `${user.fullName} · ${user.email}`,
+          icon: [Building2, UserCheck, Clock][index] ?? Building2,
+          accent:
+            index === 0
+              ? 'text-sky-700 bg-sky-100/90'
+              : index === 1
+                ? 'text-emerald-700 bg-emerald-100/90'
+                : 'text-amber-700 bg-amber-100/90',
+        }))
+    : [];
 
   return (
     <div className="min-h-screen canvas-futuristic text-slate-900 flex flex-col">
@@ -223,12 +249,17 @@ export function AuthScreen({
         </button>
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <a href="#plans" className="hover:text-sky-700 transition-colors whitespace-nowrap">
+          <button type="button" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-sky-700 transition-colors whitespace-nowrap">
             Plans & Tarifs
+          </button>
+          <a href="#/" className="hover:text-sky-700 transition-colors whitespace-nowrap">
+            Vitrine
           </a>
-          <a href="#acces-rapide" className="hover:text-sky-700 transition-colors whitespace-nowrap">
-            Espaces démo
-          </a>
+          {allowDemo && (
+            <button type="button" onClick={() => document.getElementById('acces-rapide')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-sky-700 transition-colors whitespace-nowrap">
+              Espaces démo
+            </button>
+          )}
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -263,7 +294,7 @@ export function AuthScreen({
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
                   <Database className="h-3 w-3 text-emerald-600" />
-                  {isSupabaseConfigured ? 'Supabase Auth' : 'Mode local sécurisé'}
+                  {isSupabaseConfigured ? 'Supabase Auth' : 'Supabase Auth requis'}
                 </span>
               </div>
 
@@ -370,6 +401,16 @@ export function AuthScreen({
                     <p className="text-sm text-slate-700 leading-relaxed">
                       Dès que votre adresse est vérifiée, revenez vous connecter pour lancer l’assistant de configuration de votre station.
                     </p>
+                    {onResendVerification && (
+                      <button
+                        type="button"
+                        disabled={resending}
+                        onClick={() => void resendConfirmation()}
+                        className="w-full min-h-[46px] rounded-xl border border-sky-300 px-4 py-3 text-sm font-bold text-sky-800 disabled:opacity-50"
+                      >
+                        {resending ? 'Envoi en cours…' : 'Renvoyer le lien de confirmation'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => switchMode('login')}
@@ -719,7 +760,8 @@ export function AuthScreen({
           </motion.div>
         </section>
 
-        {/* Quick access demo strip */}
+        {/* Quick access demo strip (development only) */}
+        {allowDemo && (
         <motion.section
           id="acces-rapide"
           initial={{ opacity: 0, y: 18 }}
@@ -764,6 +806,7 @@ export function AuthScreen({
             })}
           </StaggerGrid>
         </motion.section>
+        )}
 
         {/* 3 Plans */}
         <section id="plans" className="space-y-5">

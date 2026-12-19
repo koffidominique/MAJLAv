@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   LayoutDashboard,
@@ -15,49 +16,100 @@ import {
   X,
   Plus,
   WifiOff,
+  Building2,
+  FileBarChart,
+  ScanLine,
+  Settings2,
+  WalletCards,
 } from 'lucide-react';
 import type {
   AccountStatus,
   Bay,
+  CashSession,
+  Expense,
+  ManagerInvite,
+  ManagerPermissions,
   BayStatus,
   ERPDatabase,
   InventoryItem,
   PaymentMethod,
+  PayrollEntry,
   PlanId,
   PowerUpEvent,
   SupportPriority,
   SupportStatus,
+  StationPricing,
   TicketStatus,
+  UserAccount,
   VehicleType,
   WashFormulaId,
+  WashTicket,
+  FleetAccount,
+  FleetInvoice,
 } from './types';
 import {
   ADMIN_AVATAR_IMAGE,
   OWNER_AVATAR_IMAGE,
+  PAYMENT_METHODS,
+  CASH_ONLY_PAYMENTS,
   PLANS,
-  WASH_FORMULAS,
-  computeWashPrice,
 } from './constants';
-import { loadDatabase, loadSessionUserId, saveSessionUserId } from './store/erpStore';
+import { loadSessionUserId, saveSessionUserId, SESSION_KEY } from './store/erpStore';
 import {
+  getIdMappings,
+  getPendingSyncMutations,
   hydrateOfflineDatabase,
   saveDatabaseToIDB,
   saveSessionToIDB,
+  discardSyncMutation,
+  type RemoteSyncChange,
 } from './store/offlineDb';
+import { diffDatabases } from './store/databaseDiff';
+import { ENTITY_TABLES, isUuid, replaceIdReferences } from './store/entityMapper';
+import { applyRealtimeChange, type RealtimeChange, type RealtimeTable } from './store/realtime';
 import { useOfflineSync } from './hooks/useOfflineSync';
-import { isSupabaseConfigured } from './lib/supabase';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   fetchSupabaseDatabase,
   getSupabaseSessionUserId,
+  getSupabaseAuthUser,
   requestPasswordResetSupabase,
-  saveOnboardingToSupabase,
   signInWithSupabase,
   signOutFromSupabase,
   signUpWithSupabase,
-  updateProfilePlanSupabase,
   updateProfileStatusSupabase,
+  updatePasswordSupabase,
+  updateProfileSupabase,
+  updateStationSupabase,
+  resendVerificationSupabase,
+  saveOnboardingToSupabase,
 } from './store/supabaseRepository';
-import { generateId, sanitizeText, simpleHash } from './utils/format';
+import { generateId, sanitizeText } from './utils/format';
+import {
+  calculateCashReport,
+  getFormulaDetails,
+  getFormulaPrice,
+  isManagerInviteExpired,
+  managerInviteLink,
+} from './utils/p1';
+import { acceptManagerInvite, createWaveCheckout, requestManagerMagicLink, sendManagerInviteEmail } from './lib/wave';
+import { fetchSupabaseTicketPage } from './store/supabaseRepository';
+import { useRealtimeSync } from './hooks/useRealtimeSync';
+import { usePermissions } from './hooks/usePermissions';
+import { useServerQuery } from './hooks/useServerQuery';
+import { erpQueryKeys } from './lib/queryKeys';
+import {
+  expenseSchema,
+  fcfAmountSchema,
+  fleetAccountSchema,
+  managerInviteSchema,
+  normalizePlate,
+  passwordSchema,
+  positiveFcfAmountSchema,
+  profileSchema,
+  stationSchema,
+  ticketSchema,
+} from './lib/validation/schemas';
 import { AuthScreen, type RegisterPayload } from './components/AuthScreen';
 import { OnboardingWizard, type OnboardingSubmission } from './components/OnboardingWizard';
 import { WebmasterGate } from './components/WebmasterGate';
@@ -69,6 +121,11 @@ import { LoyaltyView } from './components/LoyaltyView';
 import { NewTicketModal } from './components/NewTicketModal';
 import { TeamView } from './components/TeamView';
 import { FinanceStockView } from './components/FinanceStockView';
+import { FinanceP1View } from './components/FinanceP1View';
+import { PayrollView } from './components/PayrollView';
+import { PricingCatalogView } from './components/PricingCatalogView';
+import { WavePaymentPanel } from './components/WavePaymentPanel';
+import { ManagerInviteView } from './components/ManagerInviteView';
 import { SubscriptionView } from './components/SubscriptionView';
 import { SupportView } from './components/SupportView';
 import { SuperAdminView } from './components/SuperAdminView';
@@ -78,12 +135,55 @@ import { OfflineSyncPanel } from './components/OfflineSyncPanel';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { MOTION_SPRING, PageStage } from './components/MotionPrimitives';
-
-type OwnerTab = 'dashboard' | 'bays' | 'tickets' | 'loyalty' | 'team' | 'finance' | 'subscription' | 'support';
-
-function checkIsWebmasterHash(): boolean {
-  return window.location.hash === '#/webmaster' || window.location.hash === '#webmaster';
-}
+import { NotificationsDrawer } from './components/NotificationsDrawer';
+import { QueryBoundary } from './components/QueryState';
+import { TicketScannerModal } from './components/TicketScannerModal';
+import { TicketQrCode } from './components/TicketQrCode';
+import { TicketAuditModal } from './components/TicketAuditModal';
+import { FleetBillingView, type FleetAccountForm } from './components/FleetBillingView';
+import { ReportsView } from './components/ReportsView';
+import { AuditView } from './components/AuditView';
+import { AuditLogView } from './components/AuditLogView';
+import { LandingPage } from './components/LandingPage';
+import { LegalView } from './components/LegalView';
+import { ResetPasswordView, type ActionResult } from './components/ResetPasswordView';
+import { EmailVerificationView } from './components/EmailVerificationView';
+import { AccountSettingsView, type StationSettingsInput, type SettingsResult } from './components/AccountSettingsView';
+import { CashRegisterView, type CashExpenseInput, type RegisterResult } from './components/CashRegisterView';
+import { buildNotifications, createAuditEntry, createFleetInvoice, ticketNetAmount } from './lib/p2';
+import {
+  AppStoreProvider,
+  selectActiveStationForUser,
+  selectAuthProfile,
+  selectPlanQuotas,
+  selectStationBays,
+  selectStationCashSessions,
+  selectStationClients,
+  selectStationExpenses,
+  selectStationInventory,
+  selectStationManagerInvites,
+  selectStationPayroll,
+  selectStationTasks,
+  selectStationTickets,
+  selectStationWashers,
+  selectUserPaymentIntents,
+  selectUserStations,
+  selectUserSubscriptionRequests,
+  selectUserSupportTickets,
+  useAppActions,
+  useAppStore,
+  useErpDatabase,
+} from './store/app';
+import {
+  AppRouterProvider,
+  AuthGuard,
+  OnboardingGuard,
+  PlanGuard,
+  Redirect,
+  WebmasterGuard,
+  useAppRouter,
+  type OwnerTab,
+} from './router';
 
 function normalizePlateKey(plate: string): string {
   return plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -93,24 +193,201 @@ function formatCleanPlate(plate: string): string {
   return plate.trim().toUpperCase().replace(/\s+/g, ' ');
 }
 
-export default function App() {
-  const [db, setDb] = useState<ERPDatabase>(() => loadDatabase());
-  const [idbHydrated, setIdbHydrated] = useState<boolean>(false);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadSessionUserId());
-  const [activeTab, setActiveTab] = useState<OwnerTab>('dashboard');
-  const [selectedStationId, setSelectedStationId] = useState<string>('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [newTicketOpen, setNewTicketOpen] = useState(false);
-  const [toast, setToast] = useState<PowerUpEvent | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [isWebmasterRoute, setIsWebmasterRoute] = useState<boolean>(() => checkIsWebmasterHash());
+export default function App(props: { initialAuthError?: string | null }) {
+  const initialUserId = import.meta.env.DEV && !isSupabaseConfigured ? loadSessionUserId() : null;
+  return (
+    <AppStoreProvider initialUserId={initialUserId}>
+      <AppRouterProvider>
+        <AppContent {...props} />
+      </AppRouterProvider>
+    </AppStoreProvider>
+  );
+}
+
+function AppContent({ initialAuthError = null }: { initialAuthError?: string | null }) {
+  const appState = useAppStore();
+  const queryClient = useQueryClient();
+  const appActions = useAppActions();
+  const { location, navigate } = useAppRouter();
+  const db = useErpDatabase(appState);
+  const setDb = appActions.setDb;
+  const updateFinance = appActions.updateFinance;
+  const updateAuth = appActions.updateAuth;
+  const updateStation = appActions.updateStation;
+  const updateOperations = appActions.updateOperations;
+  const updateLoyalty = appActions.updateLoyalty;
+  const updateSaas = appActions.updateSaas;
+  const idbHydrated = appState.ui.idbHydrated;
+  const setIdbHydrated = appActions.setIdbHydrated;
+  const currentUserId = appState.auth.currentUserId;
+  const setCurrentUserId = appActions.setCurrentUserId;
+  const setAuthSession = appActions.setAuthSession;
+  const signOut = appActions.signOut;
+  const activeTab: OwnerTab = location.route.name === 'app' ? location.route.tab : 'dashboard';
+  const setActiveTab = useCallback((tab: OwnerTab) => navigate(`/app/${tab}`), [navigate]);
+  const selectedStationId = appState.station.activeStationId;
+  const setSelectedStationId = appActions.setSelectedStationId;
+  const mobileMenuOpen = appState.ui.mobileMenuOpen;
+  const setMobileMenuOpen = appActions.setMobileMenuOpen;
+  const notificationsOpen = appState.ui.notificationsOpen;
+  const setNotificationsOpen = appActions.setNotificationsOpen;
+  const theme = appState.ui.theme;
+  const newTicketOpen = appState.ui.modal === 'new-ticket';
+  const setNewTicketOpen = appActions.setNewTicketOpen;
+  const newTicketInitialPlate = appState.operations.newTicketInitialPlate;
+  const setNewTicketInitialPlate = appActions.setNewTicketPlate;
+  const scannerOpen = appState.ui.modal === 'scanner';
+  const setScannerOpen = appActions.setScannerOpen;
+  const auditTicketId = appState.ui.modal === 'audit' ? appState.ui.modalTicketId : null;
+  const setAuditTicketId = appActions.setAuditTicketId;
+  const selectedOffer = appState.saas.selectedOffer;
+  const setSelectedOffer = appActions.setSelectedOffer;
+  const toast = appState.ui.toast;
+  const setToast = appActions.setToast;
+  const nowMs = appState.ui.nowMs;
+  const setNowMs = appActions.setNowMs;
+  const isWebmasterRoute = location.route.name === 'webmaster';
 
   const fireToast = (label: string, sublabel: string, tone: PowerUpEvent['tone'] = 'success') => {
     setToast({ id: generateId('toast'), label, sublabel, tone });
   };
 
+  const previousDbRef = useRef<ERPDatabase | null>(null);
+  const previousPendingCountRef = useRef<number | null>(null);
+  const suppressQueueRef = useRef(false);
+  const ticketPage = appState.operations.ticketPage;
+  const setTicketPage = appActions.setTicketPage;
+  const ticketQuery = appState.operations.ticketQuery;
+  const setTicketQuery = appActions.setTicketQuery;
+  const ticketLoading = appState.operations.ticketLoading;
+  const setTicketLoading = appActions.setTicketLoading;
+  const ticketError = appState.operations.ticketError;
+  const setTicketError = appActions.setTicketError;
+  const ticketRefreshKey = appState.operations.ticketRefreshKey;
+  const setTicketRefreshKey = appActions.setTicketRefreshKey;
+
+  /** Remote/realtime updates must not become new offline mutations. */
+  const replaceDatabaseWithoutQueue = useCallback(
+    (updater: (previous: ERPDatabase) => ERPDatabase) => {
+      suppressQueueRef.current = true;
+      setDb((previous) => {
+        const next = updater(previous);
+        previousDbRef.current = next;
+        return next;
+      });
+    },
+    []
+  );
+
+  const mergeRemoteDatabase = useCallback(
+    async (remote: Partial<ERPDatabase>) => {
+      try {
+        const [pending, mappings] = await Promise.all([
+          getPendingSyncMutations(),
+          getIdMappings(),
+        ]);
+        replaceDatabaseWithoutQueue((previous) => {
+          const base = Object.keys(mappings).length > 0
+            ? replaceIdReferences(previous, mappings)
+            : previous;
+          const pendingEntities = new Set(pending.map((item) => item.entity));
+          const remoteOrLocal = <K extends keyof ERPDatabase>(
+            key: K,
+            entity?: (typeof pending)[number]['entity']
+          ): ERPDatabase[K] =>
+            entity && pendingEntities.has(entity)
+              ? base[key]
+              : (remote[key] ?? base[key]);
+          return {
+            ...base,
+            ...remote,
+            users: remote.users && remote.users.length > 0 ? remote.users : base.users,
+            stations: remoteOrLocal('stations', 'station'),
+            bays: remoteOrLocal('bays', 'bay'),
+            washers: remoteOrLocal('washers', 'washer'),
+            tickets: remoteOrLocal('tickets', 'ticket'),
+            inventory: remoteOrLocal('inventory', 'inventory'),
+            clients: remoteOrLocal('clients', 'loyalty'),
+            tasks: remoteOrLocal('tasks', 'task'),
+            subscriptionRequests: remoteOrLocal('subscriptionRequests', 'subscription'),
+            supportTickets:
+              pendingEntities.has('support') || pendingEntities.has('supportMessage')
+                ? base.supportTickets
+                : (remote.supportTickets ?? base.supportTickets),
+            cashSessions: remoteOrLocal('cashSessions', 'cashSession'),
+            expenses: remoteOrLocal('expenses', 'expense'),
+            payrollEntries: remoteOrLocal('payrollEntries', 'payroll'),
+            managerInvites: remoteOrLocal('managerInvites', 'managerInvite'),
+            paymentIntents: remoteOrLocal('paymentIntents', 'paymentIntent'),
+            fleetAccounts: remoteOrLocal('fleetAccounts', 'fleetAccount'),
+            fleetInvoices: remoteOrLocal('fleetInvoices', 'fleetInvoice'),
+            auditEntries: remoteOrLocal('auditEntries', 'auditEntry'),
+          };
+        });
+      } catch {
+        // Keep the last good local snapshot if the queue cannot be read.
+      }
+    },
+    [replaceDatabaseWithoutQueue]
+  );
+
+  const applyRemoteChanges = useCallback(
+    (changes: RemoteSyncChange[]) => {
+      void Promise.all([getPendingSyncMutations(), getIdMappings()])
+        .then(([pending, mappings]) => {
+          replaceDatabaseWithoutQueue((previous) => {
+            let next = previous;
+            for (const change of changes) {
+              const table = ENTITY_TABLES[change.entity];
+              if (!table) continue;
+              next = applyRealtimeChange(
+                next,
+                { table: table as RealtimeTable, eventType: 'UPDATE', row: change.row },
+                pending,
+                {
+                  ...mappings,
+                  ...(change.localId ? { [change.localId]: change.id } : {}),
+                }
+              );
+            }
+            return next;
+          });
+        })
+        .catch(() => {
+          // The next realtime event or manual sync can reconcile this conflict.
+        });
+    },
+    [replaceDatabaseWithoutQueue]
+  );
+
+  const handleRealtimeChange = useCallback(
+    (change: RealtimeChange) => {
+      void Promise.all([getPendingSyncMutations(), getIdMappings()])
+        .then(([pending, mappings]) => {
+          if (change.table === 'wash_tickets') {
+            setTicketRefreshKey((key) => key + 1);
+            void queryClient.invalidateQueries({ queryKey: ['erp', 'tickets'] });
+          }
+          replaceDatabaseWithoutQueue((previous) =>
+            applyRealtimeChange(previous, change, pending, mappings)
+          );
+          // Keep the React Query snapshot aligned with the incremental local
+          // update. This also refreshes profiles after a payment webhook,
+          // although profiles are not part of the Realtime publication.
+          void queryClient.invalidateQueries({ queryKey: erpQueryKeys.database(currentUserId) });
+        })
+        .catch(() => {
+          // Keep the last good snapshot if a realtime payload cannot be read.
+        });
+    },
+    [replaceDatabaseWithoutQueue, queryClient, currentUserId]
+  );
+
   const offlineSync = useOfflineSync({
     onSynced: (count) => {
+      setTicketRefreshKey((key) => key + 1);
+      void queryClient.invalidateQueries({ queryKey: ['erp', 'tickets'] });
+      void queryClient.invalidateQueries({ queryKey: erpQueryKeys.database(currentUserId) });
       fireToast(
         'Connexion rétablie',
         `${count} opération${count > 1 ? 's' : ''} hors ligne synchronisée${count > 1 ? 's' : ''}.`,
@@ -124,22 +401,35 @@ export default function App() {
         'warning'
       );
     },
+    onIdsResolved: (mappings) => {
+      replaceDatabaseWithoutQueue((previous) => replaceIdReferences(previous, mappings));
+    },
+    onRemoteChanges: applyRemoteChanges,
   });
 
-  // Listen for private #/webmaster URL navigation
+  useRealtimeSync({
+    enabled: isSupabaseConfigured && offlineSync.isOnline && Boolean(currentUserId),
+    userId: currentUserId,
+    onChange: handleRealtimeChange,
+  });
+
+  const databaseQuery = useServerQuery({
+    queryKey: erpQueryKeys.database(currentUserId),
+    queryFn: fetchSupabaseDatabase,
+    enabled: isSupabaseConfigured && offlineSync.isOnline && Boolean(currentUserId),
+  });
+
   useEffect(() => {
-    const onHashChange = () => setIsWebmasterRoute(checkIsWebmasterHash());
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+    if (databaseQuery.data) void mergeRemoteDatabase(databaseQuery.data);
+  }, [databaseQuery.data, mergeRemoteDatabase]);
 
   // Hydrate primary offline store from IndexedDB on boot
   useEffect(() => {
     let cancelled = false;
     hydrateOfflineDatabase().then((res) => {
       if (cancelled) return;
-      setDb(res.db);
-      if (res.sessionUserId) {
+      replaceDatabaseWithoutQueue(() => res.db);
+      if (import.meta.env.DEV && !isSupabaseConfigured && res.sessionUserId) {
         setCurrentUserId(res.sessionUserId);
       }
       offlineSync.setStorageEngine(res.engine);
@@ -157,39 +447,71 @@ export default function App() {
 
   // Hydrate live data & active session from Supabase when online & configured
   useEffect(() => {
-    if (!isSupabaseConfigured || !offlineSync.isOnline) return;
+    if (!isSupabaseConfigured || !offlineSync.isOnline || !supabase) return;
     let cancelled = false;
     (async () => {
       try {
-        const remoteUserId = await getSupabaseSessionUserId();
-        if (remoteUserId && !currentUserId && !cancelled) {
+        const { data } = await supabase.auth.getSession();
+        if (cancelled) return;
+        setAuthSession(data.session);
+        const remoteUserId = data.session?.user.id ?? null;
+        if (!remoteUserId) return;
+        if (remoteUserId !== currentUserId && !cancelled) {
           setCurrentUserId(remoteUserId);
           saveSessionUserId(remoteUserId);
           void saveSessionToIDB(remoteUserId);
+          return;
         }
-        const remote = await fetchSupabaseDatabase();
-        if (!remote || cancelled) return;
-        setDb((prev) => ({
-          ...prev,
-          users: remote.users && remote.users.length > 0 ? remote.users : prev.users,
-          stations: remote.stations ?? prev.stations,
-          bays: remote.bays ?? prev.bays,
-          washers: remote.washers ?? prev.washers,
-          tickets: remote.tickets ?? prev.tickets,
-          inventory: remote.inventory ?? prev.inventory,
-          clients: remote.clients ?? prev.clients,
-          tasks: remote.tasks ?? prev.tasks,
-          subscriptionRequests: remote.subscriptionRequests ?? prev.subscriptionRequests,
-          supportTickets: remote.supportTickets ?? prev.supportTickets,
-        }));
       } catch {
-        // Keep IndexedDB local cache gracefully if Supabase session isn't active yet
+        // Keep the IndexedDB cache when the remote session is not ready.
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [currentUserId, offlineSync.isOnline]);
+  }, [currentUserId, offlineSync.isOnline, setAuthSession]);
+
+  // Keep the auth slice aligned with Supabase sessions and remote sign-outs.
+  useEffect(() => {
+    if (!supabase || typeof supabase.auth.onAuthStateChange !== 'function') return;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Do not discard a cached offline session during initial startup.
+      if (event === 'INITIAL_SESSION' && !session) return;
+      if (event === 'SIGNED_OUT') {
+        signOut();
+        saveSessionUserId(null);
+        void saveSessionToIDB(null);
+        setMobileMenuOpen(false);
+        return;
+      }
+      setAuthSession(session);
+    });
+    return () => data.subscription?.unsubscribe();
+  }, [setAuthSession, signOut, setMobileMenuOpen]);
+
+  // Turn every local snapshot difference into a complete CRUD queue entry.
+  useEffect(() => {
+    if (!idbHydrated) return;
+    const previous = previousDbRef.current;
+    previousDbRef.current = db;
+    if (!previous || suppressQueueRef.current) {
+      suppressQueueRef.current = false;
+      return;
+    }
+    const changes = diffDatabases(previous, db, currentUserId);
+    if (changes.length > 0) void offlineSync.enqueueChanges(changes);
+    // The queue function is intentionally read from the current hook render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, idbHydrated, currentUserId]);
+
+  // Once the offline journal has drained, invalidate and reconcile the cached snapshot.
+  useEffect(() => {
+    const previousPending = previousPendingCountRef.current;
+    previousPendingCountRef.current = offlineSync.pendingCount;
+    if (!isSupabaseConfigured || !offlineSync.isOnline || !currentUserId) return;
+    if (offlineSync.pendingCount !== 0 || previousPending === null || previousPending === 0) return;
+    void queryClient.invalidateQueries({ queryKey: erpQueryKeys.database(currentUserId) });
+  }, [currentUserId, offlineSync.isOnline, offlineSync.pendingCount, queryClient]);
 
   // Persist DB changes durably into IndexedDB (guarded until initial hydration completes)
   useEffect(() => {
@@ -219,117 +541,166 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const currentUser = db.users.find((u) => u.id === currentUserId) ?? null;
-  const userStations = currentUser
-    ? db.stations.filter((s) => s.ownerId === currentUser.id)
-    : [];
-  const activeStation =
-    userStations.find((s) => s.id === selectedStationId) ?? userStations[0] ?? null;
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== SESSION_KEY || event.newValue !== null) return;
+      signOut();
+      void saveSessionToIDB(null);
+      setMobileMenuOpen(false);
+      if (isSupabaseConfigured) void signOutFromSupabase().catch(() => undefined);
+      navigate('/login', { replace: true });
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [navigate, signOut, setMobileMenuOpen]);
 
-  // Public client login (Supabase Auth when configured, IndexedDB fallback otherwise)
-  const handleLogin = async (email: string, password: string) => {
-    if (isSupabaseConfigured && offlineSync.isOnline) {
-      const authRes = await signInWithSupabase(email, password);
-      if ('error' in authRes) {
-        return { ok: false, error: 'Adresse e-mail ou mot de passe incorrect.' };
-      }
-      const remote = await fetchSupabaseDatabase().catch(() => null);
-      const profile = remote?.users?.find((u) => u.id === authRes.userId);
-      if (!profile || profile.role === 'super_admin') {
-        await signOutFromSupabase();
-        return { ok: false, error: 'Adresse e-mail ou mot de passe incorrect.' };
-      }
-      if (profile.status === 'suspended') {
-        await signOutFromSupabase();
-        return { ok: false, error: 'Ce compte a été suspendu. Contactez le support.' };
-      }
-      if (remote) {
-        setDb((prev) => ({ ...prev, ...remote }));
-      }
-      setCurrentUserId(profile.id);
-      saveSessionUserId(profile.id);
-      void saveSessionToIDB(profile.id);
-      setActiveTab('dashboard');
-      setSelectedStationId('');
-      window.location.hash = '';
-      const needsOnb = !profile.onboardingCompleted || !remote?.stations?.some((s) => s.ownerId === profile.id);
-      fireToast(
-        `Bienvenue, ${profile.fullName}`,
-        needsOnb ? 'Terminons la configuration de votre station.' : 'Connecté via Supabase.',
-        'info'
-      );
-      return { ok: true };
+  const sessionUser = selectAuthProfile(appState);
+  const currentUser = sessionUser;
+  useEffect(() => {
+    if (currentUser?.plan === 'pro') setSelectedOffer('starter');
+    if (currentUser?.plan === 'starter') setSelectedOffer('pro');
+  }, [currentUser?.plan]);
+  const userStations = selectUserStations(appState, currentUser);
+  const activeStation = selectActiveStationForUser(appState, currentUser, selectedStationId);
+  const serverTicketsMode =
+    isSupabaseConfigured &&
+    offlineSync.isOnline &&
+    activeTab === 'tickets' &&
+    Boolean(activeStation && isUuid(activeStation.id)) &&
+    Boolean(currentUser);
+
+  const ticketStationId = serverTicketsMode && activeStation ? activeStation.id : undefined;
+  const ticketServerQuery = useServerQuery({
+    queryKey: [...erpQueryKeys.tickets(ticketStationId, ticketQuery), ticketRefreshKey],
+    queryFn: () => {
+      if (!ticketStationId) return Promise.reject(new Error('Station requise.'));
+      return fetchSupabaseTicketPage({ ...ticketQuery, stationId: ticketStationId });
+    },
+    enabled: serverTicketsMode && Boolean(ticketStationId),
+  });
+
+  useEffect(() => {
+    if (!serverTicketsMode || !activeStation) {
+      setTicketPage(null);
+      setTicketError(null);
+      setTicketLoading(false);
+      return;
     }
+    setTicketLoading(ticketServerQuery.isFetching);
+    setTicketError(ticketServerQuery.errorMessage);
+    if (ticketServerQuery.data) {
+      const page = ticketServerQuery.data;
+      setTicketPage(page);
+      replaceDatabaseWithoutQueue((previous) => ({
+        ...previous,
+        tickets: [
+          ...page.tickets.filter((ticket) => !previous.tickets.some((local) => local.id === ticket.id)),
+          ...previous.tickets,
+        ],
+      }));
+    } else if (ticketServerQuery.state === 'empty') {
+      setTicketPage(null);
+    }
+  }, [
+    serverTicketsMode,
+    activeStation?.id,
+    ticketServerQuery.data,
+    ticketServerQuery.errorMessage,
+    ticketServerQuery.isFetching,
+    ticketServerQuery.state,
+    replaceDatabaseWithoutQueue,
+    setTicketPage,
+    setTicketError,
+    setTicketLoading,
+  ]);
 
-    const found = db.users.find(
-      (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-    );
-    if (!found || found.role === 'super_admin' || found.passwordHash !== simpleHash(password)) {
+  // Shared ERP selectors stay in the component scope so existing handlers keep
+  // the same dependencies; only the private JSX is rendered by the guards.
+  const plan = selectPlanQuotas(appState, currentUser)?.plan ?? PLANS.free_trial;
+  const stationId = activeStation?.id ?? '';
+  const stationBays = selectStationBays(appState, stationId);
+  const stationTickets = selectStationTickets(appState, stationId);
+  const stationWashers = selectStationWashers(appState, stationId);
+  const stationInventory = selectStationInventory(appState, stationId);
+  const stationClients = selectStationClients(appState, stationId);
+  const stationTasks = selectStationTasks(appState, stationId);
+  const userRequests = selectUserSubscriptionRequests(appState, currentUser?.id ?? '');
+  const userSupport = selectUserSupportTickets(appState, currentUser?.id ?? '');
+  const permissions = usePermissions(currentUser, currentUser?.plan);
+  const stationExpenses = selectStationExpenses(appState, stationId);
+  const stationCashSessions = selectStationCashSessions(appState, stationId);
+  const stationPayroll = selectStationPayroll(appState, stationId);
+  const stationInvites = selectStationManagerInvites(appState, stationId);
+  const userPaymentIntents = selectUserPaymentIntents(appState, currentUser?.id ?? '');
+  const canCollectPayment = permissions.canCollectPayment;
+  const notifications = currentUser && activeStation ? buildNotifications(db, activeStation, currentUser, new Date(nowMs)) : [];
+  const auditTicket = auditTicketId ? db.tickets.find((ticket) => ticket.id === auditTicketId) ?? null : null;
+  const receiptTicket = appState.ui.modal === 'receipt'
+    ? db.tickets.find((ticket) => ticket.id === appState.ui.modalTicketId) ?? null
+    : null;
+
+  // Public client login — Supabase Auth is the only production identity provider.
+  const handleLogin = async (email: string, password: string) => {
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: 'La connexion Supabase Auth n’est pas configurée.' };
+    }
+    if (!offlineSync.isOnline) {
+      return { ok: false, error: 'La connexion nécessite une connexion internet.' };
+    }
+    const authRes = await signInWithSupabase(email, password);
+    if ('error' in authRes) {
       return { ok: false, error: 'Adresse e-mail ou mot de passe incorrect.' };
     }
-    if (found.status === 'pending_approval') {
-      return {
-        ok: false,
-        error: 'Votre compte est en cours de vérification avant activation.',
-      };
+    const remote = await fetchSupabaseDatabase().catch(() => null);
+    const profile = remote?.users?.find((u) => u.id === authRes.userId);
+    if (!profile || profile.role === 'super_admin') {
+      await signOutFromSupabase();
+      return { ok: false, error: 'Adresse e-mail ou mot de passe incorrect.' };
     }
-    if (found.status === 'suspended') {
+    if (profile.status === 'suspended') {
+      await signOutFromSupabase();
       return { ok: false, error: 'Ce compte a été suspendu. Contactez le support.' };
     }
-    setCurrentUserId(found.id);
-    saveSessionUserId(found.id);
-    void saveSessionToIDB(found.id);
-    setActiveTab('dashboard');
+    if (remote) await mergeRemoteDatabase(remote);
+    setCurrentUserId(profile.id);
+    saveSessionUserId(profile.id);
+    void saveSessionToIDB(profile.id);
     setSelectedStationId('');
-    window.location.hash = '';
-    const needsOnb = !found.onboardingCompleted || !db.stations.some((s) => s.ownerId === found.id);
+    navigate('/app/dashboard');
+    const needsOnb =
+      profile.role === 'owner' &&
+      (!profile.onboardingCompleted || !remote?.stations?.some((s) => s.ownerId === profile.id));
     fireToast(
-      `Bienvenue, ${found.fullName}`,
-      needsOnb ? 'Terminons la configuration de votre station.' : 'Votre espace de gestion est prêt.',
+      `Bienvenue, ${profile.fullName}`,
+      needsOnb ? 'Terminons la configuration de votre station.' : 'Connecté via Supabase Auth.',
       'info'
     );
     return { ok: true };
   };
 
-  // Restricted Webmaster login (#/webmaster only)
+  // Restricted Webmaster login (#/webmaster only), always through Supabase Auth.
   const handleWebmasterLogin = async (email: string, password: string) => {
-    if (isSupabaseConfigured) {
-      const authRes = await signInWithSupabase(email, password);
-      if ('error' in authRes) {
-        return { ok: false, error: 'Identifiants webmaster invalides.' };
-      }
-      const remote = await fetchSupabaseDatabase().catch(() => null);
-      const profile = remote?.users?.find((u) => u.id === authRes.userId);
-      if (!profile || profile.role !== 'super_admin') {
-        await signOutFromSupabase();
-        return { ok: false, error: 'Accès réservé exclusivement au webmaster.' };
-      }
-      if (remote) {
-        setDb((prev) => ({ ...prev, ...remote }));
-      }
-      setCurrentUserId(profile.id);
-      saveSessionUserId(profile.id);
-      void saveSessionToIDB(profile.id);
-      fireToast('Espace Webmaster ouvert', 'Administration sécurisée des comptes clients.', 'upgrade');
-      return { ok: true };
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      return { ok: false, error: 'Supabase Auth et une connexion internet sont requis.' };
     }
-
-    const found = db.users.find(
-      (u) =>
-        u.role === 'super_admin' &&
-        u.email.toLowerCase() === email.trim().toLowerCase()
-    );
-    if (!found || found.passwordHash !== simpleHash(password)) {
-      return { ok: false, error: 'Identifiants webmaster invalides.' };
+    const authRes = await signInWithSupabase(email, password);
+    if ('error' in authRes) return { ok: false, error: 'Identifiants webmaster invalides.' };
+    const remote = await fetchSupabaseDatabase().catch(() => null);
+    const profile = remote?.users?.find((u) => u.id === authRes.userId);
+    if (!profile || profile.role !== 'super_admin') {
+      await signOutFromSupabase();
+      return { ok: false, error: 'Accès réservé exclusivement au webmaster.' };
     }
-    setCurrentUserId(found.id);
-    saveSessionUserId(found.id);
-    void saveSessionToIDB(found.id);
+    if (remote) await mergeRemoteDatabase(remote);
+    setCurrentUserId(profile.id);
+    saveSessionUserId(profile.id);
+    void saveSessionToIDB(profile.id);
     fireToast('Espace Webmaster ouvert', 'Administration sécurisée des comptes clients.', 'upgrade');
     return { ok: true };
   };
 
   const handleQuickLogin = (userId: string) => {
+    if (!import.meta.env.DEV || isSupabaseConfigured) return;
     const found = db.users.find((u) => u.id === userId);
     if (!found || found.role === 'super_admin') return;
     setCurrentUserId(found.id);
@@ -340,115 +711,112 @@ export default function App() {
     fireToast(`Connecté : ${found.fullName}`, `Plan ${PLANS[found.plan].name}`, 'upgrade');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (isSupabaseConfigured) {
-      void signOutFromSupabase();
+      await signOutFromSupabase().catch(() => undefined);
     }
-    setCurrentUserId(null);
+    signOut();
     saveSessionUserId(null);
     void saveSessionToIDB(null);
     setMobileMenuOpen(false);
     if (isWebmasterRoute) {
-      window.location.hash = '';
+      navigate('/');
     }
   };
 
   const handleRegister = async (payload: RegisterPayload) => {
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      return { ok: false, error: 'L’inscription nécessite Supabase Auth et une connexion internet.' };
+    }
     const cleanEmail = payload.email.trim().toLowerCase();
     const nowIso = new Date().toISOString();
     const trialEnds = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    const res = await signUpWithSupabase({
+      fullName: payload.fullName,
+      email: cleanEmail,
+      phone: payload.phone,
+      password: payload.password,
+      city: payload.city,
+      requestedPlan: payload.requestedPlan,
+    });
+    if ('error' in res) return { ok: false, error: res.error };
+    if (res.needsEmailConfirmation) return { ok: true, needsEmailConfirmation: true };
 
-    if (isSupabaseConfigured && offlineSync.isOnline) {
-      const res = await signUpWithSupabase({
-        fullName: payload.fullName,
-        email: cleanEmail,
-        phone: payload.phone,
-        password: payload.password,
-        city: payload.city,
-        requestedPlan: payload.requestedPlan,
-      });
-      if ('error' in res) {
-        return { ok: false, error: res.error };
-      }
-      if (res.needsEmailConfirmation) {
-        return { ok: true, needsEmailConfirmation: true };
-      }
-      const remote = await fetchSupabaseDatabase().catch(() => null);
-      const localProfile = {
-        id: res.userId,
-        fullName: sanitizeText(payload.fullName, 100),
-        email: cleanEmail,
-        phone: sanitizeText(payload.phone, 30),
-        passwordHash: '',
-        role: 'owner' as const,
-        plan: 'free_trial' as const,
-        status: 'active' as const,
-        trialStartsAt: nowIso,
-        trialEndsAt: trialEnds,
-        createdAt: nowIso,
-        city: payload.city,
-        onboardingCompleted: false,
-      };
-      setDb((prev) => {
-        const mergedUsers = remote?.users && remote.users.length > 0 ? remote.users : prev.users;
-        const hasUser = mergedUsers.some((u) => u.id === res.userId);
-        return {
-          ...prev,
-          ...(remote ?? {}),
-          users: hasUser ? mergedUsers : [...mergedUsers, localProfile],
-        };
-      });
-      setCurrentUserId(res.userId);
-      saveSessionUserId(res.userId);
-      void saveSessionToIDB(res.userId);
-      window.location.hash = '';
-      fireToast('Compte créé !', 'Configurons votre station en 4 étapes rapides.', 'upgrade');
-      return { ok: true };
-    }
-
-    const exists = db.users.some((u) => u.email.toLowerCase() === cleanEmail);
-    if (exists) {
-      return { ok: false, error: 'Un compte existe déjà avec cet e-mail.' };
-    }
-
-    const newUserId = generateId('usr');
-    setDb((prev) => ({
-      ...prev,
-      users: [
-        ...prev.users,
-        {
-          id: newUserId,
-          fullName: sanitizeText(payload.fullName, 100),
-          email: cleanEmail,
-          phone: sanitizeText(payload.phone, 30),
-          passwordHash: simpleHash(payload.password),
-          role: 'owner',
-          plan: 'free_trial',
-          status: 'active',
-          trialStartsAt: nowIso,
-          trialEndsAt: trialEnds,
-          createdAt: nowIso,
-          city: payload.city,
-          onboardingCompleted: false,
-        },
-      ],
+    const remote = await fetchSupabaseDatabase().catch(() => null);
+    if (remote) await mergeRemoteDatabase(remote);
+    const localProfile: import('./types').UserAccount = {
+      id: res.userId,
+      fullName: sanitizeText(payload.fullName, 100),
+      email: cleanEmail,
+      phone: sanitizeText(payload.phone, 30),
+      role: 'owner',
+      plan: 'free_trial',
+      status: 'active',
+      trialStartsAt: nowIso,
+      trialEndsAt: trialEnds,
+      createdAt: nowIso,
+      city: payload.city,
+      onboardingCompleted: false,
+    };
+    replaceDatabaseWithoutQueue((previous) => ({
+      ...previous,
+      users: previous.users.some((user) => user.id === res.userId)
+        ? previous.users
+        : [...previous.users, localProfile],
     }));
-
-    setCurrentUserId(newUserId);
-    saveSessionUserId(newUserId);
-    void saveSessionToIDB(newUserId);
-    window.location.hash = '';
+    setCurrentUserId(res.userId);
+    saveSessionUserId(res.userId);
+    void saveSessionToIDB(res.userId);
+    navigate('/');
     fireToast('Compte créé !', 'Configurons votre station en 4 étapes rapides.', 'upgrade');
     return { ok: true };
   };
 
   const handleForgotPassword = async (email: string) => {
-    if (isSupabaseConfigured && offlineSync.isOnline) {
-      const res = await requestPasswordResetSupabase(email);
-      if ('error' in res) return { ok: false, error: res.error };
-      return { ok: true };
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      return { ok: false, error: 'La réinitialisation nécessite Supabase Auth et internet.' };
     }
+    const res = await requestPasswordResetSupabase(email);
+    if ('error' in res) return { ok: false, error: res.error };
     return { ok: true };
+  };
+
+  const handleResetPassword = async (password: string): Promise<ActionResult> => {
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      return { ok: false, error: 'La réinitialisation nécessite Supabase Auth et internet.' };
+    }
+    const result = await updatePasswordSupabase(password);
+    if ('error' in result) return { ok: false, error: result.error };
+    return { ok: true };
+  };
+
+  const handleResendVerification = async (email: string): Promise<ActionResult> => {
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      return { ok: false, error: 'Le renvoi nécessite Supabase Auth et internet.' };
+    }
+    const result = await resendVerificationSupabase(email);
+    if ('error' in result) return { ok: false, error: result.error };
+    return { ok: true };
+  };
+
+  const handleEmailVerified = async (userId: string): Promise<void> => {
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('La vérification du profil nécessite une connexion internet.');
+    }
+    const remote = await fetchSupabaseDatabase();
+    const profile = remote?.users?.find((user) => user.id === userId);
+    if (!profile) throw new Error('Le profil associé à ce compte est introuvable.');
+    if (remote) await mergeRemoteDatabase(remote);
+    setCurrentUserId(profile.id);
+    saveSessionUserId(profile.id);
+    void saveSessionToIDB(profile.id);
+    navigate('/app/dashboard');
+    fireToast('E-mail vérifié', `Bienvenue, ${profile.fullName}.`, 'success');
+  };
+
+  const handleAuthBack = async (): Promise<void> => {
+    await handleLogout();
+    navigate('/login');
   };
 
   const handleCompleteOnboarding = async (data: OnboardingSubmission) => {
@@ -487,47 +855,59 @@ export default function App() {
       },
     ];
 
-    let stationId = generateId('st');
-    let bayIds = data.bays.map(() => generateId('bay'));
-    let washerIds = data.washers.map(() => generateId('wsh'));
-    let taskIds = starterTasks.map(() => generateId('tsk'));
-
-    if (isSupabaseConfigured && offlineSync.isOnline) {
-      const res = await saveOnboardingToSupabase({
-        userId: currentUser.id,
-        fullName: currentUser.fullName,
-        phone: data.station.phone,
-        city: data.station.city,
-        station: data.station,
-        bays: data.bays,
-        washers: data.washers,
-        tasks: starterTasks,
-        subscriptionRequest: data.payment
-          ? {
+    const remoteSaved = isSupabaseConfigured && offlineSync.isOnline && isUuid(currentUser.id)
+      ? await saveOnboardingToSupabase({
+          userId: currentUser.id,
+          currentPlan: currentUser.plan,
+          fullName: currentUser.fullName,
+          phone: sanitizeText(data.station.phone, 30),
+          city: data.station.city,
+          station: {
+            ...data.station,
+            name: sanitizeText(data.station.name, 100),
+            phone: sanitizeText(data.station.phone, 30),
+            openingHours: sanitizeText(data.station.openingHours, 40),
+            managerName: sanitizeText(data.station.managerName, 100),
+            managerPhone: sanitizeText(data.station.managerPhone, 30),
+          },
+          bays: data.bays,
+          washers: data.washers.map((washer) => ({
+            ...washer,
+            fullName: sanitizeText(washer.fullName, 100),
+            phone: sanitizeText(washer.phone, 30),
+          })),
+          tasks: starterTasks,
+          ...(data.payment ? {
+            subscriptionRequest: {
               requestedPlan: data.payment.requestedPlan,
               amount: PLANS[data.payment.requestedPlan].priceMonthly,
-              paymentMethod: data.payment.paymentMethod,
-              paymentReference: data.payment.paymentReference,
-            }
-          : undefined,
-      });
-      if ('error' in res) {
-        return { ok: false, error: res.error };
-      }
-      stationId = res.stationId;
-      if (res.bayIds.length === data.bays.length) bayIds = res.bayIds;
-      if (res.washerIds.length === data.washers.length) washerIds = res.washerIds;
-      if (res.taskIds.length === starterTasks.length) taskIds = res.taskIds;
+              paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' as const : data.payment.paymentMethod,
+              paymentReference: sanitizeText(data.payment.paymentReference, 120),
+            },
+          } : {}),
+        })
+      : null;
+    if (remoteSaved && 'error' in remoteSaved) {
+      return { ok: false, error: remoteSaved.error };
     }
+    const remoteOnboarding = remoteSaved && !('error' in remoteSaved) ? remoteSaved : null;
+    const stationId = remoteOnboarding?.stationId ?? generateId('st');
+    const bayIds = remoteOnboarding ? remoteOnboarding.bayIds : data.bays.map(() => generateId('bay'));
+    const washerIds = remoteOnboarding ? remoteOnboarding.washerIds : data.washers.map(() => generateId('wsh'));
+    const taskIds = remoteOnboarding ? remoteOnboarding.taskIds : starterTasks.map(() => generateId('tsk'));
+    const applyOnboarding = (updater: (previous: ERPDatabase) => ERPDatabase) => {
+      if (remoteOnboarding) replaceDatabaseWithoutQueue(updater);
+      else setDb(updater);
+    };
 
-    setDb((prev) => ({
+    applyOnboarding((prev) => ({
       ...prev,
       users: prev.users.map((u) =>
         u.id === currentUser.id
           ? {
               ...u,
               city: data.station.city,
-              phone: data.station.phone,
+              phone: sanitizeText(data.station.phone, 30),
               onboardingCompleted: true,
             }
           : u
@@ -591,7 +971,7 @@ export default function App() {
       subscriptionRequests: data.payment
         ? [
             {
-              id: generateId('req'),
+              id: remoteOnboarding?.subscriptionRequestId ?? generateId('req'),
               userId: currentUser.id,
               ownerName: currentUser.fullName,
               stationName: sanitizeText(data.station.name, 100),
@@ -600,7 +980,7 @@ export default function App() {
               currentPlan: currentUser.plan,
               requestedPlan: data.payment.requestedPlan,
               amount: PLANS[data.payment.requestedPlan].priceMonthly,
-              paymentMethod: data.payment.paymentMethod,
+              paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' : data.payment.paymentMethod,
               paymentReference: data.payment.paymentReference,
               status: 'pending',
               createdAt: nowIso,
@@ -620,60 +1000,727 @@ export default function App() {
     return { ok: true };
   };
 
-  // Private Webmaster route gate (#/webmaster)
-  if (isWebmasterRoute && (!currentUser || currentUser.role !== 'super_admin')) {
+  const handleOpenCash = (
+    openingFloat: number,
+    stationId = activeStation?.id,
+    notes?: string
+  ): RegisterResult => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station) return { ok: false, error: 'Station introuvable.' };
+    if (!permissions.canViewProfit && !permissions.canCloseCash) {
+      fireToast('Ouverture non autorisée', 'Votre rôle ne peut pas ouvrir une caisse.', 'warning');
+      return { ok: false, error: 'Votre rôle ne peut pas ouvrir une caisse.' };
+    }
+    if (db.cashSessions.some((session) => session.stationId === station.id && session.status === 'open')) {
+      fireToast('Caisse déjà ouverte', 'Clôturez la session en cours avant d’en ouvrir une autre.', 'warning');
+      return { ok: false, error: 'Une caisse est déjà ouverte pour cette station.' };
+    }
+    const amountValidation = fcfAmountSchema.safeParse(openingFloat);
+    if (!amountValidation.success) {
+      return { ok: false, error: amountValidation.error.issues[0]?.message ?? 'Fond de caisse invalide.' };
+    }
+    const now = new Date().toISOString();
+    const session: CashSession = {
+      id: generateId('cash'),
+      stationId: station.id,
+      openedAt: now,
+      openingFloat: amountValidation.data,
+      actualByMethod: Object.fromEntries(PAYMENT_METHODS.map((method) => [method.id, 0])),
+      status: 'open',
+      notes: notes?.trim() || undefined,
+      createdAt: now,
+    };
+    updateFinance((finance) => ({ ...finance, cashSessions: [session, ...finance.cashSessions] }));
+    fireToast('Caisse ouverte', `Fond de caisse : ${session.openingFloat.toLocaleString('fr-FR')} FCFA.`, 'success');
+    return { ok: true };
+  };
+
+  const handleCloseCash = (
+    sessionId: string,
+    actualByMethod: Partial<Record<PaymentMethod, number>>,
+    notes?: string,
+    stationId = activeStation?.id
+  ): RegisterResult => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station || !currentUser || !permissions.canCloseCash) {
+      fireToast('Clôture non autorisée', 'Votre rôle ne peut pas valider une clôture Z.', 'warning');
+      return { ok: false, error: 'Votre rôle ne peut pas valider une clôture Z.' };
+    }
+    const session = db.cashSessions.find((item) => item.id === sessionId && item.stationId === station.id);
+    if (!session || session.status === 'closed') return { ok: false, error: 'Session de caisse introuvable ou déjà clôturée.' };
+    const closedAt = new Date().toISOString();
+    const report = calculateCashReport(
+      { ...session, closedAt, actualByMethod },
+      db.tickets.filter((ticket) => ticket.stationId === station.id),
+      db.expenses.filter((expense) => expense.stationId === station.id),
+      db.payrollEntries.filter((entry) => entry.stationId === station.id)
+    );
+    updateFinance((finance) => ({
+      ...finance,
+      cashSessions: finance.cashSessions.map((item) =>
+        item.id === sessionId
+          ? {
+              ...item,
+              status: 'closed',
+              closedAt,
+              closureDate: closedAt.slice(0, 10),
+              actualByMethod,
+              theoreticalByMethod: report.theoreticalByMethod,
+              expectedByMethod: report.expectedByMethod,
+              theoreticalTotal: report.theoreticalTotal,
+              expectedTotal: report.expectedTotal,
+              countedTotal: report.actualTotal,
+              difference: report.differenceTotal,
+              locked: true,
+              lockedBy: currentUser.id,
+              lockedAt: closedAt,
+              notes,
+              closedBy: currentUser.fullName,
+              updatedAt: closedAt,
+            }
+          : item
+      ),
+    }));
+    fireToast(
+      'Clôture Z validée',
+      `Écart théorique/réel : ${report.differenceTotal > 0 ? '+' : ''}${report.differenceTotal.toLocaleString('fr-FR')} FCFA.`,
+      report.differenceTotal === 0 ? 'success' : 'warning'
+    );
+    return { ok: true };
+  };
+
+  const handleAddExpense = (
+    input: CashExpenseInput,
+    stationId = activeStation?.id
+  ): RegisterResult => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station) return { ok: false, error: 'Station introuvable.' };
+    if (!permissions.canViewProfit && !permissions.canCloseCash) {
+      fireToast('Action non autorisée', 'Votre rôle ne peut pas enregistrer de dépense.', 'warning');
+      return { ok: false, error: 'Votre rôle ne peut pas enregistrer de dépense.' };
+    }
+    if (input.category === 'washer_advance' && !input.washerId) {
+      fireToast('Avance incomplète', 'Sélectionnez le laveur concerné.', 'warning');
+      return { ok: false, error: 'Sélectionnez le laveur concerné par l’avance.' };
+    }
+    const validation = expenseSchema.safeParse(input);
+    if (!validation.success) {
+      return { ok: false, error: validation.error.issues[0]?.message ?? 'Dépense invalide.' };
+    }
+    const values = validation.data;
+    const now = new Date().toISOString();
+    const expense: Expense = {
+      ...values,
+      // Cash-only mode remains a hard operating constraint. If it is later
+      // disabled deliberately, the existing payment-method model is used.
+      paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' : values.paymentMethod,
+      id: generateId('exp'),
+      stationId: station.id,
+      authorId: currentUser?.id,
+      label: sanitizeText(values.label, 120),
+      amount: values.amount,
+      createdAt: now,
+    };
+    updateFinance((finance) => ({ ...finance, expenses: [expense, ...finance.expenses] }));
+    fireToast('Dépense enregistrée', `${expense.label} · ${expense.amount.toLocaleString('fr-FR')} FCFA`, 'success');
+    return { ok: true };
+  };
+
+  const handleUpdateProfileSettings = async (
+    input: { fullName: string; phone: string; city: string }
+  ): Promise<SettingsResult> => {
+    if (!currentUser) return { ok: false, error: 'Session expirée.' };
+    const validation = profileSchema.safeParse(input);
+    if (!validation.success) {
+      return { ok: false, error: validation.error.issues[0]?.message ?? 'Profil invalide.' };
+    }
+    if (isSupabaseConfigured) {
+      if (!offlineSync.isOnline) return { ok: false, error: 'La modification du profil nécessite une connexion internet.' };
+      if (!isUuid(currentUser.id)) return { ok: false, error: 'Le profil Supabase est introuvable.' };
+      const result = await updateProfileSupabase({ userId: currentUser.id, ...input });
+      if ('error' in result) return { ok: false, error: result.error };
+    }
+    updateAuth((auth) => ({
+      ...auth,
+      users: auth.users.map((user) => user.id === currentUser.id
+        ? {
+            ...user,
+            fullName: sanitizeText(input.fullName, 100),
+            phone: sanitizeText(input.phone, 30),
+            city: input.city,
+          }
+        : user
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const handleUpdatePasswordSettings = async (password: string): Promise<SettingsResult> => {
+    return handleResetPassword(password);
+  };
+
+  const handleUpdateStationSettings = async (
+    stationId: string,
+    input: StationSettingsInput
+  ): Promise<SettingsResult> => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station || !currentUser) return { ok: false, error: 'Station introuvable.' };
+    const canManage = permissions.canManageStations && (
+      currentUser.role === 'super_admin' || station.ownerId === currentUser.id
+    );
+    if (!canManage) return { ok: false, error: 'Seul le propriétaire peut modifier cette station.' };
+    const validation = stationSchema.safeParse(input);
+    if (!validation.success) {
+      return { ok: false, error: validation.error.issues[0]?.message ?? 'Informations de station invalides.' };
+    }
+    let remoteUpdated = false;
+    if (isSupabaseConfigured && offlineSync.isOnline && isUuid(station.id)) {
+      const result = await updateStationSupabase(station.id, input);
+      if ('error' in result) return { ok: false, error: result.error };
+      remoteUpdated = true;
+    }
+    const changes = {
+      name: sanitizeText(input.name, 100),
+      city: input.city,
+      commune: input.commune,
+      phone: sanitizeText(input.phone, 30),
+      openingHours: sanitizeText(input.openingHours, 40),
+      managerName: sanitizeText(input.managerName, 100),
+      managerPhone: sanitizeText(input.managerPhone, 30),
+      commissionRate: Math.round(input.commissionRate),
+      updatedAt: new Date().toISOString(),
+    };
+    const updateStationDatabase = (previous: ERPDatabase): ERPDatabase => ({
+      ...previous,
+      stations: previous.stations.map((item) => item.id === stationId
+        ? { ...item, ...changes }
+        : item
+      ),
+    });
+    if (remoteUpdated) {
+      replaceDatabaseWithoutQueue(updateStationDatabase);
+    } else {
+      updateStation((station) => ({
+        ...station,
+        stations: station.stations.map((item) => item.id === stationId
+          ? { ...item, ...changes }
+          : item
+        ),
+      }));
+    }
+    return { ok: true, stationId };
+  };
+
+  const handleCreateStation = async (input: StationSettingsInput): Promise<SettingsResult> => {
+    if (!currentUser || !permissions.canManageStations) {
+      return { ok: false, error: 'Seul le propriétaire peut créer une station.' };
+    }
+    const planDefinition = PLANS[currentUser.plan];
+    if (planDefinition.maxStations !== -1 && userStations.length >= planDefinition.maxStations) {
+      return { ok: false, error: `La limite de ${planDefinition.name} est atteinte.` };
+    }
+    const validation = stationSchema.safeParse(input);
+    if (!validation.success) {
+      return { ok: false, error: validation.error.issues[0]?.message ?? 'Informations de station invalides.' };
+    }
+    const now = new Date().toISOString();
+    const newStationId = generateId('st');
+    updateStation((station) => ({
+      ...station,
+      stations: [
+        ...station.stations,
+        {
+          id: newStationId,
+          ownerId: currentUser.id,
+          name: sanitizeText(input.name, 100),
+          city: input.city,
+          commune: input.commune,
+          phone: sanitizeText(input.phone, 30),
+          openingHours: sanitizeText(input.openingHours, 40),
+          managerName: sanitizeText(input.managerName, 100),
+          managerPhone: sanitizeText(input.managerPhone, 30),
+          commissionRate: Math.round(input.commissionRate),
+          createdAt: now,
+        },
+      ],
+      bays: [
+        ...station.bays,
+        {
+          id: generateId('bay'),
+          stationId: newStationId,
+          number: 1,
+          name: 'Baie 1 · Principale',
+          type: 'haute_pression',
+          status: 'available',
+          assignedWasherIds: [],
+          estimatedMinutes: 30,
+        },
+      ],
+    }));
+    setSelectedStationId(newStationId);
+    fireToast('Nouvelle station créée !', `${input.name} (${input.commune})`, 'upgrade');
+    return { ok: true, stationId: newStationId };
+  };
+
+  const handleDeleteExpense = (expenseId: string) => {
+    if (!permissions.canViewProfit || !activeStation) return;
+    const expense = db.expenses.find((item) => item.id === expenseId);
+    if (!expense || expense.stationId !== activeStation.id) return;
+    updateFinance((finance) => ({
+      ...finance,
+      expenses: finance.expenses.filter((item) => item.id !== expenseId),
+    }));
+    fireToast('Dépense supprimée', 'Le rapport a été recalculé.', 'info');
+  };
+
+  const handleUpdatePricing = (pricing: StationPricing) => {
+    if (!activeStation || !currentUser || !permissions.canManagePricing) return;
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'pricing_changed',
+      label: `Tarifs · ${activeStation.name}`,
+      oldValue: activeStation.pricing ? JSON.stringify(activeStation.pricing.formulas) : '',
+      newValue: JSON.stringify(pricing.formulas),
+    });
+    setDb((previous) => ({
+      ...previous,
+      stations: previous.stations.map((station) =>
+        station.id === activeStation.id ? { ...station, pricing, updatedAt: new Date().toISOString() } : station
+      ),
+      auditEntries: [entry, ...previous.auditEntries],
+    }));
+    fireToast('Tarifs enregistrés', 'Les nouveaux tickets utiliseront les prix de cette station.', 'success');
+  };
+
+  const handleCreatePayroll = (
+    washer: (typeof db.washers)[number],
+    calculation: { grossCommission: number; advanceAmount: number; netPay: number },
+    periodStart: string,
+    periodEnd: string
+  ) => {
+    if (!activeStation || !permissions.canManageTeam || washer.stationId !== activeStation.id) return;
+    if (!periodStart || !periodEnd || periodStart.slice(0, 10) > periodEnd.slice(0, 10)) {
+      fireToast('Période de paie invalide', 'La date de fin doit suivre la date de début.', 'warning');
+      return;
+    }
+    if (![calculation.grossCommission, calculation.advanceAmount, calculation.netPay].every((value) => Number.isFinite(value) && value >= 0)) return;
+    const duplicate = db.payrollEntries.some(
+      (entry) =>
+        entry.stationId === activeStation.id &&
+        entry.washerId === washer.id &&
+        entry.periodStart.slice(0, 10) === periodStart.slice(0, 10) &&
+        entry.periodEnd.slice(0, 10) === periodEnd.slice(0, 10)
+    );
+    if (duplicate) {
+      fireToast('Versement déjà préparé', 'Modifiez la période ou validez le versement existant.', 'warning');
+      return;
+    }
+    const now = new Date().toISOString();
+    const entry: PayrollEntry = {
+      id: generateId('pay'),
+      stationId: activeStation.id,
+      washerId: washer.id,
+      periodStart,
+      periodEnd,
+      ...calculation,
+      status: 'pending',
+      receiptNumber: `PAY-${Date.now()}-${washer.id.slice(-4).toUpperCase()}`,
+      createdAt: now,
+    };
+    updateFinance((finance) => ({ ...finance, payrollEntries: [entry, ...finance.payrollEntries] }));
+    fireToast('Versement préparé', `${washer.fullName} · net ${calculation.netPay.toLocaleString('fr-FR')} FCFA`, 'success');
+  };
+
+  const handleMarkPayrollPaid = (entry: PayrollEntry, paymentMethod: PayrollEntry['paymentMethod']) => {
+    if (!permissions.canManageTeam || paymentMethod !== 'cash' || !activeStation || entry.stationId !== activeStation.id) return;
+    const paidAt = new Date().toISOString();
+    updateFinance((finance) => ({
+      ...finance,
+      payrollEntries: finance.payrollEntries.map((item) =>
+        item.id === entry.id
+          ? { ...item, status: 'paid', paidAt, paymentMethod, updatedAt: paidAt }
+          : item
+      ),
+    }));
+    fireToast('Versement marqué payé', `Reçu ${entry.receiptNumber ?? entry.id} disponible par WhatsApp.`, 'success');
+  };
+
+  const handleInvite = async (input: {
+    email: string;
+    role: 'manager' | 'cashier';
+    permissions: ManagerPermissions;
+  }): Promise<string> => {
+    if (!activeStation || !currentUser || !permissions.canManageTeam) {
+      throw new Error('Vous ne pouvez pas inviter de membre sur cette station.');
+    }
+    const validation = managerInviteSchema.safeParse(input);
+    if (!validation.success) {
+      throw new Error(validation.error.issues[0]?.message ?? 'Invitation invalide.');
+    }
+    const now = new Date().toISOString();
+    const inviteToken = generateId('invite');
+    const invite: ManagerInvite = {
+      id: generateId('inv'),
+      stationId: activeStation.id,
+      ownerId: activeStation.ownerId,
+      email: validation.data.email,
+      role: validation.data.role,
+      permissions: validation.data.permissions,
+      status: 'pending',
+      inviteToken,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      createdAt: now,
+    };
+    updateStation((station) => ({ ...station, managerInvites: [invite, ...station.managerInvites] }));
+    let link = managerInviteLink(inviteToken);
+    if (isSupabaseConfigured) {
+      try {
+        const result = await sendManagerInviteEmail({
+          email: invite.email,
+          stationId: activeStation.id,
+          inviteToken,
+          localId: invite.id,
+          role: invite.role,
+          permissions: invite.permissions,
+        });
+        if (result.inviteLink) link = result.inviteLink;
+        // The function has upserted the same local_id. Reconcile its UUID and
+        // remove only the already-persisted create from the offline journal.
+        const remote = await fetchSupabaseDatabase().catch(() => null);
+        if (remote) {
+          await mergeRemoteDatabase(remote);
+          const saved = remote.managerInvites?.some((item) =>
+            item.inviteToken === inviteToken || item.localId === invite.id
+          );
+          if (saved) {
+            const pending = await getPendingSyncMutations();
+            await Promise.all(
+              pending
+                .filter((item) =>
+                  item.entity === 'managerInvite' &&
+                  (item.entityId === invite.id || item.payload.id === invite.id ||
+                    item.payload.localId === invite.id || item.payload.inviteToken === inviteToken)
+                )
+                .map((item) => discardSyncMutation(item.id))
+            );
+            await offlineSync.refreshQueue();
+          }
+        }
+        fireToast('Invitation envoyée', `Magic link envoyé à ${invite.email}.`, 'success');
+      } catch (error) {
+        fireToast(
+          'Invitation locale créée',
+          error instanceof Error ? `${error.message} Le lien reste disponible.` : 'Le lien reste disponible.',
+          'warning'
+        );
+      }
+    } else {
+      fireToast('Invitation locale créée', 'Copiez le lien ou ouvrez le mailto pour la partager.', 'info');
+    }
+    return link;
+  };
+
+  const handleRevokeInvite = (inviteId: string) => {
+    if (!permissions.canManageTeam || !activeStation) return;
+    const invite = db.managerInvites.find((item) => item.id === inviteId);
+    if (!invite || invite.stationId !== activeStation.id) return;
+    updateStation((station) => ({
+      ...station,
+      managerInvites: station.managerInvites.map((invite) =>
+        invite.id === inviteId ? { ...invite, status: 'revoked', updatedAt: new Date().toISOString() } : invite
+      ),
+    }));
+    fireToast('Invitation révoquée', 'Le lien ne pourra plus activer ce rôle.', 'info');
+  };
+
+  const handleWaveCheckout = async (requestedPlan: Extract<PlanId, 'starter' | 'pro'>): Promise<string> => {
+    if (!currentUser) throw new Error('Offre invalide.');
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('Le Checkout Wave nécessite une connexion et une session Supabase. Aucune activation locale n’a été effectuée.');
+    }
+    const requestId = generateId('req');
+    const intentId = generateId('pay');
+    const reference = `WV-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    let result;
+    try {
+      result = await createWaveCheckout(requestedPlan, reference, {
+        intentId,
+        subscriptionRequestId: requestId,
+      });
+    } catch (error) {
+      // The server may have saved a pending intent before Wave rejected the
+      // request. Reconcile it without inventing a local paid/pending record.
+      void fetchSupabaseDatabase()
+        .then((remote) => { if (remote) void mergeRemoteDatabase(remote); })
+        .catch(() => undefined);
+      fireToast('Checkout non créé', 'Aucun plan n’a été activé. Vérifiez la configuration Wave.', 'warning');
+      throw error;
+    }
+
+    // Payment intents and subscription requests are server-owned. Reconcile
+    // their real UUIDs instead of queueing a second local create/update.
+    try {
+      const remote = await fetchSupabaseDatabase();
+      if (remote) await mergeRemoteDatabase(remote);
+    } catch {
+      // The launch URL is still valid; Realtime/manual sync will reconcile.
+    }
+    fireToast('Checkout Wave créé', 'Finalisez le paiement dans Wave ; l’activation attend le webhook.', 'info');
+    return result.waveLaunchUrl;
+  };
+
+  const inviteToken = location.route.name === 'invite' ? location.route.token : null;
+  const isResetPasswordRoute = location.route.name === 'reset-password';
+  const isEmailVerificationRoute = location.route.name === 'verify-email';
+
+  if (isResetPasswordRoute) {
     return (
       <MotionConfig reducedMotion="user">
-        <WebmasterGate
-          onLogin={handleWebmasterLogin}
-          onBackToClient={() => {
-            window.location.hash = '';
-          }}
+        <ResetPasswordView
+          supabaseConfigured={isSupabaseConfigured}
+          initialError={initialAuthError}
+          onReset={handleResetPassword}
+          onRequestReset={handleForgotPassword}
+          onBack={() => void handleAuthBack()}
         />
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
   }
 
-  if (!currentUser) {
+  if (isEmailVerificationRoute) {
     return (
       <MotionConfig reducedMotion="user">
-        <AuthScreen
-          users={db.users}
-          initialMode={window.location.hash.includes('login') ? 'login' : 'register'}
-          onLogin={handleLogin}
-          onQuickLogin={handleQuickLogin}
-          onRegister={handleRegister}
-          onForgotPassword={handleForgotPassword}
+        <EmailVerificationView
+          supabaseConfigured={isSupabaseConfigured}
+          initialError={initialAuthError}
+          onVerified={handleEmailVerified}
+          onResend={handleResendVerification}
+          onBack={() => void handleAuthBack()}
         />
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
   }
 
-  // Strict workflow gate: no owner can reach the dashboard before completing onboarding and configuring a station
-  const needsOnboarding =
-    currentUser.role === 'owner' &&
-    (!currentUser.onboardingCompleted || userStations.length === 0);
+  const handleRequestInviteMagicLink = async (email: string) => {
+    if (!inviteToken) return;
+    await requestManagerMagicLink(email, inviteToken);
+  };
 
-  if (needsOnboarding) {
+  const handleAcceptRemoteInvite = async (password: string) => {
+    if (!inviteToken) throw new Error('Jeton d’invitation introuvable.');
+    const passwordValidation = passwordSchema.safeParse(password);
+    if (!passwordValidation.success) throw new Error(passwordValidation.error.issues[0]?.message ?? 'Mot de passe invalide.');
+    const authUser = await getSupabaseAuthUser();
+    if (!authUser?.email) throw new Error('La session Supabase ou son adresse email est introuvable.');
+    const remoteBeforeAccept = await fetchSupabaseDatabase().catch(() => null);
+    const invitation = remoteBeforeAccept?.managerInvites?.find((item) => item.inviteToken === inviteToken)
+      ?? db.managerInvites.find((item) => item.inviteToken === inviteToken);
+    if (!invitation) throw new Error('Invitation introuvable. Actualisez les données puis réessayez.');
+    if (invitation.status !== 'pending') throw new Error('Cette invitation est déjà acceptée ou révoquée.');
+    if (isManagerInviteExpired(invitation)) {
+      throw new Error('Cette invitation a expiré. Demandez une nouvelle invitation.');
+    }
+    const invitedEmail = invitation.email;
+    const profileEmail = remoteBeforeAccept?.users?.find((user) => user.id === authUser.id)?.email
+      ?? authUser.email;
+    if (profileEmail.toLowerCase() !== invitedEmail.toLowerCase()) {
+      throw new Error('Cette invitation est réservée à une autre adresse email.');
+    }
+    if (remoteBeforeAccept) await mergeRemoteDatabase(remoteBeforeAccept);
+    const passwordResult = await updatePasswordSupabase(password);
+    if ('error' in passwordResult) throw new Error(passwordResult.error);
+    await acceptManagerInvite(inviteToken);
+    const remote = await fetchSupabaseDatabase().catch(() => null);
+    const userId = (await getSupabaseSessionUserId()) ?? authUser.id;
+    const remoteUser = remote?.users?.find((user) => user.id === userId);
+    if (remote) await mergeRemoteDatabase(remote);
+    if (!remoteUser) {
+      // The RPC has already committed the invitation. If the follow-up read
+      // failed, keep an offline-consistent profile without queueing a second
+      // remote mutation; the next Supabase refresh remains authoritative.
+      replaceDatabaseWithoutQueue((previous) => {
+        const existing = previous.users.find((user) =>
+          user.id === userId || user.email.toLowerCase() === invitation.email.toLowerCase()
+        );
+        const owner = previous.users.find((user) => user.id === invitation.ownerId);
+        const emailName = invitation.email.split('@')[0] || 'Invité';
+        const fullName = existing?.fullName || (emailName.length >= 2 ? emailName : 'Invité');
+        const manager: UserAccount = {
+          ...(existing ?? {}),
+          id: userId,
+          fullName,
+          email: invitation.email,
+          phone: existing?.phone ?? '',
+          role: invitation.role,
+          ownerId: invitation.ownerId,
+          permissions: invitation.permissions,
+          plan: owner?.plan ?? existing?.plan ?? 'free_trial',
+          status: 'active',
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+          city: existing?.city ?? owner?.city ?? 'Abidjan',
+          onboardingCompleted: true,
+        };
+        return {
+          ...previous,
+          users: [
+            manager,
+            ...previous.users.filter((user) =>
+              user.id !== userId && user.email.toLowerCase() !== invitation.email.toLowerCase()
+            ),
+          ],
+          managerInvites: previous.managerInvites.map((item) =>
+            item.inviteToken === inviteToken
+              ? { ...item, status: 'accepted', updatedAt: new Date().toISOString() }
+              : item
+          ),
+        };
+      });
+    }
+    setCurrentUserId(userId);
+    saveSessionUserId(userId);
+    void saveSessionToIDB(userId);
+    navigate('/app/dashboard');
+    fireToast('Invitation acceptée', 'Votre rôle et vos permissions ont été mis à jour.', 'success');
+  };
+
+  const handleAcceptLocalInvite = (invite: ManagerInvite) => {
+    if (invite.status !== 'pending') return;
+    if (isManagerInviteExpired(invite)) {
+      fireToast('Invitation expirée', 'Demandez une nouvelle invitation à la station.', 'warning');
+      return;
+    }
+    const owner = db.users.find((user) => user.id === invite.ownerId);
+    const existing = db.users.find((user) => user.email.toLowerCase() === invite.email.toLowerCase());
+    const manager: UserAccount = existing
+      ? {
+          ...existing,
+          role: invite.role,
+          ownerId: invite.ownerId,
+          permissions: invite.permissions,
+          plan: owner?.plan ?? existing.plan,
+          status: 'active',
+        }
+      : {
+          id: generateId('mgr'),
+          fullName: invite.email.split('@')[0],
+          email: invite.email,
+          phone: '',
+          role: invite.role,
+          ownerId: invite.ownerId,
+          permissions: invite.permissions,
+          plan: owner?.plan ?? 'free_trial',
+          status: 'active',
+          createdAt: new Date().toISOString(),
+          city: owner?.city ?? 'Abidjan',
+          onboardingCompleted: true,
+        };
+    setDb((previous) => ({
+      ...previous,
+      users: existing
+        ? previous.users.map((user) => (user.id === existing.id ? manager : user))
+        : [manager, ...previous.users],
+      managerInvites: previous.managerInvites.map((item) =>
+        item.id === invite.id ? { ...item, status: 'accepted', updatedAt: new Date().toISOString() } : item
+      ),
+    }));
+    setCurrentUserId(manager.id);
+    saveSessionUserId(manager.id);
+    void saveSessionToIDB(manager.id);
+    navigate('/app/dashboard');
+    fireToast('Invitation acceptée en local', 'Vos permissions sont actives sur cet appareil.', 'success');
+  };
+
+  if (inviteToken) {
     return (
       <MotionConfig reducedMotion="user">
-        <OnboardingWizard
-          user={currentUser}
-          onComplete={handleCompleteOnboarding}
-          onLogout={handleLogout}
+        <ManagerInviteView
+          token={inviteToken}
+          db={db}
+          currentUser={currentUser}
+          supabaseConfigured={isSupabaseConfigured}
+          initialError={initialAuthError}
+          onRequestMagicLink={handleRequestInviteMagicLink}
+          onAcceptRemote={handleAcceptRemoteInvite}
+          onAcceptLocal={handleAcceptLocalInvite}
+          onBack={() => navigate('/')}
+        />
+      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+      </MotionConfig>
+    );
+  }
+
+  // Public legal documents remain available with or without a session.
+  const legalSection = location.route.name === 'legal' ? location.route.section : null;
+  if (legalSection) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <LegalView
+          initialSection={legalSection}
+          onBack={() => navigate('/')}
         />
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
   }
 
-  // WEBMASTER CONSOLE (strictly requires role === 'super_admin')
-  if (currentUser.role === 'super_admin') {
+  // The logged-out home page is a real public storefront. Authentication and
+  // registration keep their dedicated routes and callbacks.
+  if (!currentUser && location.route.name === 'home') {
     return (
       <MotionConfig reducedMotion="user">
-        <div className="min-h-screen canvas-futuristic flex">
+        <LandingPage />
+        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+      </MotionConfig>
+    );
+  }
+
+  const renderAuthFallback = () => (
+    <MotionConfig reducedMotion="user">
+      <AuthScreen
+        users={db.users}
+        initialMode={location.route.name === 'login' ? 'login' : 'register'}
+        initialError={initialAuthError}
+        onLogin={handleLogin}
+        onQuickLogin={handleQuickLogin}
+        onRegister={handleRegister}
+        onForgotPassword={handleForgotPassword}
+        onResendVerification={handleResendVerification}
+        allowDemo={import.meta.env.DEV && !isSupabaseConfigured}
+      />
+      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+    </MotionConfig>
+  );
+
+  const renderWebmasterFallback = () => (
+    <MotionConfig reducedMotion="user">
+      <WebmasterGate
+        onLogin={handleWebmasterLogin}
+        onBackToClient={() => navigate('/')}
+      />
+      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+    </MotionConfig>
+  );
+
+  if (location.route.name === 'webmaster' && !currentUser) {
+    return (
+      <WebmasterGuard currentUser={currentUser} fallback={renderWebmasterFallback}>
+        {renderWebmasterShell}
+      </WebmasterGuard>
+    );
+  }
+
+  // All hooks have run; private shells below can now rely on an authenticated user.
+  if (!currentUser) return renderAuthFallback();
+
+  function renderWebmasterShell() {
+    const currentUser = sessionUser!;
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen canvas-futuristic flex" data-theme={theme}>
           <aside className="hidden md:flex w-64 flex-col sidebar-obsidian text-white shrink-0">
           <div className="px-6 py-5 border-b border-white/10">
             <span className="font-display text-lg font-extrabold tracking-tight">LavePro CI</span>
@@ -724,37 +1771,18 @@ export default function App() {
 
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
             <SuperAdminView
+              initialTab={location.route.path === '/webmaster/audit' ? 'audit' : 'requests'}
               users={db.users}
               stations={db.stations}
               requests={db.subscriptionRequests}
               supportTickets={db.supportTickets}
               nowMs={nowMs}
-              onApproveRequest={(reqId, note) => {
-                const req = db.subscriptionRequests.find((r) => r.id === reqId);
-                if (!req) return;
-                setDb((prev) => ({
-                  ...prev,
-                  subscriptionRequests: prev.subscriptionRequests.map((r) =>
-                    r.id === reqId
-                      ? { ...r, status: 'approved', adminNote: note, reviewedAt: new Date().toISOString() }
-                      : r
-                  ),
-                  users: prev.users.map((u) =>
-                    u.id === req.userId
-                      ? { ...u, plan: req.requestedPlan, status: 'active' }
-                      : u
-                  ),
-                }));
-                fireToast(
-                  `Plan ${PLANS[req.requestedPlan].name} activé !`,
-                  `${req.ownerName} (${req.stationName}) a maintenant accès.`,
-                  'upgrade'
-                );
-              }}
+              auditEntries={db.auditEntries}
+              currentUser={currentUser}
               onRejectRequest={(reqId, note) => {
-                setDb((prev) => ({
-                  ...prev,
-                  subscriptionRequests: prev.subscriptionRequests.map((r) =>
+                updateSaas((saas) => ({
+                  ...saas,
+                  subscriptionRequests: saas.subscriptionRequests.map((r) =>
                     r.id === reqId
                       ? { ...r, status: 'rejected', adminNote: note, reviewedAt: new Date().toISOString() }
                       : r
@@ -766,9 +1794,9 @@ export default function App() {
                 if (isSupabaseConfigured) {
                   void updateProfileStatusSupabase(userId, status);
                 }
-                setDb((prev) => ({
-                  ...prev,
-                  users: prev.users.map((u) => (u.id === userId ? { ...u, status } : u)),
+                updateAuth((auth) => ({
+                  ...auth,
+                  users: auth.users.map((u) => (u.id === userId ? { ...u, status } : u)),
                 }));
                 fireToast(
                   status === 'active' ? 'Compte client activé' : 'Statut mis à jour',
@@ -776,20 +1804,10 @@ export default function App() {
                   status === 'active' ? 'success' : 'warning'
                 );
               }}
-              onChangeUserPlan={(userId, plan: PlanId) => {
-                if (isSupabaseConfigured) {
-                  void updateProfilePlanSupabase(userId, plan);
-                }
-                setDb((prev) => ({
-                  ...prev,
-                  users: prev.users.map((u) => (u.id === userId ? { ...u, plan } : u)),
-                }));
-                fireToast(`Plan changé en ${PLANS[plan].name}`, 'Les quotas ont été mis à jour immédiatement.', 'info');
-              }}
               onExtendTrial={(userId, days) => {
-                setDb((prev) => ({
-                  ...prev,
-                  users: prev.users.map((u) => {
+                updateAuth((auth) => ({
+                  ...auth,
+                  users: auth.users.map((u) => {
                     if (u.id !== userId) return u;
                     const base = u.trialEndsAt && new Date(u.trialEndsAt).getTime() > Date.now()
                       ? new Date(u.trialEndsAt).getTime()
@@ -805,9 +1823,9 @@ export default function App() {
               }}
               onReplySupport={(ticketId, body) => {
                 const nowIso = new Date().toISOString();
-                setDb((prev) => ({
-                  ...prev,
-                  supportTickets: prev.supportTickets.map((t) =>
+                updateSaas((saas) => ({
+                  ...saas,
+                  supportTickets: saas.supportTickets.map((t) =>
                     t.id === ticketId
                       ? {
                           ...t,
@@ -830,9 +1848,9 @@ export default function App() {
                 fireToast('Réponse envoyée', 'Le propriétaire de la station la verra immédiatement.', 'success');
               }}
               onUpdateSupportStatus={(ticketId, status: SupportStatus) => {
-                setDb((prev) => ({
-                  ...prev,
-                  supportTickets: prev.supportTickets.map((t) =>
+                updateSaas((saas) => ({
+                  ...saas,
+                  supportTickets: saas.supportTickets.map((t) =>
                     t.id === ticketId ? { ...t, status, updatedAt: new Date().toISOString() } : t
                   ),
                 }));
@@ -848,18 +1866,29 @@ export default function App() {
     );
   }
 
-  // OWNER ERP SHELL
-  const plan = PLANS[currentUser.plan];
-  const stationId = activeStation?.id ?? '';
-  const stationBays = db.bays.filter((b) => b.stationId === stationId);
-  const stationTickets = db.tickets.filter((t) => t.stationId === stationId);
-  const stationWashers = db.washers.filter((w) => w.stationId === stationId);
-  const stationInventory = db.inventory.filter((i) => i.stationId === stationId);
-  const stationClients = db.clients.filter((c) => c.stationId === stationId);
-  const stationTasks = db.tasks.filter((t) => t.stationId === stationId);
-  const userRequests = db.subscriptionRequests.filter((r) => r.userId === currentUser.id);
-  const userSupport = db.supportTickets.filter((t) => t.userId === currentUser.id);
-
+  function renderOwnerShell() {
+  const currentUser = sessionUser!;
+  const hasLocalSnapshot = [
+    db.stations, db.bays, db.washers, db.tickets, db.inventory, db.clients, db.tasks,
+    db.subscriptionRequests, db.supportTickets, db.cashSessions, db.expenses,
+    db.payrollEntries, db.managerInvites, db.paymentIntents, db.fleetAccounts,
+    db.fleetInvoices, db.auditEntries,
+  ].some((collection) => collection.length > 0);
+  const screenLoading = !idbHydrated || (!hasLocalSnapshot && databaseQuery.isLoading);
+  const screenError = !hasLocalSnapshot && (
+    databaseQuery.errorMessage
+    || (!offlineSync.isOnline ? 'Vous êtes hors ligne et aucune copie locale n’est disponible.' : null)
+  );
+  const screenEmpty = activeTab === 'reports'
+    ? db.tickets.length === 0 && db.expenses.length === 0 && db.cashSessions.length === 0 && db.payrollEntries.length === 0
+    : activeTab === 'audit'
+      ? db.auditEntries.length === 0 && db.tickets.length === 0
+      : false;
+  const retryScreen = () => {
+    void databaseQuery.refetch();
+    setTicketRefreshKey((key) => key + 1);
+    void offlineSync.syncNow(true).catch(() => undefined);
+  };
   // Actions
   const handleCreateTicket = (input: {
     plateNumber: string;
@@ -873,15 +1902,36 @@ export default function App() {
     washerIds: string[];
     notes?: string;
   }) => {
-    if (!activeStation) return;
-    const formula = WASH_FORMULAS.find((f) => f.id === input.formulaId) ?? WASH_FORMULAS[1];
-    const price = computeWashPrice(input.formulaId, input.vehicleType);
+    if (!activeStation || !currentUser || !permissions.canManageTickets) return;
+    const validation = ticketSchema.safeParse(input);
+    if (!validation.success) {
+      fireToast('Ticket invalide', validation.error.issues[0]?.message ?? 'Vérifiez les informations saisies.', 'warning');
+      return;
+    }
+    const values = validation.data;
+    const formula = getFormulaDetails(activeStation, values.formulaId);
+    const price = getFormulaPrice(activeStation, values.formulaId, values.vehicleType);
+    if (!formula || !formula.enabled || price <= 0) {
+      fireToast('Tarif invalide', 'Activez une formule avec un prix supérieur à zéro avant de créer le ticket.', 'warning');
+      return;
+    }
     const ticketNumber = `${activeStation.name.slice(0, 2).toUpperCase()}-${String(
       100 + db.tickets.length + 1
     )}`;
     const ticketId = generateId('tkt');
     const nowIso = new Date().toISOString();
-    const startingNow = Boolean(input.bayId);
+    const startingNow = Boolean(values.bayId);
+    const plateNumber = normalizePlate(values.plateNumber);
+    const auditEntry = createAuditEntry({
+      stationId: activeStation.id,
+      ticketId,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'ticket_created',
+      label: `Création ${ticketNumber}`,
+      newValue: ticketNumber,
+      amount: price,
+    });
 
     setDb((prev) => ({
       ...prev,
@@ -890,60 +1940,109 @@ export default function App() {
           id: ticketId,
           ticketNumber,
           stationId: activeStation.id,
-          plateNumber: input.plateNumber,
-          clientName: sanitizeText(input.clientName, 80),
-          clientPhone: sanitizeText(input.clientPhone, 30),
-          vehicleType: input.vehicleType,
-          formulaId: input.formulaId,
+          plateNumber,
+          clientName: sanitizeText(values.clientName ?? '', 80),
+          clientPhone: sanitizeText(values.clientPhone ?? '', 30),
+          vehicleType: values.vehicleType,
+          formulaId: values.formulaId,
           formulaName: formula.name,
           price,
-          paymentMethod: input.paymentMethod,
-          paid: input.paid,
+          paymentMethod: 'cash',
+          paid: values.paid && canCollectPayment,
           status: startingNow ? 'washing' : 'waiting',
-          bayId: input.bayId,
-          washerIds: input.washerIds,
-          notes: input.notes,
+          bayId: values.bayId,
+          washerIds: values.washerIds,
+          notes: values.notes,
           createdAt: nowIso,
           startedAt: startingNow ? nowIso : undefined,
           estimatedMinutes: formula.estimatedMinutes,
         },
         ...prev.tickets,
       ],
-      bays: input.bayId
-        ? prev.bays.map((b) =>
-            b.id === input.bayId
+      auditEntries: [auditEntry, ...prev.auditEntries],
+      bays: values.bayId
+        ? prev.bays.map((bay) =>
+            bay.id === values.bayId
               ? {
-                  ...b,
+                  ...bay,
                   status: 'occupied',
                   currentTicketId: ticketId,
-                  assignedWasherIds: input.washerIds,
+                  assignedWasherIds: values.washerIds,
                   startedAt: nowIso,
                   estimatedMinutes: formula.estimatedMinutes,
                 }
-              : b
+              : bay
           )
         : prev.bays,
       washers: startingNow
-        ? prev.washers.map((w) =>
-            input.washerIds.includes(w.id) ? { ...w, status: 'occupe' } : w
+        ? prev.washers.map((washer) =>
+            values.washerIds.includes(washer.id) ? { ...washer, status: 'occupe' } : washer
           )
         : prev.washers,
     }));
 
-    void offlineSync.enqueueChange(
-      'ticket',
-      'create',
-      `Ticket ${ticketNumber} · ${input.plateNumber}`,
-      { id: ticketId, plateNumber: input.plateNumber, price, status: startingNow ? 'washing' : 'waiting' }
-    );
-
     fireToast(
       `Ticket ${ticketNumber} créé`,
       startingNow
-        ? `${input.plateNumber} envoyé en lavage immédiatement.`
-        : `${input.plateNumber} ajouté en file d’attente.`,
+        ? `${plateNumber} envoyé en lavage immédiatement.`
+        : `${plateNumber} ajouté en file d’attente.`,
       'success'
     );
+  };
+
+  const handleDeleteTicket = (ticketId: string) => {
+    if (!permissions.canDeleteTickets) {
+      fireToast('Suppression interdite', 'Votre rôle ne peut pas supprimer des tickets.', 'warning');
+      return;
+    }
+    const localTicket = db.tickets.find((item) => item.id === ticketId);
+    const ticket = localTicket ?? ticketPage?.tickets.find((item) => item.id === ticketId);
+    if (!ticket || (activeStation && ticket.stationId !== activeStation.id)) return;
+    if (!window.confirm(`Supprimer le ticket ${ticket.ticketNumber} ?`)) return;
+    if (!localTicket) {
+      void offlineSync.enqueueChange(
+        'ticket',
+        'delete',
+        `Suppression ticket · ${ticket.ticketNumber}`,
+        { id: ticketId, updatedAt: new Date().toISOString() },
+        ticketId
+      );
+    }
+    const auditEntry = currentUser && activeStation
+      ? createAuditEntry({
+          stationId: activeStation.id,
+          ticketId: ticket.id,
+          actorId: currentUser.id,
+          actorName: currentUser.fullName,
+          action: 'ticket_cancelled',
+          label: `Suppression ${ticket.ticketNumber}`,
+          oldValue: ticket.status,
+          newValue: 'deleted',
+          amount: ticketNetAmount(ticket),
+          reason: 'Suppression autorisée du ticket',
+        })
+      : null;
+    setDb((previous) => ({
+      ...previous,
+      ...(auditEntry ? { auditEntries: [auditEntry, ...previous.auditEntries] } : {}),
+      tickets: previous.tickets.filter((item) => item.id !== ticketId),
+      bays: previous.bays.map((bay) =>
+        bay.currentTicketId === ticketId
+          ? {
+              ...bay,
+              status: 'available',
+              currentTicketId: undefined,
+              assignedWasherIds: [],
+              startedAt: undefined,
+            }
+          : bay
+      ),
+      washers: previous.washers.map((washer) =>
+        ticket.washerIds.includes(washer.id) ? { ...washer, status: 'disponible' } : washer
+      ),
+    }));
+    setTicketRefreshKey((key) => key + 1);
+    fireToast('Ticket supprimé', `${ticket.ticketNumber} · ${ticket.plateNumber}`, 'info');
   };
 
   const handleAssignTicketToBay = (bayId: string, ticketId: string, washerIds: string[]) => {
@@ -1003,7 +2102,7 @@ export default function App() {
         ),
         tickets: prev.tickets.map((t) =>
           t.id === bay.currentTicketId
-            ? { ...t, status: 'completed', paid: true, completedAt: nowIso }
+            ? { ...t, status: 'completed', paid: t.paid || canCollectPayment, paymentMethod: canCollectPayment && !t.paid ? 'cash' : t.paymentMethod, completedAt: nowIso, updatedAt: nowIso }
             : t
         ),
         washers: prev.washers.map((w) => {
@@ -1031,22 +2130,6 @@ export default function App() {
             : prev.clients,
       }));
 
-      if (ticket) {
-        void offlineSync.enqueueChange(
-          'ticket',
-          'update',
-          `Clôture ${ticket.ticketNumber} · ${ticket.plateNumber}`,
-          { id: ticket.id, status: 'completed', paid: true, completedAt: nowIso }
-        );
-      }
-      if (matchedClient) {
-        void offlineSync.enqueueChange(
-          'loyalty',
-          'update',
-          `+1 fidélité · ${matchedClient.plateNumber}`,
-          { id: matchedClient.id, washesCount: matchedClient.washesCount + 1, lastVisit: nowIso }
-        );
-      }
 
       if (matchedClient && matchedClient.washesCount + 1 >= matchedClient.freeWashThreshold) {
         fireToast(
@@ -1077,20 +2160,393 @@ export default function App() {
     }
   };
 
+  const handleDeleteSupportTicket = (ticketId: string) => {
+    const ticket = db.supportTickets.find((item) => item.id === ticketId);
+    if (!ticket || !window.confirm(`Supprimer la conversation « ${ticket.subject} » ?`)) return;
+    updateSaas((saas) => ({
+      ...saas,
+      supportTickets: saas.supportTickets.filter((item) => item.id !== ticketId),
+    }));
+    fireToast('Conversation supprimée', ticket.subject, 'info');
+  };
+
+  const handleDeleteSupportMessage = (ticketId: string, messageId: string) => {
+    if (!window.confirm('Supprimer ce message ?')) return;
+    updateSaas((saas) => ({
+      ...saas,
+      supportTickets: saas.supportTickets.map((ticket) =>
+        ticket.id === ticketId
+          ? {
+              ...ticket,
+              updatedAt: new Date().toISOString(),
+              messages: ticket.messages.filter((message) => message.id !== messageId),
+            }
+          : ticket
+      ),
+    }));
+    fireToast('Message supprimé', 'La conversation a été mise à jour.', 'info');
+  };
+
+  const handleDeleteStation = (stationId: string): SettingsResult => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!currentUser || !permissions.canManageStations || (station && station.ownerId !== currentUser.id && currentUser.role !== 'super_admin')) {
+      fireToast('Action propriétaire requise', 'Un gérant ne peut pas supprimer une station.', 'warning');
+      return { ok: false, error: 'Un gérant ne peut pas supprimer une station.' };
+    }
+    if (!station) return { ok: false, error: 'Station introuvable.' };
+    if (!window.confirm(`Supprimer la station ${station.name} et ses données ?`)) {
+      return { ok: true, cancelled: true };
+    }
+    setDb((previous) => ({
+      ...previous,
+      stations: previous.stations.filter((item) => item.id !== stationId),
+      bays: previous.bays.filter((item) => item.stationId !== stationId),
+      washers: previous.washers.filter((item) => item.stationId !== stationId),
+      tickets: previous.tickets.filter((item) => item.stationId !== stationId),
+      inventory: previous.inventory.filter((item) => item.stationId !== stationId),
+      clients: previous.clients.filter((item) => item.stationId !== stationId),
+      tasks: previous.tasks.filter((item) => item.stationId !== stationId),
+    }));
+    if (selectedStationId === stationId) setSelectedStationId('');
+    fireToast('Station supprimée', station.name, 'info');
+    return { ok: true, stationId };
+  };
+
+  const handleDeleteSubscriptionRequest = (requestId: string) => {
+    const request = db.subscriptionRequests.find((item) => item.id === requestId);
+    if (!request || !permissions.canManageStations) return;
+    if (!window.confirm('Supprimer cette demande d’abonnement ?')) return;
+    updateSaas((saas) => ({
+      ...saas,
+      subscriptionRequests: saas.subscriptionRequests.filter((item) => item.id !== requestId),
+    }));
+    fireToast('Demande supprimée', request.paymentReference, 'info');
+  };
+
+  const handleDeleteStockItem = (itemId: string) => {
+    const item = db.inventory.find((entry) => entry.id === itemId);
+    if (!item || !activeStation || item.stationId !== activeStation.id || !permissions.canManageInventory) return;
+    if (!window.confirm(`Supprimer ${item.name} du stock ?`)) return;
+    updateFinance((finance) => ({
+      ...finance,
+      inventory: finance.inventory.filter((entry) => entry.id !== itemId),
+    }));
+    fireToast('Produit supprimé', item.name, 'info');
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    const task = db.tasks.find((item) => item.id === taskId);
+    if (!task || !activeStation || task.stationId !== activeStation.id || !permissions.canManageTeam) return;
+    if (!window.confirm(`Supprimer la tâche « ${task.title} » ?`)) return;
+    updateOperations((operations) => ({
+      ...operations,
+      tasks: operations.tasks.filter((item) => item.id !== taskId),
+    }));
+    fireToast('Tâche supprimée', task.title, 'info');
+  };
+
+  const handleDeleteBay = (bayId: string) => {
+    const bay = db.bays.find((item) => item.id === bayId);
+    if (!bay || !activeStation || bay.stationId !== activeStation.id || !permissions.canManageBays) return;
+    if (!window.confirm(`Supprimer ${bay.name} ?`)) return;
+    setDb((previous) => ({
+      ...previous,
+      bays: previous.bays.filter((item) => item.id !== bayId),
+      tickets: previous.tickets.map((ticket) =>
+        ticket.bayId === bayId ? { ...ticket, bayId: undefined, status: 'waiting' } : ticket
+      ),
+      washers: previous.washers.map((washer) =>
+        bay.assignedWasherIds.includes(washer.id) ? { ...washer, status: 'disponible' } : washer
+      ),
+    }));
+    fireToast('Baie supprimée', bay.name, 'info');
+  };
+
+  const handleMarkTicketPaid = (ticketId: string) => {
+    const ticket = db.tickets.find((item) => item.id === ticketId);
+    if (!ticket || !currentUser || !activeStation) return;
+    if (!canCollectPayment) {
+      fireToast('Encaissement non autorisé', 'Votre rôle ne peut pas enregistrer un paiement.', 'warning');
+      return;
+    }
+    if (ticket.paid) {
+      fireToast('Ticket déjà encaissé', ticket.ticketNumber, 'info');
+      return;
+    }
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      ticketId: ticket.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'ticket_paid',
+      label: `Encaissement ${ticket.ticketNumber}`,
+      oldValue: ticket.paymentMethod,
+      newValue: 'cash',
+      amount: ticketNetAmount(ticket),
+    });
+    updateOperations((operations) => ({
+      ...operations,
+      tickets: operations.tickets.map((item) =>
+        item.id === ticketId ? { ...item, paid: true, paymentMethod: 'cash', updatedAt: new Date().toISOString() } : item
+      ),
+      auditEntries: [entry, ...operations.auditEntries],
+    }));
+    fireToast('Paiement encaissé en espèces', `${ticket.ticketNumber} · ${ticketNetAmount(ticket).toLocaleString('fr-FR')} FCFA`, 'success');
+  };
+
+  const handleCancelTicket = (ticketId: string, reason: string) => {
+    const ticket = db.tickets.find((item) => item.id === ticketId);
+    if (!ticket || !currentUser || !activeStation || !reason.trim()) return;
+    if (!permissions.canDeleteTickets) {
+      fireToast('Annulation non autorisée', 'La permission de suppression des tickets est requise.', 'warning');
+      return;
+    }
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      ticketId: ticket.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'ticket_cancelled',
+      label: `Annulation ${ticket.ticketNumber}`,
+      oldValue: ticket.status,
+      newValue: 'cancelled',
+      amount: ticketNetAmount(ticket),
+      reason: reason.trim(),
+    });
+    setDb((previous) => ({
+      ...previous,
+      tickets: previous.tickets.map((item) =>
+        item.id === ticketId
+          ? { ...item, status: 'cancelled', cancelledAt: new Date().toISOString(), cancelReason: reason.trim(), updatedAt: new Date().toISOString() }
+          : item
+      ),
+      bays: previous.bays.map((bay) =>
+        bay.currentTicketId === ticketId
+          ? { ...bay, status: 'available', currentTicketId: undefined, assignedWasherIds: [], startedAt: undefined }
+          : bay
+      ),
+      washers: previous.washers.map((washer) =>
+        ticket.washerIds.includes(washer.id) ? { ...washer, status: 'disponible' } : washer
+      ),
+      auditEntries: [entry, ...previous.auditEntries],
+    }));
+    fireToast('Ticket annulé', `${ticket.ticketNumber} · motif consigné`, 'warning');
+  };
+
+  const handleUpdateTicketPrice = (ticketId: string, price: number) => {
+    const ticket = db.tickets.find((item) => item.id === ticketId);
+    if (!ticket || !currentUser || !activeStation) return;
+    const priceValidation = fcfAmountSchema.safeParse(price);
+    if (!priceValidation.success || !permissions.canManagePricing) return;
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      ticketId: ticket.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'ticket_price_changed',
+      label: `Prix ${ticket.ticketNumber}`,
+      field: 'price',
+      oldValue: ticket.price,
+      newValue: priceValidation.data,
+      amount: priceValidation.data - ticket.price,
+    });
+    updateOperations((operations) => ({
+      ...operations,
+      tickets: operations.tickets.map((item) =>
+        item.id === ticketId
+          ? { ...item, originalPrice: item.originalPrice ?? item.price, price: priceValidation.data, updatedAt: new Date().toISOString() }
+          : item
+      ),
+      auditEntries: [entry, ...operations.auditEntries],
+    }));
+    fireToast('Prix du ticket modifié', `${ticket.ticketNumber} · ${priceValidation.data.toLocaleString('fr-FR')} FCFA`, 'info');
+  };
+
+  const handleDiscountTicket = (ticketId: string, amount: number, reason: string) => {
+    const ticket = db.tickets.find((item) => item.id === ticketId);
+    if (!ticket || !currentUser || !activeStation || !reason.trim() || !permissions.canViewProfit) return;
+    const amountValidation = positiveFcfAmountSchema.safeParse(amount);
+    if (!amountValidation.success || amountValidation.data > ticket.price) return;
+    const oldNet = ticketNetAmount(ticket);
+    const newDiscount = Math.min(ticket.price, (ticket.discountAmount ?? 0) + amountValidation.data);
+    const newNet = Math.max(0, ticket.price - newDiscount);
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      ticketId: ticket.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'ticket_discount',
+      label: `Remise ${ticket.ticketNumber}`,
+      field: 'discountAmount',
+      oldValue: oldNet,
+      newValue: newNet,
+      amount: amountValidation.data,
+      reason: reason.trim(),
+    });
+    updateOperations((operations) => ({
+      ...operations,
+      tickets: operations.tickets.map((item) =>
+        item.id === ticketId
+          ? { ...item, originalPrice: item.originalPrice ?? item.price, discountAmount: newDiscount, updatedAt: new Date().toISOString() }
+          : item
+      ),
+      auditEntries: [entry, ...operations.auditEntries],
+    }));
+    fireToast('Remise appliquée', `${ticket.ticketNumber} · ${amountValidation.data.toLocaleString('fr-FR')} FCFA`, 'info');
+  };
+
+  const handleStartScannedTicket = (ticket: WashTicket) => {
+    const bay = db.bays.find((item) => item.stationId === ticket.stationId && item.status === 'available');
+    if (!bay) {
+      fireToast('Aucune baie disponible', 'Libérez une baie avant d’ouvrir ce lavage.', 'warning');
+      return;
+    }
+    handleAssignTicketToBay(bay.id, ticket.id, ticket.washerIds);
+    setScannerOpen(false);
+  };
+
+  const handleCompleteScannedTicket = (ticket: WashTicket) => {
+    const bay = db.bays.find((item) => item.currentTicketId === ticket.id);
+    if (bay) {
+      handleAdvanceBayStatus(bay.id, 'complete');
+    } else if (currentUser && activeStation) {
+      const now = new Date().toISOString();
+      const entry = createAuditEntry({
+        stationId: activeStation.id,
+        ticketId: ticket.id,
+        actorId: currentUser.id,
+        actorName: currentUser.fullName,
+        action: 'ticket_status_changed',
+        label: `Clôture ${ticket.ticketNumber}`,
+        oldValue: ticket.status,
+        newValue: 'completed',
+      });
+      updateOperations((operations) => ({
+        ...operations,
+        tickets: operations.tickets.map((item) => item.id === ticket.id ? { ...item, status: 'completed', paid: item.paid || canCollectPayment, paymentMethod: canCollectPayment && !item.paid ? 'cash' : item.paymentMethod, completedAt: now, updatedAt: now } : item),
+        auditEntries: [entry, ...operations.auditEntries],
+      }));
+      fireToast('Lavage clôturé', ticket.ticketNumber, 'success');
+    }
+    setScannerOpen(false);
+  };
+
+  const handleSaveFleetAccount = (input: FleetAccountForm) => {
+    if (!activeStation || !currentUser || !permissions.canManageFleet) return;
+    const validation = fleetAccountSchema.safeParse(input);
+    if (!validation.success) {
+      fireToast('Compte flotte invalide', validation.error.issues[0]?.message ?? 'Vérifiez les informations saisies.', 'warning');
+      return;
+    }
+    const values = validation.data;
+    const plates = [...new Set(values.plates.split(',').map((plate) => plate.trim().toUpperCase()).filter(Boolean))];
+    if (values.id) {
+      updateLoyalty((loyalty) => ({
+        ...loyalty,
+        fleetAccounts: loyalty.fleetAccounts.map((account) =>
+          account.id === values.id && account.stationId === activeStation.id
+            ? {
+                ...account,
+                name: sanitizeText(values.name, 120),
+                contactName: sanitizeText(values.contactName, 100),
+                phone: sanitizeText(values.phone, 30),
+                email: values.email?.trim(),
+                plateNumbers: plates,
+                monthlyAmount: values.monthlyAmount,
+                billingDay: values.billingDay,
+                updatedAt: new Date().toISOString(),
+              }
+            : account
+        ),
+      }));
+    } else {
+      const account: FleetAccount = {
+        id: generateId('fleet'),
+        stationId: activeStation.id,
+        ownerId: activeStation.ownerId,
+        name: sanitizeText(values.name, 120),
+        contactName: sanitizeText(values.contactName, 100),
+        phone: sanitizeText(values.phone, 30),
+        email: values.email?.trim(),
+        plateNumbers: plates,
+        monthlyAmount: values.monthlyAmount,
+        billingDay: values.billingDay,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+      };
+      updateLoyalty((loyalty) => ({ ...loyalty, fleetAccounts: [account, ...loyalty.fleetAccounts] }));
+    }
+  };
+
+  const handleIssueFleetInvoice = (accountId: string, period: string) => {
+    if (!permissions.canManageFleet) return;
+    if (!activeStation || !currentUser) return;
+    const account = db.fleetAccounts.find((item) => item.id === accountId && item.stationId === activeStation.id);
+    if (!account) return;
+    const boundsPeriod = `${period.slice(0, 7)}-01`;
+    if (db.fleetInvoices.some((invoice) => invoice.fleetAccountId === accountId && invoice.periodStart === boundsPeriod && invoice.status !== 'draft')) {
+      fireToast('Relevé déjà émis', 'Choisissez une autre période.', 'warning');
+      return;
+    }
+    const invoice: FleetInvoice = createFleetInvoice(account, db.tickets, db.fleetInvoices, boundsPeriod);
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'fleet_invoice_issued',
+      label: `Relevé ${invoice.invoiceNumber}`,
+      newValue: invoice.invoiceNumber,
+      amount: invoice.amount,
+    });
+    setDb((previous) => ({ ...previous, fleetInvoices: [invoice, ...previous.fleetInvoices], auditEntries: [entry, ...previous.auditEntries] }));
+    fireToast('Relevé mensuel émis', `${invoice.invoiceNumber} · ${invoice.amount.toLocaleString('fr-FR')} FCFA`, 'success');
+  };
+
+  const handlePayFleetInvoice = (invoiceId: string) => {
+    const invoice = db.fleetInvoices.find((item) => item.id === invoiceId);
+    if (!invoice || !currentUser || !activeStation || invoice.stationId !== activeStation.id || invoice.status === 'paid' || !permissions.canManageFleet) return;
+    const now = new Date().toISOString();
+    const paid: FleetInvoice = { ...invoice, status: 'paid', paidAt: now, paymentMethod: 'cash', receiptNumber: `ESP-${Date.now()}`, updatedAt: now };
+    const entry = createAuditEntry({
+      stationId: activeStation.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'fleet_invoice_paid',
+      label: `Paiement ${invoice.invoiceNumber}`,
+      oldValue: invoice.status,
+      newValue: 'paid',
+      amount: invoice.amount,
+      reason: 'Encaissement manuel en espèces',
+    });
+    setDb((previous) => ({
+      ...previous,
+      fleetInvoices: previous.fleetInvoices.map((item) => item.id === invoiceId ? paid : item),
+      auditEntries: [entry, ...previous.auditEntries],
+    }));
+    fireToast('Facture flotte encaissée', `${invoice.invoiceNumber} · espèces`, 'success');
+  };
+
   const navItems: { id: OwnerTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
     { id: 'bays', label: 'Baies', icon: CarFront },
     { id: 'tickets', label: 'Tickets', icon: ReceiptText },
+    { id: 'fleets', label: 'Flottes', icon: Building2 },
     { id: 'loyalty', label: 'Fidélité', icon: Award },
-    { id: 'team', label: 'Laveurs & Gérant', icon: Users },
+    { id: 'team', label: 'Équipe & Gérant', icon: Users },
+    { id: 'payroll', label: 'Commissions & Paie', icon: Wallet },
+    { id: 'pricing', label: 'Formules & Tarifs', icon: ReceiptText },
     { id: 'finance', label: 'Caisse & Stocks', icon: Wallet },
+    { id: 'cash', label: 'Caisse journalière', icon: WalletCards },
+    { id: 'reports', label: 'Rapports', icon: FileBarChart },
     { id: 'subscription', label: 'Abonnement', icon: CreditCard },
     { id: 'support', label: 'Support', icon: LifeBuoy },
+    { id: 'audit', label: 'Journal d’audit', icon: ShieldCheck },
+    { id: 'settings', label: 'Paramètres', icon: Settings2 },
   ];
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen canvas-futuristic flex text-slate-900">
+      <div className="min-h-screen canvas-futuristic flex text-slate-900" data-theme={theme}>
         {/* Desktop Obsidian Sidebar */}
         <aside className="hidden lg:flex w-64 flex-col sidebar-obsidian text-white shrink-0 no-print">
           <div className="px-6 py-5 border-b border-white/10">
@@ -1118,7 +2574,7 @@ export default function App() {
             </div>
           )}
 
-          <nav className="flex-1 p-4 space-y-1.5">
+          <nav className="flex-1 overflow-y-auto p-4 space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -1295,6 +2751,23 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="Scanner une plaque ou un QR ticket"
+              title="Scanner plaque / QR"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-50"
+            >
+              <ScanLine className="h-5 w-5" />
+            </button>
+            <NotificationsDrawer
+              notifications={notifications}
+              onOpenTab={(tab) => setActiveTab(tab as OwnerTab)}
+              open={notificationsOpen}
+              onOpenChange={setNotificationsOpen}
+              userId={currentUser?.id}
+              stationId={activeStation?.id}
+            />
             <PWAInstallButton variant="header" compact />
             <OfflineSyncPanel
               isOnline={offlineSync.isOnline}
@@ -1306,6 +2779,9 @@ export default function App() {
               storageEngine={offlineSync.storageEngine}
               isPersistent={offlineSync.isPersistent}
               onSyncNow={() => void offlineSync.syncNow(false)}
+              onRetryItem={(id) => void offlineSync.retryItem(id)}
+              onRetryAllFailed={() => void offlineSync.retryAllFailed()}
+              onDiscardItem={(id) => void offlineSync.discardItem(id)}
             />
             <motion.button
               type="button"
@@ -1341,7 +2817,18 @@ export default function App() {
 
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-8 max-w-7xl w-full mx-auto">
           <AnimatePresence mode="wait">
-            <PageStage stageKey={`${activeTab}-${stationId}`}>
+            <QueryBoundary
+            data={db}
+            isLoading={screenLoading}
+            error={screenError}
+            isEmpty={screenEmpty}
+            onRetry={retryScreen}
+            loadingLabel="Chargement des données de la station…"
+            emptyTitle={activeTab === 'audit' ? 'Aucun événement d’audit' : 'Aucun rapport disponible'}
+            emptyMessage={activeTab === 'audit' ? 'Les actions des tickets et de la station apparaîtront ici.' : 'Les données apparaîtront après vos premières opérations.'}
+          >
+            {() => (
+          <PageStage stageKey={`${activeTab}-${stationId}`}>
           {activeTab === 'dashboard' && activeStation && (
             <DashboardView
               station={activeStation}
@@ -1352,9 +2839,9 @@ export default function App() {
               nowMs={nowMs}
               onToggleTask={(taskId) => {
                 const task = db.tasks.find((t) => t.id === taskId);
-                setDb((prev) => ({
-                  ...prev,
-                  tasks: prev.tasks.map((t) =>
+                updateOperations((operations) => ({
+                  ...operations,
+                  tasks: operations.tasks.map((t) =>
                     t.id === taskId
                       ? {
                           ...t,
@@ -1368,10 +2855,11 @@ export default function App() {
                   fireToast('Tâche accomplie !', task.title, 'success');
                 }
               }}
+              onDeleteTask={handleDeleteTask}
               onAddTask={(title, kind) => {
                 if (!activeStation) return;
-                setDb((prev) => ({
-                  ...prev,
+                updateOperations((operations) => ({
+                  ...operations,
                   tasks: [
                     {
                       id: generateId('tsk'),
@@ -1385,7 +2873,7 @@ export default function App() {
                       completed: false,
                       icon: kind === 'urgent' ? 'clock' : 'sparkles',
                     },
-                    ...prev.tasks,
+                    ...operations.tasks,
                   ],
                 }));
                 fireToast('Nouvelle tâche ajoutée', kind === 'urgent' ? 'Classée en urgente.' : 'Classée en habituelle.', 'info');
@@ -1404,10 +2892,10 @@ export default function App() {
               plan={plan}
               nowMs={nowMs}
               onAddBay={(name, type) => {
-                setDb((prev) => ({
-                  ...prev,
+                updateStation((station) => ({
+                  ...station,
                   bays: [
-                    ...prev.bays,
+                    ...station.bays,
                     {
                       id: generateId('bay'),
                       stationId: activeStation.id,
@@ -1425,9 +2913,9 @@ export default function App() {
               onAssignTicketToBay={handleAssignTicketToBay}
               onAdvanceBayStatus={handleAdvanceBayStatus}
               onToggleMaintenance={(bayId) => {
-                setDb((prev) => ({
-                  ...prev,
-                  bays: prev.bays.map((b) =>
+                updateStation((station) => ({
+                  ...station,
+                  bays: station.bays.map((b) =>
                     b.id === bayId
                       ? { ...b, status: b.status === 'maintenance' ? 'available' : 'maintenance' }
                       : b
@@ -1435,6 +2923,7 @@ export default function App() {
                 }));
                 fireToast('État baie mis à jour', 'Modification enregistrée.', 'info');
               }}
+              onDeleteBay={handleDeleteBay}
               onOpenNewTicket={() => setNewTicketOpen(true)}
             />
           )}
@@ -1443,29 +2932,49 @@ export default function App() {
             <TicketsView
               station={activeStation}
               tickets={stationTickets}
+              server={
+                serverTicketsMode
+                  ? {
+                      tickets: ticketPage?.tickets ?? stationTickets,
+                      total: ticketPage?.total ?? stationTickets.length,
+                      page: ticketPage?.page ?? ticketQuery.page ?? 1,
+                      pageSize: ticketPage?.pageSize ?? ticketQuery.pageSize ?? 50,
+                      hasMore: ticketPage?.hasMore ?? false,
+                      loading: ticketLoading,
+                      error: ticketError,
+                      onRetry: () => setTicketRefreshKey((key) => key + 1),
+                      onQueryChange: (patch) =>
+                        setTicketQuery((previous) => ({
+                          ...previous,
+                          ...patch,
+                          page: patch.page ?? 1,
+                        })),
+                      onPageChange: (page) =>
+                        setTicketQuery((previous) => ({ ...previous, page })),
+                    }
+                  : undefined
+              }
               bays={stationBays}
               washers={stationWashers}
               onOpenNewTicket={() => setNewTicketOpen(true)}
-              onMarkPaid={(ticketId) => {
-                const existing = db.tickets.find((t) => t.id === ticketId);
-                setDb((prev) => ({
-                  ...prev,
-                  tickets: prev.tickets.map((t) => (t.id === ticketId ? { ...t, paid: true } : t)),
-                }));
-                if (existing) {
-                  void offlineSync.enqueueChange(
-                    'ticket',
-                    'update',
-                    `Paiement ${existing.ticketNumber} · ${existing.plateNumber}`,
-                    { id: ticketId, paid: true }
-                  );
-                }
-                fireToast('Paiement encaissé !', 'Le ticket est comptabilisé en caisse.', 'success');
-              }}
+              onMarkPaid={handleMarkTicketPaid}
+              onAuditTicket={permissions.canDeleteTickets || permissions.canManagePricing || permissions.canViewProfit ? (ticketId) => setAuditTicketId(ticketId) : undefined}
               onUpdateStatus={(ticketId, status: TicketStatus) => {
                 const nowIso = new Date().toISOString();
                 const existing = db.tickets.find((t) => t.id === ticketId);
                 const isNewlyCompleted = Boolean(existing && existing.status !== 'completed' && status === 'completed');
+                const statusAudit = existing && currentUser && activeStation && existing.status !== status
+                  ? createAuditEntry({
+                      stationId: activeStation.id,
+                      ticketId: existing.id,
+                      actorId: currentUser.id,
+                      actorName: currentUser.fullName,
+                      action: 'ticket_status_changed',
+                      label: `Statut ${existing.ticketNumber}`,
+                      oldValue: existing.status,
+                      newValue: status,
+                    })
+                  : null;
                 const matchedClient =
                   isNewlyCompleted && existing
                     ? db.clients.find(
@@ -1477,13 +2986,17 @@ export default function App() {
 
                 setDb((prev) => ({
                   ...prev,
+                  ...(statusAudit ? { auditEntries: [statusAudit, ...prev.auditEntries] } : {}),
                   tickets: prev.tickets.map((t) =>
                     t.id === ticketId
                       ? {
                           ...t,
                           status,
-                          paid: status === 'completed' ? true : t.paid,
+                          paid: status === 'completed' ? t.paid || canCollectPayment : t.paid,
+                          paymentMethod: status === 'completed' && canCollectPayment && !t.paid ? 'cash' : t.paymentMethod,
                           completedAt: status === 'completed' ? nowIso : t.completedAt,
+                          readyAt: status === 'ready' ? nowIso : t.readyAt,
+                          updatedAt: nowIso,
                         }
                       : t
                   ),
@@ -1518,12 +3031,29 @@ export default function App() {
                   );
                 }
               }}
+              onDeleteTicket={handleDeleteTicket}
+              canDeleteTickets={permissions.canDeleteTickets}
+              filters={ticketQuery}
+              onFiltersChange={(patch) => setTicketQuery((previous) => ({
+                ...previous,
+                ...patch,
+                page: patch.page ?? 1,
+              }))}
+              receiptTicket={receiptTicket}
+              onReceiptTicketChange={(ticket) => {
+                if (ticket) appActions.setModal('receipt', ticket.id);
+                else appActions.setModal(null);
+              }}
             />
           )}
 
           {activeTab === 'loyalty' && activeStation && (
             <LoyaltyView
               clients={stationClients}
+              station={activeStation}
+              tickets={stationTickets}
+              bays={stationBays}
+              washers={stationWashers}
               onAddClient={(data) => {
                 const cleanPlate = formatCleanPlate(data.plateNumber);
                 const plateKey = normalizePlateKey(cleanPlate);
@@ -1537,8 +3067,8 @@ export default function App() {
                   return { ok: false, error: 'Cette plaque est déjà enregistrée sur cette station.' };
                 }
                 const nowIso = new Date().toISOString();
-                setDb((prev) => ({
-                  ...prev,
+                updateLoyalty((loyalty) => ({
+                  ...loyalty,
                   clients: [
                     {
                       id: generateId('cli'),
@@ -1553,7 +3083,7 @@ export default function App() {
                       totalSpent: 0,
                       lastVisit: nowIso,
                     },
-                    ...prev.clients,
+                    ...loyalty.clients,
                   ],
                 }));
                 fireToast('Plaque enregistrée !', `${cleanPlate} ajoutée à l’espace fidélité.`, 'success');
@@ -1564,20 +3094,14 @@ export default function App() {
                 if (!target) return;
                 const nextCount = target.washesCount + 1;
                 const nowIso = new Date().toISOString();
-                setDb((prev) => ({
-                  ...prev,
-                  clients: prev.clients.map((c) =>
+                updateLoyalty((loyalty) => ({
+                  ...loyalty,
+                  clients: loyalty.clients.map((c) =>
                     c.id === clientId
                       ? { ...c, washesCount: nextCount, lastVisit: nowIso }
                       : c
                   ),
                 }));
-                void offlineSync.enqueueChange(
-                  'loyalty',
-                  'update',
-                  `+1 lavage · ${target.plateNumber}`,
-                  { id: clientId, washesCount: nextCount, lastVisit: nowIso }
-                );
                 if (nextCount >= target.freeWashThreshold) {
                   fireToast(
                     '10e lavage atteint !',
@@ -1598,9 +3122,9 @@ export default function App() {
                 const nowIso = new Date().toISOString();
                 const nextCount = Math.max(0, target.washesCount - target.freeWashThreshold);
                 const nextRedeemed = (target.freeWashesRedeemed ?? 0) + 1;
-                setDb((prev) => ({
-                  ...prev,
-                  clients: prev.clients.map((c) =>
+                updateLoyalty((loyalty) => ({
+                  ...loyalty,
+                  clients: loyalty.clients.map((c) =>
                     c.id === clientId
                       ? {
                           ...c,
@@ -1611,12 +3135,6 @@ export default function App() {
                       : c
                   ),
                 }));
-                void offlineSync.enqueueChange(
-                  'loyalty',
-                  'update',
-                  `Lavage gratuit · ${target.plateNumber}`,
-                  { id: clientId, washesCount: nextCount, freeWashesRedeemed: nextRedeemed, lastVisit: nowIso }
-                );
                 fireToast(
                   'Lavage gratuit offert !',
                   `Carte de ${target.plateNumber} remise à zéro pour un nouveau cycle.`,
@@ -1625,12 +3143,36 @@ export default function App() {
               }}
               onRemoveClient={(clientId) => {
                 const target = db.clients.find((c) => c.id === clientId);
-                setDb((prev) => ({
-                  ...prev,
-                  clients: prev.clients.filter((c) => c.id !== clientId),
+                updateLoyalty((loyalty) => ({
+                  ...loyalty,
+                  clients: loyalty.clients.filter((c) => c.id !== clientId),
                 }));
                 fireToast('Plaque retirée', target ? `${target.plateNumber} supprimée.` : 'Fiche supprimée.', 'info');
               }}
+            />
+          )}
+
+          {activeTab === 'payroll' && activeStation && (
+            <PayrollView
+              station={activeStation}
+              washers={stationWashers}
+              tickets={stationTickets}
+              expenses={stationExpenses}
+              payrollEntries={stationPayroll}
+              invites={stationInvites}
+              permissions={permissions}
+              onCreatePayroll={handleCreatePayroll}
+              onMarkPayrollPaid={handleMarkPayrollPaid}
+              onInvite={handleInvite}
+              onRevokeInvite={handleRevokeInvite}
+            />
+          )}
+
+          {activeTab === 'pricing' && activeStation && (
+            <PricingCatalogView
+              station={activeStation}
+              permissions={permissions}
+              onUpdatePricing={handleUpdatePricing}
             />
           )}
 
@@ -1640,10 +3182,11 @@ export default function App() {
               washers={stationWashers}
               plan={plan}
               onAddWasher={(data) => {
-                setDb((prev) => ({
-                  ...prev,
+                if (!permissions.canManageTeam) return;
+                updateStation((station) => ({
+                  ...station,
                   washers: [
-                    ...prev.washers,
+                    ...station.washers,
                     {
                       id: generateId('wsh'),
                       stationId: activeStation.id,
@@ -1661,16 +3204,18 @@ export default function App() {
                 fireToast('Laveur ajouté', `${data.fullName} est prêt à être assigné aux baies.`, 'success');
               }}
               onRemoveWasher={(washerId) => {
-                setDb((prev) => ({
-                  ...prev,
-                  washers: prev.washers.filter((w) => w.id !== washerId),
+                if (!permissions.canManageTeam) return;
+                updateStation((station) => ({
+                  ...station,
+                  washers: station.washers.filter((w) => w.id !== washerId),
                 }));
                 fireToast('Laveur retiré', 'Votre équipe a été mise à jour.', 'info');
               }}
               onToggleWasherStatus={(washerId) => {
-                setDb((prev) => ({
-                  ...prev,
-                  washers: prev.washers.map((w) =>
+                if (!permissions.canManageTeam) return;
+                updateStation((station) => ({
+                  ...station,
+                  washers: station.washers.map((w) =>
                     w.id === washerId
                       ? {
                           ...w,
@@ -1686,9 +3231,10 @@ export default function App() {
                 }));
               }}
               onUpdateManager={(managerName, managerPhone) => {
-                setDb((prev) => ({
-                  ...prev,
-                  stations: prev.stations.map((s) =>
+                if (currentUser.role !== 'owner' && currentUser.role !== 'super_admin') return;
+                updateStation((station) => ({
+                  ...station,
+                  stations: station.stations.map((s) =>
                     s.id === activeStation.id
                       ? {
                           ...s,
@@ -1704,6 +3250,58 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'settings' && (
+            <AccountSettingsView
+              user={currentUser}
+              stations={userStations}
+              plan={plan}
+              canManageStations={permissions.canManageStations}
+              onUpdateProfile={handleUpdateProfileSettings}
+              onUpdatePassword={handleUpdatePasswordSettings}
+              onUpdateStation={handleUpdateStationSettings}
+              onCreateStation={handleCreateStation}
+              onDeleteStation={handleDeleteStation}
+              onSelectStation={setSelectedStationId}
+              onUpgrade={() => setActiveTab('subscription')}
+            />
+          )}
+
+          {activeTab === 'cash' && activeStation && (
+            <CashRegisterView
+              station={activeStation}
+              stations={userStations}
+              onSelectStation={setSelectedStationId}
+              cashSessions={db.cashSessions}
+              tickets={db.tickets}
+              expenses={db.expenses}
+              payrollEntries={db.payrollEntries}
+              washers={db.washers}
+              permissions={permissions}
+              cashOnly={CASH_ONLY_PAYMENTS}
+              onOpen={(id, input) => handleOpenCash(input.openingFloat, id, input.notes)}
+              onClose={(id, sessionId, actual, notes) => handleCloseCash(sessionId, actual, notes, id)}
+              onAddExpense={(id, input) => handleAddExpense(input, id)}
+              onBack={() => setActiveTab('tickets')}
+            />
+          )}
+
+          {activeTab === 'finance' && activeStation && (
+            <FinanceP1View
+              station={activeStation}
+              tickets={stationTickets}
+              expenses={stationExpenses}
+              cashSessions={stationCashSessions}
+              payrollEntries={stationPayroll}
+              washers={stationWashers}
+              permissions={permissions}
+              onOpenCash={handleOpenCash}
+              onCloseCash={handleCloseCash}
+              onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
+              onUpdatePricing={handleUpdatePricing}
+            />
+          )}
+
           {activeTab === 'finance' && activeStation && (
             <FinanceStockView
               station={activeStation}
@@ -1711,10 +3309,11 @@ export default function App() {
               inventory={stationInventory}
               clients={stationClients}
               plan={plan}
+              canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
               onUpdateStock={(itemId, delta) => {
-                setDb((prev) => ({
-                  ...prev,
-                  inventory: prev.inventory.map((i) =>
+                updateFinance((finance) => ({
+                  ...finance,
+                  inventory: finance.inventory.map((i) =>
                     i.id === itemId
                       ? { ...i, quantity: Math.max(0, i.quantity + delta), updatedAt: new Date().toISOString() }
                       : i
@@ -1722,10 +3321,10 @@ export default function App() {
                 }));
               }}
               onAddStockItem={(name, category: InventoryItem['category'], qty, unit) => {
-                setDb((prev) => ({
-                  ...prev,
+                updateFinance((finance) => ({
+                  ...finance,
                   inventory: [
-                    ...prev.inventory,
+                    ...finance.inventory,
                     {
                       id: generateId('inv'),
                       stationId: activeStation.id,
@@ -1741,7 +3340,52 @@ export default function App() {
                 }));
                 fireToast('Produit ajouté au stock', name, 'success');
               }}
+              onRemoveStockItem={handleDeleteStockItem}
               onUpgradeClick={() => setActiveTab('subscription')}
+            />
+          )}
+
+          {activeTab === 'fleets' && activeStation && (
+            <FleetBillingView
+              db={db}
+              station={activeStation}
+              plan={plan}
+              canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
+              onSaveAccount={handleSaveFleetAccount}
+              onIssueInvoice={handleIssueFleetInvoice}
+              onPayInvoice={handlePayFleetInvoice}
+              onUpgrade={() => setActiveTab('subscription')}
+              notify={(message) => fireToast('Flottes', message, 'info')}
+            />
+          )}
+
+          {activeTab === 'reports' && activeStation && (
+            <ReportsView
+              db={db}
+              station={activeStation}
+              stations={userStations}
+              plan={plan}
+              canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
+              onUpgrade={() => setActiveTab('subscription')}
+              notify={(message) => fireToast('Rapports', message, 'info')}
+            />
+          )}
+
+          {activeTab === 'audit' && currentUser.role === 'owner' && (
+            <AuditLogView entries={db.auditEntries} stations={db.stations} currentUser={currentUser} />
+          )}
+          {activeTab === 'audit' && currentUser.role !== 'owner' && activeStation && (
+            <AuditView db={db} station={activeStation} canViewAudit={permissions.canViewAudit} canViewFinancials={permissions.canViewProfit || permissions.canCloseCash} />
+          )}
+
+          {activeTab === 'subscription' && (
+            <WavePaymentPanel
+              user={currentUser}
+              paymentIntents={userPaymentIntents}
+              onCheckout={handleWaveCheckout}
+              cashOnly={CASH_ONLY_PAYMENTS}
+              selectedOffer={selectedOffer}
+              onSelectOffer={setSelectedOffer}
             />
           )}
 
@@ -1751,71 +3395,20 @@ export default function App() {
               stations={userStations}
               requests={userRequests}
               nowMs={nowMs}
-              onSubmitRequest={(requestedPlan, paymentMethod, paymentReference) => {
-                setDb((prev) => ({
-                  ...prev,
-                  subscriptionRequests: [
-                    {
-                      id: generateId('req'),
-                      userId: currentUser.id,
-                      ownerName: currentUser.fullName,
-                      stationName: activeStation?.name ?? 'Station',
-                      city: `${currentUser.city}`,
-                      phone: currentUser.phone,
-                      currentPlan: currentUser.plan,
-                      requestedPlan,
-                      amount: PLANS[requestedPlan].priceMonthly,
-                      paymentMethod,
-                      paymentReference,
-                      status: 'pending',
-                      createdAt: new Date().toISOString(),
-                    },
-                    ...prev.subscriptionRequests,
-                  ],
-                }));
-                fireToast(
-                  'Demande envoyée',
-                  `Votre demande pour le plan ${PLANS[requestedPlan].name} est en cours de vérification.`,
-                  'upgrade'
-                );
-              }}
+              cashOnly={CASH_ONLY_PAYMENTS}
+              selectedOffer={selectedOffer}
+              onSelectOffer={setSelectedOffer}
               onAddStation={(data) => {
-                const newStationId = generateId('st');
-                setDb((prev) => ({
-                  ...prev,
-                  stations: [
-                    ...prev.stations,
-                    {
-                      id: newStationId,
-                      ownerId: currentUser.id,
-                      name: sanitizeText(data.name, 100),
-                      city: data.city,
-                      commune: data.commune,
-                      phone: sanitizeText(data.phone, 30),
-                      openingHours: '07:00 - 20:00',
-                      managerName: currentUser.fullName,
-                      managerPhone: currentUser.phone,
-                      commissionRate: 20,
-                      createdAt: new Date().toISOString(),
-                    },
-                  ],
-                  bays: [
-                    ...prev.bays,
-                    {
-                      id: generateId('bay'),
-                      stationId: newStationId,
-                      number: 1,
-                      name: 'Baie 1 · Principale',
-                      type: 'haute_pression',
-                      status: 'available',
-                      assignedWasherIds: [],
-                      estimatedMinutes: 30,
-                    },
-                  ],
-                }));
-                setSelectedStationId(newStationId);
-                fireToast('Nouvelle station créée !', `${data.name} (${data.commune})`, 'upgrade');
+                void handleCreateStation({
+                  ...data,
+                  openingHours: '07:00 - 20:00',
+                  managerName: currentUser.fullName,
+                  managerPhone: currentUser.phone,
+                  commissionRate: 20,
+                });
               }}
+              onDeleteStation={handleDeleteStation}
+              onDeleteRequest={handleDeleteSubscriptionRequest}
             />
           )}
 
@@ -1824,8 +3417,8 @@ export default function App() {
               tickets={userSupport}
               onCreateTicket={(subject, priority: SupportPriority, body) => {
                 const nowIso = new Date().toISOString();
-                setDb((prev) => ({
-                  ...prev,
+                updateSaas((saas) => ({
+                  ...saas,
                   supportTickets: [
                     {
                       id: generateId('sup'),
@@ -1847,16 +3440,16 @@ export default function App() {
                         },
                       ],
                     },
-                    ...prev.supportTickets,
+                    ...saas.supportTickets,
                   ],
                 }));
                 fireToast('Ticket support ouvert', 'Notre équipe a bien reçu votre message.', 'success');
               }}
               onReplyTicket={(ticketId, body) => {
                 const nowIso = new Date().toISOString();
-                setDb((prev) => ({
-                  ...prev,
-                  supportTickets: prev.supportTickets.map((t) =>
+                updateSaas((saas) => ({
+                  ...saas,
+                  supportTickets: saas.supportTickets.map((t) =>
                     t.id === ticketId
                       ? {
                           ...t,
@@ -1876,9 +3469,13 @@ export default function App() {
                   ),
                 }));
               }}
+              onDeleteTicket={handleDeleteSupportTicket}
+              onDeleteMessage={handleDeleteSupportMessage}
             />
           )}
             </PageStage>
+            )}
+          </QueryBoundary>
           </AnimatePresence>
         </main>
       </div>
@@ -1892,21 +3489,15 @@ export default function App() {
           onCompleteTask={(taskId) => {
             const task = db.tasks.find((t) => t.id === taskId);
             const nowIso = new Date().toISOString();
-            setDb((prev) => ({
-              ...prev,
-              tasks: prev.tasks.map((t) =>
+            updateOperations((operations) => ({
+              ...operations,
+              tasks: operations.tasks.map((t) =>
                 t.id === taskId
                   ? { ...t, completed: true, completedAt: nowIso }
                   : t
               ),
             }));
             if (task) {
-              void offlineSync.enqueueChange(
-                'task',
-                'update',
-                `Tâche validée · ${task.title}`,
-                { id: taskId, completed: true, completedAt: nowIso }
-              );
               fireToast('Tâche urgente validée !', task.title, 'success');
             }
           }}
@@ -1924,12 +3515,95 @@ export default function App() {
         open={newTicketOpen}
         bays={stationBays}
         washers={stationWashers}
-        onClose={() => setNewTicketOpen(false)}
+        station={activeStation ?? undefined}
+        initialPlateNumber={newTicketInitialPlate}
+        onClose={() => { setNewTicketOpen(false); setNewTicketInitialPlate(''); }}
         onCreate={handleCreateTicket}
       />
+
+        <TicketScannerModal
+        open={scannerOpen}
+        tickets={stationTickets}
+        stationId={stationId}
+        onClose={() => setScannerOpen(false)}
+        onStart={handleStartScannedTicket}
+        onComplete={handleCompleteScannedTicket}
+        onPay={(ticket) => { handleMarkTicketPaid(ticket.id); setScannerOpen(false); }}
+        onNewTicket={(plate) => { setNewTicketInitialPlate(plate); setScannerOpen(false); setNewTicketOpen(true); }}
+      />
+
+      {auditTicket && (
+        <TicketAuditModal
+          ticket={auditTicket}
+          onClose={() => setAuditTicketId(null)}
+          onCancel={(reason) => handleCancelTicket(auditTicket.id, reason)}
+          onPriceChange={(price) => handleUpdateTicketPrice(auditTicket.id, price)}
+          onDiscount={(amount, reason) => handleDiscountTicket(auditTicket.id, amount, reason)}
+        />
+      )}
 
       <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
     </div>
     </MotionConfig>
+  );
+  }
+
+  const renderOnboardingFallback = () => {
+    return (
+      <MotionConfig reducedMotion="user">
+        <OnboardingWizard
+          user={currentUser}
+          onComplete={handleCompleteOnboarding}
+          onLogout={handleLogout}
+        />
+        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+      </MotionConfig>
+    );
+  };
+
+  if (location.route.name === 'webmaster') {
+    return (
+      <WebmasterGuard currentUser={currentUser} fallback={renderWebmasterFallback}>
+        {renderWebmasterShell}
+      </WebmasterGuard>
+    );
+  }
+
+  if (currentUser?.role === 'super_admin') {
+    return renderWebmasterShell();
+  }
+
+  if (location.route.name === 'app') {
+    return (
+      <AuthGuard currentUser={currentUser} fallback={renderAuthFallback}>
+        {() => (
+          <OnboardingGuard
+            currentUser={currentUser}
+            stationCount={userStations.length}
+            fallback={renderOnboardingFallback}
+          >
+            {() => (
+              <PlanGuard
+                currentUser={currentUser}
+                tab={activeTab}
+                fallback={<Redirect to="/app/subscription" />}
+              >
+                {renderOwnerShell}
+              </PlanGuard>
+            )}
+          </OnboardingGuard>
+        )}
+      </AuthGuard>
+    );
+  }
+
+  return (
+    <OnboardingGuard
+      currentUser={currentUser}
+      stationCount={userStations.length}
+      fallback={renderOnboardingFallback}
+    >
+      {renderOwnerShell}
+    </OnboardingGuard>
   );
 }

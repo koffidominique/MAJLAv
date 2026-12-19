@@ -1,0 +1,315 @@
+import { z } from 'zod';
+
+export const CI_PHONE_MESSAGE = 'Saisissez un numéro ivoirien valide, par exemple +225 07 00 00 00 00.';
+export const PLATE_MESSAGE = 'Saisissez une plaque CI valide (lettres et chiffres).';
+export const FCFA_MESSAGE = 'Saisissez un montant entier en FCFA, positif ou nul.';
+
+export function normalizeCiPhone(value: string): string {
+  let digits = value.replace(/\D/g, '');
+  if (digits.length === 13 && digits.startsWith('225')) digits = digits.slice(3);
+  return digits;
+}
+
+export function isValidCiPhone(value: string): boolean {
+  const clean = value.trim();
+  if (!clean || !/^[+0-9\s().-]+$/.test(clean)) return false;
+  return /^0[1-9]\d{8}$/.test(normalizeCiPhone(clean));
+}
+
+export function normalizePlate(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+export function plateKey(value: string): string {
+  return normalizePlate(value).replace(/[^A-Z0-9]/g, '');
+}
+
+export function isValidPlate(value: string): boolean {
+  const key = plateKey(value);
+  return key.length >= 4
+    && key.length <= 20
+    && /^[A-Z0-9]+$/.test(key)
+    && /[A-Z]/.test(key)
+    && /\d/.test(key);
+}
+
+export const ciPhoneSchema = z.string()
+  .trim()
+  .min(1, 'Le téléphone est requis.')
+  .refine(isValidCiPhone, CI_PHONE_MESSAGE);
+
+export const optionalCiPhoneSchema = z.string()
+  .trim()
+  .refine(
+    (value) => value === '' || isValidCiPhone(value),
+    CI_PHONE_MESSAGE
+  )
+  .optional();
+
+export const plateSchema = z.string()
+  .trim()
+  .min(3, PLATE_MESSAGE)
+  .max(30, 'La plaque est trop longue.')
+  .refine(isValidPlate, PLATE_MESSAGE);
+
+export const emailSchema = z.string()
+  .trim()
+  .toLowerCase()
+  .max(254, 'L’adresse e-mail est trop longue.')
+  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Saisissez une adresse e-mail valide.');
+
+export const passwordSchema = z.string()
+  .min(6, 'Le mot de passe doit contenir au moins 6 caractères.')
+  .max(128, 'Le mot de passe est trop long.')
+  .refine((value) => value.trim().length > 0, 'Le mot de passe ne peut pas être vide.');
+
+const fcfInputSchema = z.custom<number | string>(
+  (value) => typeof value === 'number'
+    || (typeof value === 'string' && value.trim().length > 0),
+  FCFA_MESSAGE
+);
+
+export const fcfAmountSchema = fcfInputSchema
+  .transform((value) => Number(value))
+  .pipe(
+    z.number()
+      .finite(FCFA_MESSAGE)
+      .int(FCFA_MESSAGE)
+      .min(0, FCFA_MESSAGE)
+      .max(100_000_000, 'Le montant dépasse la limite autorisée.')
+  );
+
+export const positiveFcfAmountSchema = fcfAmountSchema.refine((value) => value > 0, 'Le montant doit être supérieur à zéro.');
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Le mot de passe est requis.'),
+});
+
+export const registerSchema = z.object({
+  fullName: z.string().trim().min(2, 'Le nom complet est requis.').max(100),
+  email: emailSchema,
+  phone: ciPhoneSchema,
+  password: passwordSchema,
+  confirmPassword: z.string(),
+  city: z.string().trim().min(2, 'La ville est requise.').max(100),
+  requestedPlan: z.enum(['free_trial', 'starter', 'pro']),
+}).refine((value) => value.password === value.confirmPassword, {
+  message: 'Les deux mots de passe ne correspondent pas.',
+  path: ['confirmPassword'],
+});
+
+export const profileSchema = z.object({
+  fullName: z.string().trim().min(2, 'Le nom complet doit contenir au moins 2 caractères.').max(100),
+  phone: ciPhoneSchema,
+  city: z.string().trim().min(2, 'La ville est requise.').max(100),
+});
+
+export const passwordChangeSchema = z.object({
+  password: passwordSchema,
+  confirmation: passwordSchema,
+}).refine((value) => value.password === value.confirmation, {
+  message: 'Les mots de passe ne correspondent pas.',
+  path: ['confirmation'],
+});
+
+export const stationContactSchema = z.object({
+  name: z.string().trim().min(2, 'Le nom de la station est requis.').max(100),
+  city: z.string().trim().min(2, 'La ville est requise.').max(100),
+  commune: z.string().trim().min(2, 'La commune est requise.').max(100),
+  phone: ciPhoneSchema,
+});
+
+export const stationSchema = z.object({
+  name: z.string().trim().min(2, 'Le nom de la station est requis.').max(100),
+  city: z.string().trim().min(2, 'La ville est requise.').max(100),
+  commune: z.string().trim().min(2, 'La commune est requise.').max(100),
+  phone: ciPhoneSchema,
+  openingHours: z.string().trim().min(1, 'Les horaires sont requis.').max(80),
+  managerName: z.string().trim().min(2, 'Le nom du gérant est requis.').max(100),
+  managerPhone: ciPhoneSchema,
+  commissionRate: z.coerce.number().finite().min(0).max(60),
+});
+
+export const ticketSchema = z.object({
+  plateNumber: plateSchema,
+  clientName: z.string().trim().max(80).optional(),
+  clientPhone: optionalCiPhoneSchema,
+  vehicleType: z.enum(['berline', 'suv', 'pickup', 'moto', 'minibus']),
+  formulaId: z.string().trim().min(1, 'Choisissez une formule.'),
+  paymentMethod: z.enum(['cash', 'wave', 'orange_money', 'mtn_momo', 'moov_money']),
+  paid: z.boolean(),
+  bayId: z.string().optional(),
+  washerIds: z.array(z.string()),
+  notes: z.string().trim().max(500).optional(),
+});
+
+const optionalReceiptUrlSchema = z.string()
+  .trim()
+  .max(2048, 'Le lien du justificatif est trop long.')
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'Le justificatif doit être une URL HTTPS valide.')
+  .transform((value) => value || undefined)
+  .optional();
+
+export const expenseSchema = z.object({
+  label: z.string().trim().min(2, 'Le libellé est requis.').max(120),
+  amount: positiveFcfAmountSchema,
+  expenseDate: z.string().min(1, 'La date est requise.'),
+  category: z.enum(['water', 'electricity_cie', 'electricity_sodeci', 'products', 'repairs', 'washer_advance', 'other']),
+  paymentMethod: z.enum(['cash', 'wave', 'orange_money', 'mtn_momo', 'moov_money']),
+  washerId: z.string().optional(),
+  receiptUrl: optionalReceiptUrlSchema,
+});
+
+export const washerSchema = z.object({
+  fullName: z.string().trim().min(2, 'Le nom du laveur est requis.').max(100),
+  phone: ciPhoneSchema,
+  specialty: z.string().trim().max(100).optional(),
+  commissionPercent: z.coerce.number().finite().min(0).max(100),
+});
+
+export const baySchema = z.object({
+  number: z.coerce.number().int().positive(),
+  name: z.string().trim().min(2, 'Le nom de la baie est requis.').max(80),
+  type: z.enum(['standard', 'haute_pression', 'finition', 'moteur']),
+  estimatedMinutes: z.coerce.number().int().min(1).max(600),
+});
+
+export const loyaltyClientSchema = z.object({
+  plateNumber: plateSchema,
+  name: z.string().trim().max(80).optional(),
+  phone: optionalCiPhoneSchema,
+  company: z.string().trim().max(80).optional(),
+  initialWashes: z.coerce.number().int().min(0).max(20),
+});
+
+export const pricingFormulaSchema = z.object({
+  formulaId: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Le nom de la formule est requis.').max(100),
+  description: z.string().trim().max(500).optional(),
+  basePrice: fcfAmountSchema,
+  estimatedMinutes: z.coerce.number().int().min(5).max(600),
+  enabled: z.boolean(),
+  vehiclePrices: z.object({
+    berline: fcfAmountSchema.optional(),
+    suv: fcfAmountSchema.optional(),
+    pickup: fcfAmountSchema.optional(),
+    moto: fcfAmountSchema.optional(),
+    minibus: fcfAmountSchema.optional(),
+  }).optional(),
+});
+
+export const inventoryItemSchema = z.object({
+  name: z.string().trim().min(2, 'Le nom du produit est requis.').max(100),
+  category: z.enum(['shampoing', 'cire', 'interieur', 'materiel']),
+  quantity: z.coerce.number().int().min(0),
+  unit: z.string().trim().min(1, 'L’unité est requise.').max(40),
+  minThreshold: z.coerce.number().int().min(0).optional(),
+  unitCost: fcfAmountSchema.optional(),
+});
+
+export const taskSchema = z.object({
+  title: z.string().trim().min(2, 'Le titre de la tâche est requis.').max(120),
+  kind: z.enum(['urgent', 'routine']),
+});
+
+export const supportMessageSchema = z.object({
+  subject: z.string().trim().min(2, 'Le sujet est requis.').max(120).optional(),
+  body: z.string().trim().min(2, 'Le message est requis.').max(1000),
+  priority: z.enum(['urgent', 'normal']).optional(),
+});
+
+export const supportTicketSchema = supportMessageSchema.extend({
+  subject: z.string().trim().min(2, 'Le sujet est requis.').max(120),
+  priority: z.enum(['urgent', 'normal']),
+});
+
+export const managerInviteSchema = z.object({
+  email: emailSchema,
+  role: z.enum(['manager', 'cashier']),
+  permissions: z.object({
+    canDeleteTickets: z.boolean(),
+    canViewProfit: z.boolean(),
+    canManagePricing: z.boolean(),
+    canCloseCash: z.boolean(),
+    canManageTeam: z.boolean(),
+  }),
+});
+
+export const onboardingSchema = z.object({
+  station: stationSchema,
+  bays: z.array(baySchema).min(1, 'Au moins une baie est requise.').max(100),
+  washers: z.array(washerSchema).max(100),
+  payment: z.object({
+    requestedPlan: z.enum(['free_trial', 'starter', 'pro']),
+    paymentMethod: z.enum(['cash', 'wave', 'orange_money', 'mtn_momo', 'moov_money']),
+    paymentReference: z.string().trim().min(1, 'La référence de paiement est requise.').max(120),
+  }).optional(),
+});
+
+export const fleetAccountSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(2, 'Le nom de la société est requis.').max(120),
+  contactName: z.string().trim().min(2, 'Le nom du contact est requis.').max(100),
+  phone: ciPhoneSchema,
+  email: z.union([z.literal(''), emailSchema]).optional(),
+  plates: z.string()
+    .trim()
+    .min(1, 'Au moins une plaque est requise.')
+    .max(1_000)
+    .refine(
+      (value) => value.split(',').map((plate) => plate.trim()).filter(Boolean).every((plate) => plateSchema.safeParse(plate).success),
+      'Une ou plusieurs plaques CI sont invalides.'
+    ),
+  monthlyAmount: fcfAmountSchema,
+  billingDay: z.coerce.number().int().min(1).max(28),
+});
+
+export const formSchemas = {
+  login: loginSchema,
+  register: registerSchema,
+  profile: profileSchema,
+  passwordChange: passwordChangeSchema,
+  station: stationSchema,
+  stationContact: stationContactSchema,
+  inventoryItem: inventoryItemSchema,
+  task: taskSchema,
+  supportMessage: supportMessageSchema,
+  supportTicket: supportTicketSchema,
+  ticket: ticketSchema,
+  expense: expenseSchema,
+  washer: washerSchema,
+  bay: baySchema,
+  loyaltyClient: loyaltyClientSchema,
+  pricingFormula: pricingFormulaSchema,
+  managerInvite: managerInviteSchema,
+  onboarding: onboardingSchema,
+  fleetAccount: fleetAccountSchema,
+} as const;
+
+export type LoginValues = z.infer<typeof loginSchema>;
+export type RegisterValues = z.infer<typeof registerSchema>;
+export type ProfileValues = z.infer<typeof profileSchema>;
+export type PasswordChangeValues = z.infer<typeof passwordChangeSchema>;
+export type StationValues = z.infer<typeof stationSchema>;
+export type StationContactValues = z.infer<typeof stationContactSchema>;
+export type InventoryItemValues = z.infer<typeof inventoryItemSchema>;
+export type TaskValues = z.infer<typeof taskSchema>;
+export type SupportMessageValues = z.infer<typeof supportMessageSchema>;
+export type SupportTicketValues = z.infer<typeof supportTicketSchema>;
+export type TicketValues = z.infer<typeof ticketSchema>;
+export type ExpenseValues = z.infer<typeof expenseSchema>;
+export type WasherValues = z.infer<typeof washerSchema>;
+export type BayValues = z.infer<typeof baySchema>;
+export type LoyaltyClientValues = z.infer<typeof loyaltyClientSchema>;
+export type PricingFormulaValues = z.infer<typeof pricingFormulaSchema>;
+export type ManagerInviteValues = z.infer<typeof managerInviteSchema>;
+export type OnboardingValues = z.infer<typeof onboardingSchema>;
+export type FleetAccountValues = z.infer<typeof fleetAccountSchema>;

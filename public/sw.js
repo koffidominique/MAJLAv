@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lavepro-ci-shell-v2';
+const CACHE_NAME = 'lavepro-ci-shell-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -85,4 +85,31 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data ? event.data.text() : '' }; }
+  const title = payload.title || 'LavePro CI';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: payload.body || 'Vous avez une nouvelle alerte.',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: payload.tag || 'lavepro-alert',
+    data: { url: payload.url || '/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data && event.notification.data.url ? event.notification.data.url : '/';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    const existing = clients.find((client) => 'focus' in client);
+    if (existing) {
+      existing.navigate(target);
+      return existing.focus();
+    }
+    return self.clients.openWindow(target);
+  }));
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   AccountStatus,
-  PlanId,
+  AuditEntry,
   Station,
   SubscriptionRequest,
   SupportStatus,
@@ -21,6 +21,7 @@ import type {
   UserAccount,
 } from '../types';
 import { PLANS } from '../constants';
+import { AuditLogView } from './AuditLogView';
 import {
   formatDateShort,
   formatFCFA,
@@ -29,36 +30,41 @@ import {
   getPaymentLabel,
 } from '../utils/format';
 
+export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit';
+
 interface Props {
+  initialTab?: SuperAdminTab;
   users: UserAccount[];
   stations: Station[];
   requests: SubscriptionRequest[];
   supportTickets: SupportTicket[];
   nowMs: number;
-  onApproveRequest: (requestId: string, note: string) => void;
+  auditEntries?: AuditEntry[];
+  currentUser?: UserAccount;
   onRejectRequest: (requestId: string, note: string) => void;
   onUpdateUserStatus: (userId: string, status: AccountStatus) => void;
-  onChangeUserPlan: (userId: string, plan: PlanId) => void;
   onExtendTrial: (userId: string, days: number) => void;
   onReplySupport: (ticketId: string, body: string) => void;
   onUpdateSupportStatus: (ticketId: string, status: SupportStatus) => void;
 }
 
 export function SuperAdminView({
+  initialTab = 'requests',
   users,
   stations,
   requests,
   supportTickets,
   nowMs,
-  onApproveRequest,
+  auditEntries = [],
+  currentUser,
   onRejectRequest,
   onUpdateUserStatus,
-  onChangeUserPlan,
   onExtendTrial,
   onReplySupport,
   onUpdateSupportStatus,
 }: Props) {
-  const [tab, setTab] = useState<'requests' | 'accounts' | 'support'>('requests');
+  const [tab, setTab] = useState<SuperAdminTab>(initialTab);
+  useEffect(() => setTab(initialTab), [initialTab]);
   const [adminNote, setAdminNote] = useState<Record<string, string>>({});
   const [selectedSupportId, setSelectedSupportId] = useState(supportTickets[0]?.id ?? '');
   const [replyBody, setReplyBody] = useState('');
@@ -120,6 +126,15 @@ export function SuperAdminView({
             }`}
           >
             Support ({openSupport.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('audit')}
+            className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              tab === 'audit' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Journal d’audit ({auditEntries.length})
           </button>
         </div>
       </div>
@@ -226,14 +241,6 @@ export function SuperAdminView({
                         />
                         <button
                           type="button"
-                          onClick={() => onApproveRequest(req.id, adminNote[req.id] ?? 'Paiement vérifié et plan activé.')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Activer le plan
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => onRejectRequest(req.id, adminNote[req.id] ?? 'Référence de paiement introuvable.')}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 whitespace-nowrap"
                         >
@@ -303,15 +310,7 @@ export function SuperAdminView({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <select
-                      value={owner.plan}
-                      onChange={(e) => onChangeUserPlan(owner.id, e.target.value as PlanId)}
-                      className="flex-1 min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-sky-600"
-                    >
-                      <option value="free_trial">Gratuit (5j)</option>
-                      <option value="starter">Starter (10 000 F)</option>
-                      <option value="pro">Pro (25 000 F)</option>
-                    </select>
+                    <span className="flex-1 min-h-[40px] inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · activation Wave uniquement</span>
                     {owner.plan === 'free_trial' && (
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
                         {countdown.expired ? 'Expiré' : countdown.label}
@@ -379,15 +378,7 @@ export function SuperAdminView({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <select
-                          value={owner.plan}
-                          onChange={(e) => onChangeUserPlan(owner.id, e.target.value as PlanId)}
-                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-sky-600"
-                        >
-                          <option value="free_trial">Gratuit (5j)</option>
-                          <option value="starter">Starter (10 000 F)</option>
-                          <option value="pro">Pro (25 000 F)</option>
-                        </select>
+                        <span className="text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · Wave uniquement</span>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div
@@ -453,7 +444,15 @@ export function SuperAdminView({
         </div>
       )}
 
-      {/* TAB 3: SUPPORT */}
+      {/* GLOBAL AUDIT LOG: webmaster only */}
+      {tab === 'audit' && currentUser && (
+        <AuditLogView entries={auditEntries} stations={stations} currentUser={currentUser} />
+      )}
+      {tab === 'audit' && !currentUser && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Session administrateur requise pour ouvrir le journal.</div>
+      )}
+
+      {/* TAB 4: SUPPORT */}
       {tab === 'support' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">

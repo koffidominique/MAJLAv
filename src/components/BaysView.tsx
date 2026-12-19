@@ -11,6 +11,7 @@ import {
   Play,
   Users,
   X,
+  Trash2,
 } from 'lucide-react';
 import type { Bay, BayStatus, PlanDefinition, WashTicket, Washer } from '../types';
 import { formatElapsedMinutes, formatFCFA, getVehicleLabel } from '../utils/format';
@@ -22,6 +23,7 @@ import {
   StaggerGrid,
   StaggerItem,
 } from './MotionPrimitives';
+import { baySchema } from '../lib/validation/schemas';
 
 interface Props {
   bays: Bay[];
@@ -33,6 +35,7 @@ interface Props {
   onAssignTicketToBay: (bayId: string, ticketId: string, washerIds: string[]) => void;
   onAdvanceBayStatus: (bayId: string, nextStatus: BayStatus | 'complete') => void;
   onToggleMaintenance: (bayId: string) => void;
+  onDeleteBay: (bayId: string) => void;
   onOpenNewTicket: () => void;
 }
 
@@ -46,6 +49,7 @@ export function BaysView({
   onAssignTicketToBay,
   onAdvanceBayStatus,
   onToggleMaintenance,
+  onDeleteBay,
   onOpenNewTicket,
 }: Props) {
   const [assignModalBay, setAssignModalBay] = useState<Bay | null>(null);
@@ -55,6 +59,7 @@ export function BaysView({
   const [newBayName, setNewBayName] = useState('');
   const [newBayType, setNewBayType] = useState<Bay['type']>('standard');
   const [filter, setFilter] = useState<'all' | BayStatus>('all');
+  const [formError, setFormError] = useState('');
 
   const waitingTickets = tickets.filter((t) => t.status === 'waiting');
   const canAddBay = plan.maxBays === -1 || bays.length < plan.maxBays;
@@ -80,14 +85,26 @@ export function BaysView({
   };
 
   const handleCreateBay = () => {
+    setFormError('');
     const label = newBayName.trim() || `Baie ${bays.length + 1}`;
-    onAddBay(label, newBayType);
+    const validation = baySchema.safeParse({
+      number: bays.length + 1,
+      name: label,
+      type: newBayType,
+      estimatedMinutes: 30,
+    });
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Baie invalide.');
+      return;
+    }
+    onAddBay(validation.data.name, validation.data.type);
     setNewBayName('');
     setShowAddBay(false);
   };
 
   return (
     <div className="space-y-6">
+      {formError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{formError}</p>}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
@@ -430,6 +447,14 @@ export function BaysView({
                       Remettre en service
                     </motion.button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => onDeleteBay(bay.id)}
+                    title="Supprimer la baie"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </ElevatedCard>
             </StaggerItem>

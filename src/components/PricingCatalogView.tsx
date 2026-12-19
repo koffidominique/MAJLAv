@@ -1,0 +1,220 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, CheckCircle2, Clock3, Lock, Plus, Save, Trash2 } from 'lucide-react';
+import { VEHICLE_TYPES } from '../constants';
+import type {
+  ManagerPermissions,
+  Station,
+  StationFormulaPricing,
+  StationPricing,
+  VehicleType,
+} from '../types';
+import { formatFCFA } from '../utils/format';
+import { getStationPricing } from '../utils/p1';
+import { pricingFormulaSchema } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
+
+interface Props {
+  station: Station;
+  permissions: ManagerPermissions;
+  onUpdatePricing: (pricing: StationPricing) => void;
+}
+
+function clonePricing(station: Station): StationPricing {
+  return {
+    formulas: getStationPricing(station).formulas.map((formula) => ({
+      ...formula,
+      vehiclePrices: { ...formula.vehiclePrices },
+    })),
+  };
+}
+
+function vehiclePrices(basePrice: number): StationFormulaPricing['vehiclePrices'] {
+  return Object.fromEntries(
+    VEHICLE_TYPES.map((vehicle) => [
+      vehicle.id,
+      Math.max(0, Math.round((basePrice * vehicle.multiplier) / 100) * 100),
+    ])
+  );
+}
+
+function emptyFormula(): StationFormulaPricing {
+  const basePrice = 2000;
+  return {
+    formulaId: `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    name: '',
+    description: '',
+    basePrice,
+    estimatedMinutes: 30,
+    enabled: true,
+    vehiclePrices: vehiclePrices(basePrice),
+  };
+}
+
+function validate(formulas: StationFormulaPricing[]): string {
+  const ids = new Set<string>();
+  for (const formula of formulas) {
+    if (!formula.formulaId.trim() || ids.has(formula.formulaId)) return 'Chaque formule doit avoir un identifiant unique.';
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/.test(formula.formulaId)) return 'L’identifiant de formule est invalide.';
+    ids.add(formula.formulaId);
+    const validation = pricingFormulaSchema.safeParse(formula);
+    if (!validation.success) {
+      return validation.error.issues[0]?.message ?? `La formule ${formula.formulaId} est invalide.`;
+    }
+  }
+  return '';
+}
+
+export function PricingCatalogView({ station, permissions, onUpdatePricing }: Props) {
+  const [pricing, setPricing] = useState<StationPricing>(() => clonePricing(station));
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState<StationFormulaPricing>(emptyFormula);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const canManage = permissions.canManagePricing;
+
+  const stationPricingSignature = JSON.stringify(station.pricing ?? null);
+  useEffect(() => {
+    setPricing(clonePricing(station));
+    setCreating(false);
+    setError('');
+  }, [station.id, stationPricingSignature]);
+  useEffect(() => {
+    setMessage('');
+  }, [station.id]);
+
+  const updateFormula = (formulaId: string, patch: Partial<StationFormulaPricing>) => {
+    setPricing((previous) => ({
+      formulas: previous.formulas.map((formula) => formula.formulaId === formulaId ? { ...formula, ...patch } : formula),
+    }));
+    setMessage('');
+  };
+
+  const save = (next = pricing) => {
+    const validationError = validate(next.formulas);
+    if (validationError) {
+      setError(validationError);
+      return false;
+    }
+    const normalized: StationPricing = {
+      formulas: next.formulas.map((formula) => ({
+        ...formula,
+        name: formula.name.trim(),
+        description: formula.description.trim(),
+        basePrice: Math.round(formula.basePrice),
+        estimatedMinutes: Math.round(formula.estimatedMinutes),
+        vehiclePrices: Object.fromEntries(
+          Object.entries(formula.vehiclePrices ?? {}).map(([key, value]) => [key, Math.round(value)])
+        ),
+      })),
+    };
+    onUpdatePricing(normalized);
+    setPricing(normalized);
+    setError('');
+    setMessage('Catalogue de tarifs enregistré pour les nouveaux tickets.');
+    return true;
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save();
+  };
+
+  const createFormula = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.name.trim()) {
+      setError('Renseignez le nom de la nouvelle formule.');
+      return;
+    }
+    if (pricing.formulas.some((formula) => formula.formulaId === draft.formulaId)) {
+      setError('Cet identifiant de formule existe déjà.');
+      return;
+    }
+    const next = { formulas: [...pricing.formulas, draft] };
+    if (save(next)) {
+      setDraft(emptyFormula());
+      setCreating(false);
+    }
+  };
+
+  const removeFormula = (formula: StationFormulaPricing) => {
+    if (!canManage || !window.confirm(`Retirer « ${formula.name} » du catalogue ? Les tickets existants seront conservés.`)) return;
+    const next = { formulas: pricing.formulas.filter((item) => item.formulaId !== formula.formulaId) };
+    if (save(next)) setPricing(next);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-slate-900">Formules & Tarifs</h1>
+          <p className="mt-1 text-sm text-slate-600">Catalogue {station.name} · durées estimées et grille par type de véhicule</p>
+        </div>
+        <button
+          type="button"
+          disabled={!canManage}
+          onClick={() => { setCreating(true); setError(''); setMessage(''); }}
+          className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-40"
+        ><Plus className="h-4 w-4" />Nouvelle formule</button>
+      </div>
+
+      {!canManage && <p className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800"><Lock className="h-4 w-4" />Lecture seule : la permission de gestion des tarifs est requise.</p>}
+      {error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"><AlertCircle className="h-4 w-4" />{error}</div>}
+      {message && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"><CheckCircle2 className="h-4 w-4" />{message}</div>}
+
+      {creating && canManage && (
+        <form onSubmit={createFormula} className="rounded-3xl border border-sky-200 bg-sky-50/60 p-5">
+          <h2 className="font-display text-lg font-bold text-slate-900">Créer une formule personnalisée</h2>
+          <p className="mt-1 text-xs text-slate-600">La formule apparaîtra dans le catalogue des nouveaux tickets après enregistrement.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-700">Nom<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" placeholder="Ex. Lavage flotte" /></label>
+            <label className="text-xs font-semibold text-slate-700">Description<input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" placeholder="Prestations incluses" /></label>
+            <label className="text-xs font-semibold text-slate-700">Prix de base (berline)<input type="number" min="0" required value={draft.basePrice} onChange={(event) => { const basePrice = Number(event.target.value); setDraft({ ...draft, basePrice, vehiclePrices: vehiclePrices(basePrice) }); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+            <label className="text-xs font-semibold text-slate-700">Durée estimée (minutes)<input type="number" min="5" max="600" required value={draft.estimatedMinutes} onChange={(event) => setDraft({ ...draft, estimatedMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {VEHICLE_TYPES.map((vehicle) => <label key={vehicle.id} className="text-[11px] font-semibold text-slate-600">{vehicle.label}<input aria-label={`Nouvelle formule ${vehicle.label}`} type="number" min="0" value={draft.vehiclePrices?.[vehicle.id] ?? 0} onChange={(event) => setDraft({ ...draft, vehiclePrices: { ...draft.vehiclePrices, [vehicle.id]: Number(event.target.value) } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs" /></label>)}
+          </div>
+          <div className="mt-4 flex gap-2"><button type="submit" className="rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-bold text-white">Créer et enregistrer</button><button type="button" onClick={() => setCreating(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600">Annuler</button></div>
+        </form>
+      )}
+
+      <form onSubmit={submit} className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-slate-500">{pricing.formulas.length} formule(s) · les tickets existants conservent leur formule et leur prix.</p>
+          <button type="submit" disabled={!canManage} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-40"><Save className="h-4 w-4" />Enregistrer le catalogue</button>
+        </div>
+        <div className="space-y-4">
+          {pricing.formulas.map((formula) => (
+            <section key={formula.formulaId} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className={`mt-1 h-2.5 w-2.5 rounded-full ${formula.enabled ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  <div><h2 className="font-display text-lg font-bold text-slate-900">{formula.name || 'Formule sans nom'}</h2><p className="mt-1 text-[11px] font-mono text-slate-400">{formula.formulaId}</p></div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" disabled={!canManage} checked={formula.enabled} onChange={(event) => updateFormula(formula.formulaId, { enabled: event.target.checked })} />Active</label>
+                  <button type="button" disabled={!canManage} onClick={() => removeFormula(formula)} aria-label={`Supprimer ${formula.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              </div>
+              <fieldset disabled={!canManage} className="mt-4 space-y-4 disabled:opacity-70">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-slate-600">Nom<input value={formula.name} onChange={(event) => updateFormula(formula.formulaId, { name: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
+                  <label className="text-xs font-semibold text-slate-600">Description<input value={formula.description} onChange={(event) => updateFormula(formula.formulaId, { description: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
+                  <label className="text-xs font-semibold text-slate-600">Prix de base<input type="number" min="0" value={formula.basePrice} onChange={(event) => updateFormula(formula.formulaId, { basePrice: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm" /></label>
+                  <label className="text-xs font-semibold text-slate-600"><span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />Durée estimée</span><input type="number" min="5" max="600" value={formula.estimatedMinutes} onChange={(event) => updateFormula(formula.formulaId, { estimatedMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-600">Grille tarifaire par véhicule</p>
+                  <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                    {VEHICLE_TYPES.map((vehicle: { id: VehicleType; label: string }) => <label key={vehicle.id} className="text-[11px] text-slate-500">{vehicle.label}<input aria-label={`${formula.name} ${vehicle.label}`} type="number" min="0" value={formula.vehiclePrices?.[vehicle.id] ?? formula.basePrice} onChange={(event) => updateFormula(formula.formulaId, { vehiclePrices: { ...formula.vehiclePrices, [vehicle.id]: Number(event.target.value) } })} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 font-mono text-xs" /><span className="mt-1 block text-[10px] text-slate-400">{formatFCFA(formula.vehiclePrices?.[vehicle.id] ?? formula.basePrice)}</span></label>)}
+                  </div>
+                </div>
+              </fieldset>
+            </section>
+          ))}
+          {pricing.formulas.length === 0 && <EmptyState title="Aucune formule active" message="Créez une formule pour les nouveaux tickets." />}
+        </div>
+      </form>
+    </div>
+  );
+}
