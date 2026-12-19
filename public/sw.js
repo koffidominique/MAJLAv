@@ -1,14 +1,26 @@
-const CACHE_NAME = 'lavepro-ci-shell-v3';
+const CACHE_NAME = 'lavepro-ci-shell-v4';
+const MANIFEST_URL = '/manifest.webmanifest';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];
+
+async function isValidManifest(response) {
+  if (!response || !response.ok || response.redirected) return false;
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) return false;
+  try {
+    const manifest = await response.clone().json();
+    return manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest);
+  } catch {
+    return false;
+  }
+}
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -18,7 +30,25 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS).catch(() => undefined))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const previousManifest = await caches.match(MANIFEST_URL);
+      await cache.addAll(STATIC_ASSETS).catch(() => undefined);
+
+      let hasManifest = false;
+      try {
+        const response = await fetch(MANIFEST_URL, { credentials: 'include' });
+        if (await isValidManifest(response)) {
+          await cache.put(MANIFEST_URL, response);
+          hasManifest = true;
+        }
+      } catch {
+        // Keep a previous valid manifest when the network is unavailable.
+      }
+
+      if (!hasManifest && previousManifest && (await isValidManifest(previousManifest))) {
+        await cache.put(MANIFEST_URL, previousManifest);
+      }
+    })
   );
   self.skipWaiting();
 });
@@ -47,6 +77,28 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/__vite') ||
     url.pathname.includes('hot-update')
   ) {
+    return;
+  }
+
+  // Keep a valid manifest available offline, but never cache an SSO/HTML response.
+  if (url.origin === self.location.origin && url.pathname === MANIFEST_URL) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(MANIFEST_URL);
+        try {
+          const response = await fetch(request, { credentials: 'include' });
+          if (await isValidManifest(response)) {
+            await cache.put(MANIFEST_URL, response.clone()).catch(() => undefined);
+            return response;
+          }
+          if (cached && (await isValidManifest(cached))) return cached;
+          return response;
+        } catch (error) {
+          if (cached && (await isValidManifest(cached))) return cached;
+          throw error;
+        }
+      })
+    );
     return;
   }
 
