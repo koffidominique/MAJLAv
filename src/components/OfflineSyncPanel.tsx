@@ -26,6 +26,9 @@ interface Props {
   storageEngine: 'indexeddb' | 'localStorage';
   isPersistent: boolean;
   onSyncNow: () => void;
+  onRetryItem?: (id: string) => void;
+  onRetryAllFailed?: () => void;
+  onDiscardItem?: (id: string) => void;
 }
 
 function formatTime(iso: string | null): string {
@@ -50,6 +53,9 @@ export function OfflineSyncPanel({
   storageEngine,
   isPersistent,
   onSyncNow,
+  onRetryItem,
+  onRetryAllFailed,
+  onDiscardItem,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -194,6 +200,17 @@ export function OfflineSyncPanel({
                 </p>
               )}
 
+              {recentItems.some((item) => item.status === 'error') && onRetryAllFailed && (
+                <button
+                  type="button"
+                  onClick={onRetryAllFailed}
+                  disabled={!isOnline || syncing}
+                  className="mt-3 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 disabled:opacity-50"
+                >
+                  Rejouer les opérations en erreur
+                </button>
+              )}
+
               {/* Install PWA action inside panel (mobile-friendly) */}
               {!isInstalled && (isInstallable || isIOS) && (
                 <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/80 p-3.5 flex items-center justify-between gap-3">
@@ -250,7 +267,9 @@ export function OfflineSyncPanel({
                         className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-white px-3 py-2 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          {item.status === 'synced' ? (
+                          {item.status === 'syncing' ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 shrink-0" />
+                          ) : item.status === 'synced' ? (
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                           ) : item.status === 'error' ? (
                             <AlertCircle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
@@ -262,6 +281,31 @@ export function OfflineSyncPanel({
                         <span className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
                           {formatTime(item.createdAt)}
                         </span>
+                        {item.status === 'error' && (
+                          <span className="flex shrink-0 items-center gap-1">
+                            {onRetryItem && (
+                              <button
+                                type="button"
+                                onClick={() => onRetryItem(item.id)}
+                                title={item.lastError ?? 'Erreur de synchronisation'}
+                                disabled={syncing}
+                                className="rounded-md bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-700 disabled:opacity-50"
+                              >
+                                Réessayer
+                              </button>
+                            )}
+                            {onDiscardItem && (
+                              <button
+                                type="button"
+                                onClick={() => onDiscardItem(item.id)}
+                                disabled={syncing}
+                                className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 disabled:opacity-50"
+                              >
+                                Retirer
+                              </button>
+                            )}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>

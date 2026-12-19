@@ -160,6 +160,9 @@ export const WASH_FORMULAS: {
   },
 ];
 
+// Temporary operating mode: collect payments in cash only.
+export const CASH_ONLY_PAYMENTS = true;
+
 export const PAYMENT_METHODS: { id: PaymentMethod; label: string; short: string; colorClass: string }[] = [
   { id: 'wave', label: 'Wave', short: 'Wave', colorClass: 'text-sky-700' },
   { id: 'orange_money', label: 'Orange Money', short: 'OM', colorClass: 'text-orange-700' },

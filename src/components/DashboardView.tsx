@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Circle,
+  Trash2,
 } from 'lucide-react';
 import type { Bay, DailyTask, Station, WashTicket, Washer } from '../types';
 import {
@@ -32,6 +33,8 @@ import {
   StaggerItem,
 } from './MotionPrimitives';
 import { DailyWashChart } from './DailyWashChart';
+import { taskSchema } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
 
 interface Props {
   station: Station;
@@ -41,6 +44,7 @@ interface Props {
   tasks: DailyTask[];
   nowMs: number;
   onToggleTask: (taskId: string) => void;
+  onDeleteTask: (taskId: string) => void;
   onAddTask: (title: string, kind: 'urgent' | 'routine') => void;
   onOpenNewTicket: () => void;
   onGoToBays: () => void;
@@ -66,6 +70,7 @@ export function DashboardView({
   tasks,
   nowMs,
   onToggleTask,
+  onDeleteTask,
   onAddTask,
   onOpenNewTicket,
   onGoToBays,
@@ -75,6 +80,7 @@ export function DashboardView({
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskKind, setNewTaskKind] = useState<'urgent' | 'routine'>('routine');
   const [burstTaskId, setBurstTaskId] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState('');
 
   const todayKey = new Date(nowMs).toDateString();
   const isToday = (iso?: string) => (iso ? new Date(iso).toDateString() === todayKey : false);
@@ -116,8 +122,13 @@ export function DashboardView({
   };
 
   const handleCreateTask = () => {
-    if (!newTaskTitle.trim()) return;
-    onAddTask(newTaskTitle.trim(), newTaskKind);
+    setTaskError('');
+    const validation = taskSchema.safeParse({ title: newTaskTitle, kind: newTaskKind });
+    if (!validation.success) {
+      setTaskError(validation.error.issues[0]?.message ?? 'Tâche invalide.');
+      return;
+    }
+    onAddTask(validation.data.title, validation.data.kind);
     setNewTaskTitle('');
   };
 
@@ -127,6 +138,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
+      {taskError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{taskError}</p>}
       {/* Header Welcome Row */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -324,19 +336,18 @@ export function DashboardView({
           <div className="divide-y divide-slate-100">
             <AnimatePresence initial={false}>
               {filteredTasks.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-500">
-                  Aucune tâche dans cette catégorie.
-                </div>
+                <EmptyState title="Aucune tâche" message="Aucune tâche dans cette catégorie." />
               ) : (
                 filteredTasks.map((task) => {
                   const Icon = TASK_ICONS[task.icon] ?? Sparkles;
                   const isUrgentOpen = task.kind === 'urgent' && !task.completed;
                   const isBursting = burstTaskId === task.id;
                   return (
-                    <motion.button
+                    <motion.div
                       layout
                       key={task.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.96 }}
@@ -344,6 +355,9 @@ export function DashboardView({
                       whileHover={{ x: 4, backgroundColor: 'rgba(240, 249, 255, 0.7)' }}
                       whileTap={{ scale: 0.99 }}
                       onClick={() => handleCheckTask(task)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') handleCheckTask(task);
+                      }}
                       className={`relative w-full flex items-start gap-3.5 px-5 py-4 text-left ${
                         task.completed ? 'bg-slate-50/70' : ''
                       }`}
@@ -396,6 +410,17 @@ export function DashboardView({
                           {task.description}
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        aria-label="Supprimer la tâche"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDeleteTask(task.id);
+                        }}
+                        className="mt-1 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                       <div className="mt-1 shrink-0">
                         {task.completed ? (
                           <CheckCircle2 className="h-5 w-5 text-emerald-600" />
@@ -403,7 +428,7 @@ export function DashboardView({
                           <Circle className="h-5 w-5 text-slate-300" />
                         )}
                       </div>
-                    </motion.button>
+                    </motion.div>
                   );
                 })
               )}
@@ -507,9 +532,7 @@ export function DashboardView({
             </div>
             <div className="divide-y divide-slate-100">
               {recentTickets.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">
-                  Aucun ticket enregistré aujourd’hui.
-                </div>
+                <EmptyState title="Aucun ticket aujourd’hui" message="Les nouveaux tickets de la station apparaîtront ici." />
               ) : (
                 recentTickets.map((t) => (
                   <motion.div

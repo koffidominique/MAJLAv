@@ -1,0 +1,236 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { indexedDB } from 'fake-indexeddb';
+import {
+  enqueueSyncMutation,
+  getPendingSyncMutations,
+  hydrateOfflineDatabase,
+  saveDatabaseToIDB,
+  saveSessionToIDB,
+} from '../src/store/offlineDb.ts';
+import { INITIAL_DB } from '../src/store/seedData.ts';
+import { applyRealtimeChange } from '../src/store/realtime.ts';
+import {
+  fcfAmountSchema,
+  FCFA_MESSAGE,
+  optionalCiPhoneSchema,
+  CI_PHONE_MESSAGE,
+} from '../src/lib/validation/schemas.ts';
+import { resolvePermissions } from '../src/lib/permissions.ts';
+import { setupPwaNotifications, showPwaNotification } from '../src/lib/pwaNotifications.ts';
+import type { ERPDatabase, UserAccount } from '../src/types.ts';
+
+const values = new Map<string, string>();
+const localStorageMock = {
+  getItem: (key: string) => values.get(key) ?? null,
+  setItem: (key: string, value: string) => values.set(key, String(value)),
+  removeItem: (key: string) => values.delete(key),
+  clear: () => values.clear(),
+  key: (index: number) => [...values.keys()][index] ?? null,
+  get length() { return values.size; },
+};
+
+Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock, configurable: true });
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+Object.defineProperty(globalThis, 'window', {
+  value: { indexedDB, localStorage: localStorageMock, location: { href: 'https://example.test/' } },
+  configurable: true,
+});
+
+class MockNotification {
+  static permission: NotificationPermission = 'granted';
+  static requestPermission = async (): Promise<NotificationPermission> => MockNotification.permission;
+  static shown: Array<{ title: string; options?: NotificationOptions }> = [];
+  constructor(title: string, options?: NotificationOptions) {
+    MockNotification.shown.push({ title, options });
+  }
+}
+Object.defineProperty(globalThis, 'Notification', { value: MockNotification, configurable: true });
+Object.defineProperty(globalThis.window, 'Notification', { value: MockNotification, configurable: true });
+
+function emptyDatabase(): ERPDatabase {
+  return { ...INITIAL_DB, users: [], stations: [], supportTickets: [] };
+}
+
+function user(role: UserAccount['role'], plan: UserAccount['plan'] = 'pro'): UserAccount {
+  return {
+    id: `usr_${role}`,
+    fullName: 'Test',
+    email: 'test@example.ci',
+    phone: '+225 07 00 00 00 00',
+    role,
+    plan,
+    status: 'active',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    city: 'Abidjan',
+    commune: 'Cocody',
+    onboardingCompleted: true,
+    permissions: {
+      canDeleteTickets: false,
+      canViewProfit: false,
+      canManagePricing: false,
+      canCloseCash: false,
+      canManageTeam: false,
+    },
+  } as UserAccount;
+}
+
+test('P1 runtime: validations métier et permissions', async (t) => {
+  await t.test('téléphone optionnel et montant FCFA', () => {
+    assert.equal(optionalCiPhoneSchema.safeParse('+225 ').success, false);
+    assert.equal(optionalCiPhoneSchema.safeParse('+225 ').error?.issues[0]?.message, CI_PHONE_MESSAGE);
+    assert.equal(optionalCiPhoneSchema.safeParse('').success, true);
+    assert.equal(optionalCiPhoneSchema.safeParse('+225 07 00 00 00 00').success, true);
+    const nullAmount = fcfAmountSchema.safeParse(null);
+    assert.equal(nullAmount.success, false);
+    assert.equal(nullAmount.error?.issues[0]?.message, FCFA_MESSAGE);
+    assert.equal(fcfAmountSchema.safeParse('2500').data, 2500);
+  });
+
+  await t.test('rôles et plans restent centralisés', () => {
+    const owner = resolvePermissions(user('owner'));
+    assert.equal(owner.canAccessWebmaster, false);
+    assert.equal(owner.canAccessTab('reports'), true);
+    const manager = resolvePermissions(user('manager', 'free_trial'));
+    assert.equal(manager.canAccessTab('fleets'), false);
+    assert.equal(manager.canAccessTab('reports'), false);
+    const cashier = resolvePermissions(user('cashier'));
+    assert.equal(cashier.canCollectPayment, true);
+    assert.equal(cashier.canManageStations, false);
+    assert.equal(resolvePermissions(user('super_admin')).canAccessWebmaster, true);
+  });
+});
+
+test('P1 runtime: IndexedDB et file persistée', async (t) => {
+  await t.test('snapshot et session survivent à une nouvelle hydration', async () => {
+    const snapshot = {
+      ...emptyDatabase(),
+      stations: [{
+        id: 'st_p1_test', name: 'Station test', ownerId: 'usr_test', commune: 'Cocody', city: 'Abidjan',
+        phone: '+225 07 00 00 00 00', openingHours: '08:00-18:00', managerName: 'Test', managerPhone: '+225 07 00 00 00 00',
+        commissionRate: 0, pricing: { formulas: [] }, createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    } as ERPDatabase;
+    await saveDatabaseToIDB(snapshot);
+    await saveSessionToIDB('usr_test');
+    const hydrated = await hydrateOfflineDatabase();
+    assert.equal(hydrated.engine, 'indexeddb');
+    assert.equal(hydrated.sessionUserId, 'usr_test');
+    assert.equal(hydrated.db.stations[0]?.id, 'st_p1_test');
+  });
+
+  await t.test('create puis update sont coalescés et delete annule le create pending', async () => {
+    const entityId = 'tsk_p1_coalesce';
+    await enqueueSyncMutation({
+      entity: 'task', action: 'create', entityId, label: 'test',
+      payload: { id: entityId, title: 'Premier', kind: 'routine' },
+      clientUpdatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await enqueueSyncMutation({
+      entity: 'task', action: 'update', entityId, label: 'test',
+      payload: { id: entityId, title: 'Second', kind: 'urgent' },
+      clientUpdatedAt: '2026-01-01T00:01:00.000Z',
+    });
+    const pending = await getPendingSyncMutations();
+    const item = pending.find((entry) => entry.entityId === entityId);
+    assert.equal(pending.filter((entry) => entry.entityId === entityId).length, 1);
+    assert.equal(item?.action, 'create');
+    assert.equal(item?.payload.title, 'Second');
+    assert.equal(item?.payload.kind, 'urgent');
+    const rehydrated = await hydrateOfflineDatabase();
+    assert.ok(rehydrated.pendingCount >= 1);
+    assert.ok((await getPendingSyncMutations()).some((entry) => entry.entityId === entityId));
+    const cancelled = await enqueueSyncMutation({
+      entity: 'task', action: 'delete', entityId, label: 'test',
+      payload: { id: entityId }, clientUpdatedAt: '2026-01-01T00:02:00.000Z',
+    });
+    assert.equal(cancelled, null);
+    assert.equal((await getPendingSyncMutations()).some((entry) => entry.entityId === entityId), false);
+  });
+});
+
+test('P1 runtime: Realtime incrémental', async (t) => {
+  await t.test('insert, update et delete d’une tâche', () => {
+    let db = emptyDatabase();
+    const inserted = applyRealtimeChange(db, {
+      table: 'daily_tasks', eventType: 'INSERT',
+      row: { id: 'tsk_remote', station_id: 'st_test', title: 'Remote', kind: 'routine', completed: false },
+    }, [], {});
+    assert.equal(inserted.tasks[0]?.title, 'Remote');
+    db = inserted;
+    db = applyRealtimeChange(db, {
+      table: 'daily_tasks', eventType: 'UPDATE',
+      row: { id: 'tsk_remote', title: 'Modifié', completed: true },
+    }, [], {});
+    assert.equal(db.tasks[0]?.title, 'Modifié');
+    assert.equal(db.tasks[0]?.completed, true);
+    assert.equal(db.tasks[0]?.stationId, 'st_test');
+    assert.equal(db.tasks[0]?.kind, 'routine');
+    db = applyRealtimeChange(db, {
+      table: 'daily_tasks', eventType: 'DELETE', row: { id: 'tsk_remote' }, oldRow: {},
+    }, [], {});
+    assert.equal(db.tasks.length, 0);
+  });
+
+  await t.test('un changement local plus récent n’est pas écrasé', () => {
+    const db = emptyDatabase();
+    const pending = [{
+      id: 'sq_test', entity: 'task' as const, action: 'update' as const, label: 'local',
+      entityId: 'tsk_remote', localId: 'tsk_remote', payload: { id: 'tsk_remote' },
+      clientUpdatedAt: '2026-01-02T00:00:00.000Z', createdAt: '2026-01-02T00:00:00.000Z',
+      retries: 0, status: 'pending' as const,
+    }];
+    const next = applyRealtimeChange(db, {
+      table: 'daily_tasks', eventType: 'UPDATE',
+      row: { id: 'tsk_remote', station_id: 'st_test', title: 'Ancien', updated_at: '2026-01-01T00:00:00.000Z' },
+    }, pending, {});
+    assert.equal(next, db);
+  });
+
+  await t.test('les messages support sont ajoutés à leur conversation', () => {
+    const db = {
+      ...emptyDatabase(),
+      supportTickets: [{
+        id: 'sup_test', userId: 'usr_test', ownerName: 'Test', stationName: 'Station test', subject: 'Aide',
+        priority: 'normal', status: 'open', messages: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+    } as ERPDatabase;
+    const next = applyRealtimeChange(db, {
+      table: 'support_messages', eventType: 'INSERT',
+      row: { id: 'msg_test', ticket_id: 'sup_test', sender_id: 'usr_test', body: 'Bonjour', created_at: '2026-01-01T00:00:00.000Z' },
+    }, [], {});
+    assert.equal(next.supportTickets[0]?.messages[0]?.body, 'Bonjour');
+  });
+});
+
+test('P1 runtime: notifications PWA', async (t) => {
+  await t.test('notification locale autorisée', async () => {
+    MockNotification.shown = [];
+    MockNotification.permission = 'granted';
+    assert.equal(await showPwaNotification('LavePro', 'Test', 'test'), true);
+    assert.equal(MockNotification.shown.length, 1);
+  });
+
+  await t.test('permission refusée', async () => {
+    MockNotification.shown = [];
+    MockNotification.permission = 'denied';
+    assert.equal(await showPwaNotification('LavePro', 'Test', 'test'), false);
+    assert.equal(MockNotification.shown.length, 0);
+  });
+
+  await t.test('demande d’autorisation push refusée', async () => {
+    MockNotification.permission = 'denied';
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', { value: {}, configurable: true });
+    const result = await setupPwaNotifications();
+    assert.equal(result.ok, false);
+    assert.equal(result.mode, 'local');
+  });
+
+  await t.test('notifications locales après autorisation', async () => {
+    MockNotification.permission = 'granted';
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', { value: {}, configurable: true });
+    const result = await setupPwaNotifications();
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, 'local');
+  });
+});

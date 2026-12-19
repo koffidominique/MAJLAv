@@ -1,21 +1,19 @@
 import type { ERPDatabase } from '../types';
-import { INITIAL_DB } from './seedData';
+import { INITIAL_DB, sanitizeDatabaseForEnvironment } from './seedData';
+import { normalizeP1Database } from './p1Database';
 
 const STORAGE_KEY = 'lavepro_ci_erp_v3';
-const SESSION_KEY = 'lavepro_ci_session_v1';
+export const SESSION_KEY = 'lavepro_ci_session_v1';
 
 export function loadDatabase(): ERPDatabase {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DB));
-      return INITIAL_DB;
-    }
+    if (!raw) return INITIAL_DB;
     const parsed = JSON.parse(raw) as ERPDatabase;
     if (!parsed || !Array.isArray(parsed.users) || !Array.isArray(parsed.stations)) {
       return INITIAL_DB;
     }
-    return parsed;
+    return normalizeP1Database(sanitizeDatabaseForEnvironment(parsed));
   } catch {
     return INITIAL_DB;
   }

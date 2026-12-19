@@ -1,0 +1,48 @@
+name: Sauvegarde quotidienne chiffrée
+
+on:
+  schedule:
+    # 02:17 UTC, heure d'Abidjan.
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # Activer vars.BACKUP_ENABLED=true après avoir configuré les secrets ci-dessous.
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Installer PostgreSQL client et OpenSSL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client openssl
+      - name: Créer le dump et le chiffrer
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          test -n "$BACKUP_PASSPHRASE"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          pg_dump --dbname="$SUPABASE_DB_URL" --format=custom --file="$work/erplavauto.dump"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -pass env:BACKUP_PASSPHRASE \
+            -in "$work/erplavauto.dump" -out "$work/erplavauto.dump.enc"
+          test -s "$work/erplavauto.dump.enc"
+          cp "$work/erplavauto.dump.enc" erplavauto-backup.dump.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: erplavauto-backup-${{ github.run_id }}
+          path: erplavauto-backup.dump.enc
+          if-no-files-found: error
+          retention-days: 30

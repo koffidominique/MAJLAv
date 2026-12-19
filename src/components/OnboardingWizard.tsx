@@ -15,10 +15,11 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { Bay, PaymentMethod, PlanId, UserAccount } from '../types';
-import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS } from '../constants';
+import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, CASH_ONLY_PAYMENTS } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
+import { onboardingSchema, stationSchema, washerSchema } from '../lib/validation/schemas';
 
 export interface OnboardingSubmission {
   station: {
@@ -110,7 +111,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const [wSpecialty, setWSpecialty] = useState('Lavage complet');
 
   // Step 4: Optional payment reference for paid plans
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('wave');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>(CASH_ONLY_PAYMENTS ? 'cash' : 'wave');
   const [payRef, setPayRef] = useState('');
 
   const communes = CI_CITIES_COMMUNES.find((c) => c.city === city)?.communes ?? ['Centre'];
@@ -139,21 +140,23 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   };
 
   const addWasher = () => {
-    if (!wName.trim()) return;
     if (washers.length >= maxWashersAllowed) {
       setError(`Votre plan ${plan.name} autorise ${maxWashersAllowed} laveurs maximum.`);
       return;
     }
+    const candidate = {
+      fullName: wName.trim(),
+      phone: wPhone.trim(),
+      specialty: wSpecialty.trim(),
+      commissionPercent: commissionRate,
+    };
+    const validation = washerSchema.safeParse(candidate);
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message ?? 'Informations du laveur invalides.');
+      return;
+    }
     setError(null);
-    setWashers((prev) => [
-      ...prev,
-      {
-        fullName: wName.trim(),
-        phone: wPhone.trim(),
-        specialty: wSpecialty,
-        commissionPercent: commissionRate,
-      },
-    ]);
+    setWashers((prev) => [...prev, candidate]);
     setWName('');
     setWPhone('+225 07 ');
   };
@@ -165,12 +168,18 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const goNext = () => {
     setError(null);
     if (step === 1) {
-      if (!stationName.trim() || stationName.trim().length < 2) {
-        setError('Veuillez indiquer le nom de votre station de lavage.');
-        return;
-      }
-      if (!stationPhone.trim()) {
-        setError('Veuillez indiquer un numéro de téléphone de contact.');
+      const validation = stationSchema.safeParse({
+        name: stationName,
+        city,
+        commune,
+        phone: stationPhone,
+        openingHours: openingHours.trim() || '07:00 - 20:00',
+        managerName: managerName.trim() || user.fullName,
+        managerPhone: managerPhone.trim() || stationPhone,
+        commissionRate,
+      });
+      if (!validation.success) {
+        setError(validation.error.issues[0]?.message ?? 'Informations de la station invalides.');
         return;
       }
     }
@@ -197,7 +206,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
         };
       });
 
-      const res = await onComplete({
+      const submission: OnboardingSubmission = {
         station: {
           name: stationName.trim(),
           city,
@@ -214,11 +223,17 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
           user.plan !== 'free_trial' && payRef.trim()
             ? {
                 requestedPlan: user.plan,
-                paymentMethod: payMethod,
+                paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' : payMethod,
                 paymentReference: payRef.trim(),
               }
             : undefined,
-      });
+      };
+      const validation = onboardingSchema.safeParse(submission);
+      if (!validation.success) {
+        setError(validation.error.issues[0]?.message ?? 'Vérifiez les informations saisies.');
+        return;
+      }
+      const res = await onComplete(submission);
 
       if (!res.ok) {
         setError(res.error ?? 'Une erreur est survenue lors de la configuration.');
@@ -663,25 +678,25 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                 {user.plan !== 'free_trial' && (
                   <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
                     <p className="text-xs font-bold text-slate-800">
-                      Référence Mobile Money (optionnel — vous pouvez aussi payer plus tard)
+                      {CASH_ONLY_PAYMENTS ? 'Versement au comptoir en espèces (référence facultative)' : 'Référence Mobile Money (optionnel — vous pouvez aussi payer plus tard)'}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <select
-                        value={payMethod}
-                        onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                        className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-sky-600"
-                      >
-                        {PAYMENT_METHODS.filter((m) => m.id !== 'cash').map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
+                      {!CASH_ONLY_PAYMENTS && (
+                        <select
+                          value={payMethod}
+                          onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+                          className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-sky-600"
+                        >
+                          {PAYMENT_METHODS.filter((m) => m.id !== 'cash').map((m) => (
+                            <option key={m.id} value={m.id}>{m.label}</option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="text"
                         value={payRef}
                         onChange={(e) => setPayRef(e.target.value)}
-                        placeholder="Ex. WV-482910"
+                        placeholder={CASH_ONLY_PAYMENTS ? 'Ex. ESP-482910' : 'Ex. WV-482910'}
                         className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600 font-mono"
                       />
                     </div>

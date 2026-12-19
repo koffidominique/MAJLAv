@@ -11,8 +11,9 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { FleetClient } from '../types';
+import type { Bay, FleetClient, Station, WashTicket, Washer } from '../types';
 import { formatDateShort, formatFCFA } from '../utils/format';
+import { ClientDetailDrawer } from './ClientDetailDrawer';
 import {
   ElevatedCard,
   MOTION_EASE,
@@ -20,9 +21,15 @@ import {
   StaggerGrid,
   StaggerItem,
 } from './MotionPrimitives';
+import { loyaltyClientSchema, normalizePlate } from '../lib/validation/schemas';
+import { EmptyState } from './QueryState';
 
 interface Props {
   clients: FleetClient[];
+  station: Station;
+  tickets: WashTicket[];
+  bays?: Bay[];
+  washers?: Washer[];
   onAddClient: (data: {
     plateNumber: string;
     name: string;
@@ -37,6 +44,10 @@ interface Props {
 
 export function LoyaltyView({
   clients,
+  station,
+  tickets,
+  bays = [],
+  washers = [],
   onAddClient,
   onRecordWash,
   onRedeemFreeWash,
@@ -53,6 +64,8 @@ export function LoyaltyView({
   const [initialWashes, setInitialWashes] = useState(1);
   const [formError, setFormError] = useState<string | null>(null);
   const [burstClientId, setBurstClientId] = useState<string | null>(null);
+  const [detailClientId, setDetailClientId] = useState<string | null>(null);
+  const detailClient = clients.find((client) => client.id === detailClientId) ?? null;
 
   const readyClients = clients.filter((c) => c.washesCount >= c.freeWashThreshold);
   const totalRedeemed = clients.reduce((s, c) => s + (c.freeWashesRedeemed ?? 0), 0);
@@ -83,17 +96,19 @@ export function LoyaltyView({
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!plateNumber.trim()) {
-      setFormError('Veuillez renseigner la plaque d’immatriculation.');
-      return;
-    }
-    const res = onAddClient({
-      plateNumber: plateNumber.trim().toUpperCase(),
+    const candidate = {
+      plateNumber: normalizePlate(plateNumber),
       name: name.trim() || 'Client fidèle',
       phone: phone.trim(),
       company: company.trim() || undefined,
-      initialWashes: Math.max(0, Math.min(20, initialWashes)),
-    });
+      initialWashes,
+    };
+    const validation = loyaltyClientSchema.safeParse(candidate);
+    if (!validation.success) {
+      setFormError(validation.error.issues[0]?.message ?? 'Informations du client invalides.');
+      return;
+    }
+    const res = onAddClient(candidate);
     if (!res.ok) {
       setFormError(res.error ?? 'Impossible d’enregistrer cette plaque.');
       return;
@@ -121,10 +136,10 @@ export function LoyaltyView({
             <span>Programme fidélité · 10 visites = 1 lavage offert</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-            Fidélisation par plaque
+            Fidélisation par plaque ou entreprise
           </h1>
           <p className="text-sm text-slate-600">
-            Chaque véhicule cumule ses passages automatiquement grâce à son immatriculation.
+            Chaque véhicule cumule ses passages automatiquement. Ouvrez une fiche pour retrouver son historique, ou celui de toutes les plaques de son entreprise.
           </p>
         </div>
         <motion.button
@@ -324,9 +339,10 @@ export function LoyaltyView({
 
       {/* Cards Grid */}
       {filtered.length === 0 ? (
-        <div className="surface-elevated rounded-2xl p-10 text-center text-sm text-slate-500">
-          Aucune plaque trouvée. Enregistrez une nouvelle immatriculation pour démarrer le suivi fidélité.
-        </div>
+        <EmptyState
+          title="Aucune plaque trouvée"
+          message="Enregistrez une nouvelle immatriculation pour démarrer le suivi fidélité."
+        />
       ) : (
         <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {filtered.map((client) => {
@@ -433,7 +449,14 @@ export function LoyaltyView({
                       {' · '}
                       Offerts : <span className="font-semibold text-emerald-700">{client.freeWashesRedeemed ?? 0}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailClientId(client.id)}
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700"
+                      >
+                        Voir la fiche
+                      </button>
                       <motion.button
                         type="button"
                         whileHover={{ scale: 1.03 }}
@@ -469,6 +492,15 @@ export function LoyaltyView({
           })}
         </StaggerGrid>
       )}
+      <ClientDetailDrawer
+        client={detailClient}
+        clients={clients}
+        tickets={tickets}
+        station={station}
+        bays={bays}
+        washers={washers}
+        onClose={() => setDetailClientId(null)}
+      />
     </div>
   );
 }

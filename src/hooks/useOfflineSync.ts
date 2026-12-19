@@ -1,68 +1,88 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  enqueueSyncMutation,
-  flushSyncQueue,
-  getPendingSyncMutations,
-  getRecentSyncMutations,
-  type SyncAction,
-  type SyncEntity,
-  type SyncQueueItem,
+  refreshSyncQueueStore,
+  flushSyncQueueStore,
+  enqueueSyncMutationToStore,
+  enqueueSyncMutationsToStore,
+  retrySyncMutationInStore,
+  retryFailedSyncMutationsInStore,
+  discardSyncMutationInStore,
+  syncQueueStore,
+  useSyncQueueStore,
+} from '../store/syncQueueStore';
+import type {
+  FlushSyncResult,
+  RemoteSyncChange,
+  SyncAction,
+  SyncEntity,
+  SyncMutationInput,
+  SyncQueueItem,
 } from '../store/offlineDb';
 
 interface Options {
-  onSynced?: (syncedCount: number) => void;
+  onSynced?: (syncedCount: number, result?: FlushSyncResult) => void;
   onOffline?: () => void;
+  onIdsResolved?: (mappings: Record<string, string>) => void;
+  onRemoteChanges?: (changes: RemoteSyncChange[]) => void;
 }
 
 export function useOfflineSync(options: Options = {}) {
+  const queue = useSyncQueueStore();
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [pendingCount, setPendingCount] = useState<number>(0);
-  const [recentItems, setRecentItems] = useState<SyncQueueItem[]>([]);
-  const [syncing, setSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [storageEngine, setStorageEngine] = useState<'indexeddb' | 'localStorage'>('indexeddb');
   const [isPersistent, setIsPersistent] = useState<boolean>(false);
 
-  const onSyncedRef = useRef(options.onSynced);
-  const onOfflineRef = useRef(options.onOffline);
-  onSyncedRef.current = options.onSynced;
-  onOfflineRef.current = options.onOffline;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const refreshQueue = useCallback(async () => {
-    const [pending, recent] = await Promise.all([
-      getPendingSyncMutations(),
-      getRecentSyncMutations(12),
-    ]);
-    setPendingCount(pending.length);
-    setRecentItems(recent);
+    await refreshSyncQueueStore();
   }, []);
 
   const syncNow = useCallback(
     async (silent = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         await refreshQueue();
-        return { syncedCount: 0, remainingCount: pendingCount };
+        return { syncedCount: 0, remainingCount: queueRef.current.pendingCount };
       }
-      setSyncing(true);
-      try {
-        const res = await flushSyncQueue();
-        setPendingCount(res.remainingCount);
-        if (res.lastSyncedAt) {
-          setLastSyncedAt(res.lastSyncedAt);
-        }
-        await refreshQueue();
-        if (!silent && res.syncedCount > 0) {
-          onSyncedRef.current?.(res.syncedCount);
-        }
-        return { syncedCount: res.syncedCount, remainingCount: res.remainingCount };
-      } finally {
-        setSyncing(false);
+      const result = await flushSyncQueueStore();
+      if (result.lastSyncedAt) setLastSyncedAt(result.lastSyncedAt);
+      if (Object.keys(result.idMappings).length > 0) {
+        optionsRef.current.onIdsResolved?.(result.idMappings);
       }
+      if (result.remoteChanges.length > 0) {
+        optionsRef.current.onRemoteChanges?.(result.remoteChanges);
+      }
+      await refreshQueue();
+      if (!silent && result.syncedCount > 0) {
+        optionsRef.current.onSynced?.(result.syncedCount, result);
+      }
+      return { syncedCount: result.syncedCount, remainingCount: result.remainingCount };
     },
-    [pendingCount, refreshQueue]
+    [refreshQueue]
+  );
+
+  const scheduleSync = useCallback(() => {
+    if (typeof window === 'undefined' || !navigator.onLine) return;
+    // Let the IndexedDB snapshot settle before the remote flush.
+    window.setTimeout(() => {
+      void syncNow(true).catch(() => undefined);
+    }, 350);
+  }, [syncNow]);
+
+  const enqueueChanges = useCallback(
+    async (changes: SyncMutationInput[]) => {
+      if (changes.length === 0) return;
+      await enqueueSyncMutationsToStore(changes);
+      scheduleSync();
+    },
+    [scheduleSync]
   );
 
   const enqueueChange = useCallback(
@@ -70,34 +90,67 @@ export function useOfflineSync(options: Options = {}) {
       entity: SyncEntity,
       action: SyncAction,
       label: string,
-      payload: Record<string, unknown>
+      payload: Record<string, unknown>,
+      entityId?: string
     ) => {
-      await enqueueSyncMutation({ entity, action, label, payload });
-      await refreshQueue();
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        // Defer slightly so IDB snapshot settles before remote flush
-        window.setTimeout(() => {
-          void syncNow(true);
-        }, 350);
-      }
+      await enqueueSyncMutationToStore({ entity, action, label, payload, entityId });
+      scheduleSync();
     },
-    [refreshQueue, syncNow]
+    [scheduleSync]
   );
+
+  const retryItem = useCallback(
+    async (id: string) => {
+      await retrySyncMutationInStore(id);
+      if (navigator.onLine) await syncNow(true).catch(() => undefined);
+    },
+    [syncNow]
+  );
+
+  const retryAllFailed = useCallback(async () => {
+    await retryFailedSyncMutationsInStore();
+    if (navigator.onLine) await syncNow(true).catch(() => undefined);
+  }, [syncNow]);
+
+  const discardItem = useCallback(async (id: string) => {
+    await discardSyncMutationInStore(id);
+  }, []);
 
   useEffect(() => {
     void refreshQueue();
   }, [refreshQueue]);
 
+  const queueSignature = queue.pending
+    .map((item) => `${item.id}:${item.status}:${item.retries}:${item.clientUpdatedAt}`)
+    .join('|');
+  const failedItems = queue.pending.filter((item) => item.status === 'error');
+  const shouldContinue = Boolean(
+    queue.lastResult && queue.lastResult.syncedCount > 0 && queue.lastResult.remainingCount > 0
+  );
+
+  useEffect(() => {
+    if (!isOnline || queue.syncing || queue.pendingCount === 0) return;
+    if (failedItems.length === 0 && !shouldContinue) return;
+    const delay = failedItems.length > 0
+      ? Math.min(1_000 * 2 ** Math.max(0, ...failedItems.map((item) => item.retries)), 30_000)
+      : 0;
+    const timer = window.setTimeout(() => {
+      void syncNow(true).catch(() => undefined);
+    }, delay);
+    return () => window.clearTimeout(timer);
+    // The signature changes only when a mutation or its retry state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, queue.syncing, queue.pendingCount, queueSignature, shouldContinue, syncNow]);
+
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      void syncNow(false);
+      void syncNow(false).catch(() => undefined);
     };
     const handleOffline = () => {
       setIsOnline(false);
-      onOfflineRef.current?.();
+      optionsRef.current.onOffline?.();
     };
-
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
@@ -108,9 +161,9 @@ export function useOfflineSync(options: Options = {}) {
 
   return {
     isOnline,
-    pendingCount,
-    recentItems,
-    syncing,
+    pendingCount: queue.pendingCount,
+    recentItems: queue.items as SyncQueueItem[],
+    syncing: queue.syncing,
     lastSyncedAt,
     setLastSyncedAt,
     lastSavedAt,
@@ -120,7 +173,14 @@ export function useOfflineSync(options: Options = {}) {
     isPersistent,
     setIsPersistent,
     enqueueChange,
+    enqueueChanges,
     syncNow,
     refreshQueue,
+    retryItem,
+    retryAllFailed,
+    discardItem,
+    /** Observable queue state for new sync panels and background workers. */
+    syncQueue: queue,
+    queueStore: syncQueueStore,
   };
 }

@@ -1,0 +1,296 @@
+import { PAYMENT_METHODS, VEHICLE_TYPES, WASH_FORMULAS } from '../constants';
+import { resolvePermissions } from '../lib/permissions';
+import type {
+  CashSession,
+  Expense,
+  ManagerInvite,
+  ManagerPermissions,
+  PayrollEntry,
+  PaymentMethod,
+  Station,
+  StationFormulaPricing,
+  StationPricing,
+  UserAccount,
+  VehicleType,
+  WashFormulaId,
+  WashTicket,
+  Washer,
+} from '../types';
+
+export const ALL_PERMISSIONS: ManagerPermissions = {
+  canDeleteTickets: true,
+  canViewProfit: true,
+  canManagePricing: true,
+  canCloseCash: true,
+  canManageTeam: true,
+};
+
+export const NO_PERMISSIONS: ManagerPermissions = {
+  canDeleteTickets: false,
+  canViewProfit: false,
+  canManagePricing: false,
+  canCloseCash: false,
+  canManageTeam: false,
+};
+
+export function defaultStationPricing(): StationPricing {
+  return {
+    formulas: WASH_FORMULAS.map((formula) => ({
+      formulaId: formula.id,
+      name: formula.name,
+      description: formula.description,
+      basePrice: formula.basePrice,
+      estimatedMinutes: formula.estimatedMinutes,
+      enabled: true,
+      vehiclePrices: Object.fromEntries(
+        VEHICLE_TYPES.map((vehicle) => [
+          vehicle.id,
+          Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100),
+        ])
+      ) as StationFormulaPricing['vehiclePrices'],
+    })),
+  };
+}
+
+/** Existing stations keep their old prices until a station edits its tariff. */
+export function getStationPricing(station?: Station | null): StationPricing {
+  // An explicitly empty catalog is a valid CRUD result; only a missing pricing
+  // payload falls back to the five original formulas.
+  if (!station?.pricing?.formulas) return defaultStationPricing();
+  return station.pricing;
+}
+
+export function getFormulaPrice(
+  station: Station | undefined,
+  formulaId: WashFormulaId,
+  vehicleType: VehicleType
+): number {
+  const pricing = getStationPricing(station);
+  const formula = pricing.formulas.find((item) => item.formulaId === formulaId);
+  if (!formula || !formula.enabled) return 0;
+  const explicit = formula.vehiclePrices?.[vehicleType];
+  if (typeof explicit === 'number') return Math.max(0, Math.round(explicit));
+  const vehicle = VEHICLE_TYPES.find((item) => item.id === vehicleType) ?? VEHICLE_TYPES[1];
+  return Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100);
+}
+
+export function getFormulaDetails(station: Station | undefined, formulaId: WashFormulaId) {
+  const defaults = defaultStationPricing();
+  return (
+    getStationPricing(station).formulas.find((item) => item.formulaId === formulaId) ??
+    defaults.formulas.find((item) => item.formulaId === formulaId) ??
+    defaults.formulas[1]
+  );
+}
+
+export function getUserPermissions(user: UserAccount | null): ManagerPermissions {
+  const permissions = resolvePermissions(user);
+  return {
+    canDeleteTickets: permissions.canDeleteTickets,
+    canViewProfit: permissions.canViewProfit,
+    canManagePricing: permissions.canManagePricing,
+    canCloseCash: permissions.canCloseCash,
+    canManageTeam: permissions.canManageTeam,
+  };
+}
+
+export function canManageTickets(user: UserAccount | null): boolean {
+  return resolvePermissions(user).canManageTickets;
+}
+
+/** Missing expiration belongs to legacy offline invitations; invalid dates fail closed. */
+export function isManagerInviteExpired(
+  invite: Pick<ManagerInvite, 'expiresAt'> | null | undefined,
+  now = Date.now()
+): boolean {
+  if (!invite?.expiresAt) return false;
+  const expiresAt = Date.parse(invite.expiresAt);
+  return !Number.isFinite(expiresAt) || expiresAt <= now;
+}
+
+function inPeriod(iso: string, start: string, end?: string): boolean {
+  const time = new Date(iso).getTime();
+  const startTime = new Date(start).getTime();
+  const endTime = end ? new Date(end).getTime() : Number.POSITIVE_INFINITY;
+  return Number.isFinite(time) && time >= startTime && time <= endTime;
+}
+
+export interface CashReport {
+  theoreticalByMethod: Record<PaymentMethod, number>;
+  actualByMethod: Record<PaymentMethod, number>;
+  expectedByMethod: Record<PaymentMethod, number>;
+  differenceByMethod: Record<PaymentMethod, number>;
+  theoreticalTotal: number;
+  actualTotal: number;
+  expectedTotal: number;
+  differenceTotal: number;
+  operatingExpenses: number;
+  advances: number;
+  paidPayroll: number;
+  netReal: number;
+}
+
+/**
+ * Z closes the till, not the P&L. The cash difference compares counted money
+ * with expected money; netReal is calculated from revenue and expenses.
+ */
+export function calculateCashReport(
+  session: CashSession,
+  tickets: WashTicket[],
+  expenses: Expense[],
+  payrollEntries: PayrollEntry[] = []
+): CashReport {
+  const end = session.closedAt ?? new Date().toISOString();
+  const paidTickets = tickets.filter(
+    (ticket) =>
+      ticket.paid &&
+      ticket.status !== 'cancelled' &&
+      inPeriod(ticket.createdAt, session.openedAt, end)
+  );
+  const periodExpenses = expenses.filter((expense) =>
+    inPeriod(expense.expenseDate, session.openedAt, end)
+  );
+  const methods = PAYMENT_METHODS.map((method) => method.id);
+  const theoreticalByMethod = Object.fromEntries(methods.map((method) => [method, 0])) as Record<
+    PaymentMethod,
+    number
+  >;
+  const actualByMethod = Object.fromEntries(methods.map((method) => [method, 0])) as Record<
+    PaymentMethod,
+    number
+  >;
+  const expectedByMethod = { ...theoreticalByMethod };
+  const differenceByMethod = { ...theoreticalByMethod };
+
+  for (const ticket of paidTickets) {
+    theoreticalByMethod[ticket.paymentMethod] += ticket.price;
+  }
+  for (const method of methods) {
+    actualByMethod[method] = Math.max(0, Math.round(session.actualByMethod?.[method] ?? 0));
+    // The opening float is physical cash and is therefore only counted in cash.
+    expectedByMethod[method] =
+      theoreticalByMethod[method] + (method === 'cash' ? session.openingFloat : 0);
+    differenceByMethod[method] = actualByMethod[method] - expectedByMethod[method];
+  }
+
+  const operatingExpenses = periodExpenses
+    .filter((expense) => expense.category !== 'washer_advance')
+    .reduce((sum, expense) => sum + expense.amount, 0);
+  const advances = periodExpenses
+    .filter((expense) => expense.category === 'washer_advance')
+    .reduce((sum, expense) => sum + expense.amount, 0);
+  const paidPayroll = payrollEntries
+    .filter(
+      (entry) =>
+        entry.stationId === session.stationId &&
+        entry.status === 'paid' &&
+        entry.paidAt &&
+        inPeriod(entry.paidAt, session.openedAt, end)
+    )
+    .reduce((sum, entry) => sum + entry.netPay, 0);
+  const theoreticalTotal = methods.reduce((sum, method) => sum + theoreticalByMethod[method], 0);
+  const actualTotal = methods.reduce((sum, method) => sum + actualByMethod[method], 0);
+  const expectedTotal = methods.reduce((sum, method) => sum + expectedByMethod[method], 0);
+
+  return {
+    theoreticalByMethod,
+    actualByMethod,
+    expectedByMethod,
+    differenceByMethod,
+    theoreticalTotal,
+    actualTotal,
+    expectedTotal,
+    differenceTotal: actualTotal - expectedTotal,
+    operatingExpenses,
+    advances,
+    paidPayroll,
+    netReal: theoreticalTotal - operatingExpenses - advances - paidPayroll,
+  };
+}
+
+export interface PayrollCalculation {
+  grossCommission: number;
+  advanceAmount: number;
+  netPay: number;
+}
+
+export function calculatePayroll(
+  washer: Washer,
+  tickets: WashTicket[],
+  expenses: Expense[],
+  periodStart: string,
+  periodEnd: string
+): PayrollCalculation {
+  const periodTickets = tickets.filter(
+    (ticket) =>
+      ticket.stationId === washer.stationId &&
+      ticket.paid &&
+      ticket.status !== 'cancelled' &&
+      ticket.washerIds.includes(washer.id) &&
+      inPeriod(ticket.completedAt || ticket.createdAt, periodStart, periodEnd)
+  );
+  const grossCommission =
+    washer.payrollRule === 'fixed'
+      ? Math.max(0, Math.round(washer.fixedMonthlySalary ?? 0))
+      : periodTickets.reduce((sum, ticket) => {
+          const shares = Math.max(1, ticket.washerIds.length);
+          const netAmount = Math.max(0, ticket.price - (ticket.discountAmount ?? 0));
+          return sum + Math.round((netAmount * washer.commissionPercent) / 100 / shares);
+        }, 0);
+  const advanceAmount = expenses
+    .filter(
+      (expense) =>
+        expense.stationId === washer.stationId &&
+        expense.category === 'washer_advance' &&
+        expense.washerId === washer.id &&
+        inPeriod(expense.expenseDate, periodStart, periodEnd)
+    )
+    .reduce((sum, expense) => sum + expense.amount, 0);
+  return {
+    grossCommission,
+    advanceAmount,
+    netPay: Math.max(0, grossCommission - advanceAmount),
+  };
+}
+
+export function buildReceiptMessage(ticket: WashTicket, station: Station): string {
+  return [
+    `Reçu ${station.name} · ${ticket.ticketNumber}`,
+    `Véhicule : ${ticket.plateNumber}`,
+    `Formule : ${ticket.formulaName}`,
+    `Montant : ${ticket.price.toLocaleString('fr-FR')} FCFA`,
+    `Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${ticket.paid ? 'payé' : 'à régler'}`,
+    'Merci de votre confiance !',
+  ].join('\n');
+}
+
+export function buildReadyMessage(ticket: WashTicket, station: Station): string {
+  return `Votre véhicule est prêt ! ${ticket.plateNumber} a été lavé à ${station.name}. Présentez le ticket ${ticket.ticketNumber} au comptoir. Merci !`;
+}
+
+export function whatsappLink(phone: string, message: string): string {
+  const digits = phone.replace(/\D/g, '');
+  const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(message)}`;
+}
+
+export function payrollReceiptNumber(entry: PayrollEntry): string {
+  return entry.receiptNumber || `PAIE-${entry.periodEnd.slice(0, 10).replace(/-/g, '')}-${entry.washerId.slice(-6).toUpperCase()}`;
+}
+
+export function managerInviteLink(inviteToken: string, origin?: string): string {
+  const base = origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+  return `${base}/#/invite/${encodeURIComponent(inviteToken)}`;
+}
+
+export function managerInviteEmailLink(
+  email: string,
+  inviteToken: string,
+  stationName: string,
+  origin?: string
+): string {
+  const link = managerInviteLink(inviteToken, origin);
+  const subject = encodeURIComponent(`Invitation ${stationName} · LavePro CI`);
+  const body = encodeURIComponent(`Bonjour,\n\nVous êtes invité à rejoindre ${stationName} sur LavePro CI.\nOuvrez votre invitation : ${link}\n\nLavePro CI`);
+  return `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
+}
