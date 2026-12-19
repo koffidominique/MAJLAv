@@ -48,8 +48,6 @@ import type {
   FleetInvoice,
 } from './types';
 import {
-  ADMIN_AVATAR_IMAGE,
-  OWNER_AVATAR_IMAGE,
   PAYMENT_METHODS,
   CASH_ONLY_PAYMENTS,
   PLANS,
@@ -130,6 +128,7 @@ import { SubscriptionView } from './components/SubscriptionView';
 import { SupportView } from './components/SupportView';
 import { SuperAdminView } from './components/SuperAdminView';
 import { PowerUpToast } from './components/PowerUpToast';
+import { EmailAvatar } from './components/EmailAvatar';
 import { UrgentTasksStack } from './components/UrgentTasksStack';
 import { OfflineSyncPanel } from './components/OfflineSyncPanel';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -248,8 +247,19 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const setNowMs = appActions.setNowMs;
   const isWebmasterRoute = location.route.name === 'webmaster';
 
-  const fireToast = (label: string, sublabel: string, tone: PowerUpEvent['tone'] = 'success') => {
-    setToast({ id: generateId('toast'), label, sublabel, tone });
+  const fireToast = (
+    label: string,
+    sublabel: string,
+    tone: PowerUpEvent['tone'] = 'success',
+    icon?: PowerUpEvent['icon']
+  ) => {
+    setToast({
+      id: generateId('toast'),
+      label,
+      sublabel,
+      tone,
+      ...(icon ? { icon } : {}),
+    });
   };
 
   const previousDbRef = useRef<ERPDatabase | null>(null);
@@ -1008,11 +1018,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     const station = db.stations.find((item) => item.id === stationId);
     if (!station) return { ok: false, error: 'Station introuvable.' };
     if (!permissions.canViewProfit && !permissions.canCloseCash) {
-      fireToast('Ouverture non autorisée', 'Votre rôle ne peut pas ouvrir une caisse.', 'warning');
+      fireToast('Ouverture non autorisée', 'Votre rôle ne peut pas ouvrir une caisse.', 'warning', 'cash');
       return { ok: false, error: 'Votre rôle ne peut pas ouvrir une caisse.' };
     }
     if (db.cashSessions.some((session) => session.stationId === station.id && session.status === 'open')) {
-      fireToast('Caisse déjà ouverte', 'Clôturez la session en cours avant d’en ouvrir une autre.', 'warning');
+      fireToast('Caisse déjà ouverte', 'Clôturez la session en cours avant d’en ouvrir une autre.', 'warning', 'cash');
       return { ok: false, error: 'Une caisse est déjà ouverte pour cette station.' };
     }
     const amountValidation = fcfAmountSchema.safeParse(openingFloat);
@@ -1031,7 +1041,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       createdAt: now,
     };
     updateFinance((finance) => ({ ...finance, cashSessions: [session, ...finance.cashSessions] }));
-    fireToast('Caisse ouverte', `Fond de caisse : ${session.openingFloat.toLocaleString('fr-FR')} FCFA.`, 'success');
+    fireToast('Caisse ouverte', `Fond de caisse : ${session.openingFloat.toLocaleString('fr-FR')} FCFA.`, 'success', 'cash');
     return { ok: true };
   };
 
@@ -1043,7 +1053,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   ): RegisterResult => {
     const station = db.stations.find((item) => item.id === stationId);
     if (!station || !currentUser || !permissions.canCloseCash) {
-      fireToast('Clôture non autorisée', 'Votre rôle ne peut pas valider une clôture Z.', 'warning');
+      fireToast('Clôture non autorisée', 'Votre rôle ne peut pas valider une clôture Z.', 'warning', 'cash');
       return { ok: false, error: 'Votre rôle ne peut pas valider une clôture Z.' };
     }
     const session = db.cashSessions.find((item) => item.id === sessionId && item.stationId === station.id);
@@ -1084,7 +1094,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     fireToast(
       'Clôture Z validée',
       `Écart théorique/réel : ${report.differenceTotal > 0 ? '+' : ''}${report.differenceTotal.toLocaleString('fr-FR')} FCFA.`,
-      report.differenceTotal === 0 ? 'success' : 'warning'
+      report.differenceTotal === 0 ? 'success' : 'warning', 'cash'
     );
     return { ok: true };
   };
@@ -1096,11 +1106,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     const station = db.stations.find((item) => item.id === stationId);
     if (!station) return { ok: false, error: 'Station introuvable.' };
     if (!permissions.canViewProfit && !permissions.canCloseCash) {
-      fireToast('Action non autorisée', 'Votre rôle ne peut pas enregistrer de dépense.', 'warning');
+      fireToast('Action non autorisée', 'Votre rôle ne peut pas enregistrer de dépense.', 'warning', 'cash');
       return { ok: false, error: 'Votre rôle ne peut pas enregistrer de dépense.' };
     }
     if (input.category === 'washer_advance' && !input.washerId) {
-      fireToast('Avance incomplète', 'Sélectionnez le laveur concerné.', 'warning');
+      fireToast('Avance incomplète', 'Sélectionnez le laveur concerné.', 'warning', 'cash');
       return { ok: false, error: 'Sélectionnez le laveur concerné par l’avance.' };
     }
     const validation = expenseSchema.safeParse(input);
@@ -1122,7 +1132,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       createdAt: now,
     };
     updateFinance((finance) => ({ ...finance, expenses: [expense, ...finance.expenses] }));
-    fireToast('Dépense enregistrée', `${expense.label} · ${expense.amount.toLocaleString('fr-FR')} FCFA`, 'success');
+    fireToast('Dépense enregistrée', `${expense.label} · ${expense.amount.toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
     return { ok: true };
   };
 
@@ -1152,11 +1162,16 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         : user
       ),
     }));
+    fireToast('Profil mis à jour', 'Vos informations personnelles sont enregistrées.', 'success', 'settings');
     return { ok: true };
   };
 
   const handleUpdatePasswordSettings = async (password: string): Promise<SettingsResult> => {
-    return handleResetPassword(password);
+    const result = await handleResetPassword(password);
+    if (result.ok) {
+      fireToast('Mot de passe mis à jour', 'Votre mot de passe a été modifié.', 'success', 'settings');
+    }
+    return result;
   };
 
   const handleUpdateStationSettings = async (
@@ -1208,6 +1223,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         ),
       }));
     }
+    fireToast('Station mise à jour', changes.name, 'success', 'settings');
     return { ok: true, stationId };
   };
 
@@ -1258,7 +1274,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ],
     }));
     setSelectedStationId(newStationId);
-    fireToast('Nouvelle station créée !', `${input.name} (${input.commune})`, 'upgrade');
+    fireToast('Nouvelle station créée !', `${input.name} (${input.commune})`, 'upgrade', 'settings');
     return { ok: true, stationId: newStationId };
   };
 
@@ -1270,7 +1286,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ...finance,
       expenses: finance.expenses.filter((item) => item.id !== expenseId),
     }));
-    fireToast('Dépense supprimée', 'Le rapport a été recalculé.', 'info');
+    fireToast('Dépense supprimée', 'Le rapport a été recalculé.', 'info', 'cash');
   };
 
   const handleUpdatePricing = (pricing: StationPricing) => {
@@ -1291,7 +1307,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...previous.auditEntries],
     }));
-    fireToast('Tarifs enregistrés', 'Les nouveaux tickets utiliseront les prix de cette station.', 'success');
+    fireToast('Tarifs enregistrés', 'Les nouveaux tickets utiliseront les prix de cette station.', 'success', 'settings');
   };
 
   const handleCreatePayroll = (
@@ -1302,7 +1318,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   ) => {
     if (!activeStation || !permissions.canManageTeam || washer.stationId !== activeStation.id) return;
     if (!periodStart || !periodEnd || periodStart.slice(0, 10) > periodEnd.slice(0, 10)) {
-      fireToast('Période de paie invalide', 'La date de fin doit suivre la date de début.', 'warning');
+      fireToast('Période de paie invalide', 'La date de fin doit suivre la date de début.', 'warning', 'cash');
       return;
     }
     if (![calculation.grossCommission, calculation.advanceAmount, calculation.netPay].every((value) => Number.isFinite(value) && value >= 0)) return;
@@ -1314,7 +1330,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         entry.periodEnd.slice(0, 10) === periodEnd.slice(0, 10)
     );
     if (duplicate) {
-      fireToast('Versement déjà préparé', 'Modifiez la période ou validez le versement existant.', 'warning');
+      fireToast('Versement déjà préparé', 'Modifiez la période ou validez le versement existant.', 'warning', 'cash');
       return;
     }
     const now = new Date().toISOString();
@@ -1330,7 +1346,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       createdAt: now,
     };
     updateFinance((finance) => ({ ...finance, payrollEntries: [entry, ...finance.payrollEntries] }));
-    fireToast('Versement préparé', `${washer.fullName} · net ${calculation.netPay.toLocaleString('fr-FR')} FCFA`, 'success');
+    fireToast('Versement préparé', `${washer.fullName} · net ${calculation.netPay.toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
   };
 
   const handleMarkPayrollPaid = (entry: PayrollEntry, paymentMethod: PayrollEntry['paymentMethod']) => {
@@ -1344,7 +1360,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           : item
       ),
     }));
-    fireToast('Versement marqué payé', `Reçu ${entry.receiptNumber ?? entry.id} disponible par WhatsApp.`, 'success');
+    fireToast('Versement marqué payé', `Reçu ${entry.receiptNumber ?? entry.id} disponible par WhatsApp.`, 'success', 'cash');
   };
 
   const handleInvite = async (input: {
@@ -1734,10 +1750,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           </nav>
           <div className="p-4 border-t border-white/10 space-y-3">
             <div className="flex items-center gap-3">
-              <img
-                src={ADMIN_AVATAR_IMAGE}
-                alt="Administrateur LavePro CI"
-                referrerPolicy="no-referrer"
+              <EmailAvatar
+                email={currentUser.email}
+                name={currentUser.fullName}
+                size={96}
                 className="h-9 w-9 rounded-full object-cover border border-white/20"
               />
               <div className="min-w-0">
@@ -1986,7 +2002,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       startingNow
         ? `${plateNumber} envoyé en lavage immédiatement.`
         : `${plateNumber} ajouté en file d’attente.`,
-      'success'
+      'success', 'wash'
     );
   };
 
@@ -2042,7 +2058,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
     }));
     setTicketRefreshKey((key) => key + 1);
-    fireToast('Ticket supprimé', `${ticket.ticketNumber} · ${ticket.plateNumber}`, 'info');
+    fireToast('Ticket supprimé', `${ticket.ticketNumber} · ${ticket.plateNumber}`, 'info', 'wash');
   };
 
   const handleAssignTicketToBay = (bayId: string, ticketId: string, washerIds: string[]) => {
@@ -2072,7 +2088,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         washerIds.includes(w.id) ? { ...w, status: 'occupe' } : w
       ),
     }));
-    fireToast('Lavage démarré !', `${ticket.ticketNumber} · ${ticket.plateNumber} en baie.`, 'info');
+    fireToast('Lavage démarré !', `${ticket.ticketNumber} · ${ticket.plateNumber} en baie.`, 'info', 'wash');
   };
 
   const handleAdvanceBayStatus = (bayId: string, nextStatus: BayStatus | 'complete') => {
@@ -2135,7 +2151,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         fireToast(
           'Lavage gratuit débloqué !',
           `${matchedClient.plateNumber} a atteint ${matchedClient.washesCount + 1} visites.`,
-          'upgrade'
+          'upgrade', 'wash'
         );
       } else {
         fireToast(
@@ -2145,7 +2161,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               ? `${ticket.plateNumber} encaissé (+1 fidélité enregistré).`
               : `${ticket.plateNumber} encaissé et prêt.`
             : 'Véhicule livré.',
-          'success'
+          'success', 'wash'
         );
       }
     } else {
@@ -2156,7 +2172,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           t.id === bay.currentTicketId ? { ...t, status: nextStatus === 'drying' ? 'drying' : 'washing' } : t
         ),
       }));
-      fireToast('Passage en séchage & finition', 'Dernière étape avant remise au client.', 'info');
+      fireToast('Passage en séchage & finition', 'Dernière étape avant remise au client.', 'info', 'wash');
     }
   };
 
@@ -2208,7 +2224,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       tasks: previous.tasks.filter((item) => item.stationId !== stationId),
     }));
     if (selectedStationId === stationId) setSelectedStationId('');
-    fireToast('Station supprimée', station.name, 'info');
+    fireToast('Station supprimée', station.name, 'info', 'settings');
     return { ok: true, stationId };
   };
 
@@ -2231,7 +2247,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ...finance,
       inventory: finance.inventory.filter((entry) => entry.id !== itemId),
     }));
-    fireToast('Produit supprimé', item.name, 'info');
+    fireToast('Produit supprimé', item.name, 'info', 'cash');
   };
 
   const handleDeleteTask = (taskId: string) => {
@@ -2259,18 +2275,18 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         bay.assignedWasherIds.includes(washer.id) ? { ...washer, status: 'disponible' } : washer
       ),
     }));
-    fireToast('Baie supprimée', bay.name, 'info');
+    fireToast('Baie supprimée', bay.name, 'info', 'wash');
   };
 
   const handleMarkTicketPaid = (ticketId: string) => {
     const ticket = db.tickets.find((item) => item.id === ticketId);
     if (!ticket || !currentUser || !activeStation) return;
     if (!canCollectPayment) {
-      fireToast('Encaissement non autorisé', 'Votre rôle ne peut pas enregistrer un paiement.', 'warning');
+      fireToast('Encaissement non autorisé', 'Votre rôle ne peut pas enregistrer un paiement.', 'warning', 'cash');
       return;
     }
     if (ticket.paid) {
-      fireToast('Ticket déjà encaissé', ticket.ticketNumber, 'info');
+      fireToast('Ticket déjà encaissé', ticket.ticketNumber, 'info', 'cash');
       return;
     }
     const entry = createAuditEntry({
@@ -2291,7 +2307,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
-    fireToast('Paiement encaissé en espèces', `${ticket.ticketNumber} · ${ticketNetAmount(ticket).toLocaleString('fr-FR')} FCFA`, 'success');
+    fireToast('Paiement encaissé en espèces', `${ticket.ticketNumber} · ${ticketNetAmount(ticket).toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
   };
 
   const handleCancelTicket = (ticketId: string, reason: string) => {
@@ -2330,7 +2346,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...previous.auditEntries],
     }));
-    fireToast('Ticket annulé', `${ticket.ticketNumber} · motif consigné`, 'warning');
+    fireToast('Ticket annulé', `${ticket.ticketNumber} · motif consigné`, 'warning', 'wash');
   };
 
   const handleUpdateTicketPrice = (ticketId: string, price: number) => {
@@ -2359,7 +2375,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
-    fireToast('Prix du ticket modifié', `${ticket.ticketNumber} · ${priceValidation.data.toLocaleString('fr-FR')} FCFA`, 'info');
+    fireToast('Prix du ticket modifié', `${ticket.ticketNumber} · ${priceValidation.data.toLocaleString('fr-FR')} FCFA`, 'info', 'wash');
   };
 
   const handleDiscountTicket = (ticketId: string, amount: number, reason: string) => {
@@ -2392,13 +2408,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
-    fireToast('Remise appliquée', `${ticket.ticketNumber} · ${amountValidation.data.toLocaleString('fr-FR')} FCFA`, 'info');
+    fireToast('Remise appliquée', `${ticket.ticketNumber} · ${amountValidation.data.toLocaleString('fr-FR')} FCFA`, 'info', 'cash');
   };
 
   const handleStartScannedTicket = (ticket: WashTicket) => {
     const bay = db.bays.find((item) => item.stationId === ticket.stationId && item.status === 'available');
     if (!bay) {
-      fireToast('Aucune baie disponible', 'Libérez une baie avant d’ouvrir ce lavage.', 'warning');
+      fireToast('Aucune baie disponible', 'Libérez une baie avant d’ouvrir ce lavage.', 'warning', 'wash');
       return;
     }
     handleAssignTicketToBay(bay.id, ticket.id, ticket.washerIds);
@@ -2426,7 +2442,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         tickets: operations.tickets.map((item) => item.id === ticket.id ? { ...item, status: 'completed', paid: item.paid || canCollectPayment, paymentMethod: canCollectPayment && !item.paid ? 'cash' : item.paymentMethod, completedAt: now, updatedAt: now } : item),
         auditEntries: [entry, ...operations.auditEntries],
       }));
-      fireToast('Lavage clôturé', ticket.ticketNumber, 'success');
+      fireToast('Lavage clôturé', ticket.ticketNumber, 'success', 'wash');
     }
     setScannerOpen(false);
   };
@@ -2485,7 +2501,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     if (!account) return;
     const boundsPeriod = `${period.slice(0, 7)}-01`;
     if (db.fleetInvoices.some((invoice) => invoice.fleetAccountId === accountId && invoice.periodStart === boundsPeriod && invoice.status !== 'draft')) {
-      fireToast('Relevé déjà émis', 'Choisissez une autre période.', 'warning');
+      fireToast('Relevé déjà émis', 'Choisissez une autre période.', 'warning', 'cash');
       return;
     }
     const invoice: FleetInvoice = createFleetInvoice(account, db.tickets, db.fleetInvoices, boundsPeriod);
@@ -2499,7 +2515,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       amount: invoice.amount,
     });
     setDb((previous) => ({ ...previous, fleetInvoices: [invoice, ...previous.fleetInvoices], auditEntries: [entry, ...previous.auditEntries] }));
-    fireToast('Relevé mensuel émis', `${invoice.invoiceNumber} · ${invoice.amount.toLocaleString('fr-FR')} FCFA`, 'success');
+    fireToast('Relevé mensuel émis', `${invoice.invoiceNumber} · ${invoice.amount.toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
   };
 
   const handlePayFleetInvoice = (invoiceId: string) => {
@@ -2523,7 +2539,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       fleetInvoices: previous.fleetInvoices.map((item) => item.id === invoiceId ? paid : item),
       auditEntries: [entry, ...previous.auditEntries],
     }));
-    fireToast('Facture flotte encaissée', `${invoice.invoiceNumber} · espèces`, 'success');
+    fireToast('Facture flotte encaissée', `${invoice.invoiceNumber} · espèces`, 'success', 'cash');
   };
 
   const navItems: { id: OwnerTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -2606,10 +2622,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
         <div className="p-4 border-t border-white/10 space-y-2.5">
           <div className="flex items-center gap-3 pb-1">
-            <img
-              src={OWNER_AVATAR_IMAGE}
-              alt={currentUser.fullName}
-              referrerPolicy="no-referrer"
+            <EmailAvatar
+              email={currentUser.email}
+              name={currentUser.fullName}
+              size={96}
               className="h-9 w-9 rounded-full object-cover border border-white/20"
             />
             <div className="min-w-0">
@@ -2702,10 +2718,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               </nav>
               <div className="p-4 border-t border-white/10 space-y-2.5">
                 <div className="flex items-center gap-3 pb-1">
-                  <img
-                    src={OWNER_AVATAR_IMAGE}
-                    alt={currentUser.fullName}
-                    referrerPolicy="no-referrer"
+                  <EmailAvatar
+                    email={currentUser.email}
+                    name={currentUser.fullName}
+                    size={96}
                     className="h-9 w-9 rounded-full object-cover border border-white/20"
                   />
                   <div className="min-w-0">
@@ -2908,7 +2924,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                     },
                   ],
                 }));
-                fireToast('Nouvelle baie ajoutée', `${name} est prête à recevoir des véhicules.`, 'success');
+                fireToast('Nouvelle baie ajoutée', `${name} est prête à recevoir des véhicules.`, 'success', 'wash');
               }}
               onAssignTicketToBay={handleAssignTicketToBay}
               onAdvanceBayStatus={handleAdvanceBayStatus}
@@ -2921,7 +2937,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                       : b
                   ),
                 }));
-                fireToast('État baie mis à jour', 'Modification enregistrée.', 'info');
+                fireToast('État baie mis à jour', 'Modification enregistrée.', 'info', 'wash');
               }}
               onDeleteBay={handleDeleteBay}
               onOpenNewTicket={() => setNewTicketOpen(true)}
@@ -3019,7 +3035,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                   fireToast(
                     'Lavage gratuit débloqué !',
                     `${matchedClient.plateNumber} a atteint ${matchedClient.washesCount + 1} visites.`,
-                    'upgrade'
+                    'upgrade', 'wash'
                   );
                 } else {
                   fireToast(
@@ -3027,7 +3043,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                     matchedClient
                       ? `${matchedClient.plateNumber} · +1 lavage ajouté à la carte fidélité.`
                       : 'Le véhicule a été remis au client.',
-                    'success'
+                    'success', 'wash'
                   );
                 }
               }}
@@ -3106,13 +3122,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                   fireToast(
                     '10e lavage atteint !',
                     `${target.plateNumber} peut bénéficier d’un lavage gratuit.`,
-                    'upgrade'
+                    'upgrade', 'wash'
                   );
                 } else {
                   fireToast(
                     `+1 lavage · ${target.plateNumber}`,
                     `Progression : ${nextCount}/${target.freeWashThreshold} visites.`,
-                    'success'
+                    'success', 'wash'
                   );
                 }
               }}
@@ -3138,7 +3154,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                 fireToast(
                   'Lavage gratuit offert !',
                   `Carte de ${target.plateNumber} remise à zéro pour un nouveau cycle.`,
-                  'upgrade'
+                  'upgrade', 'wash'
                 );
               }}
               onRemoveClient={(clientId) => {
@@ -3244,7 +3260,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                       : s
                   ),
                 }));
-                fireToast('Gérant mis à jour', managerName, 'success');
+                fireToast('Gérant mis à jour', managerName, 'success', 'settings');
               }}
               onUpgradeClick={() => setActiveTab('subscription')}
             />
@@ -3338,7 +3354,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                     },
                   ],
                 }));
-                fireToast('Produit ajouté au stock', name, 'success');
+                fireToast('Produit ajouté au stock', name, 'success', 'cash');
               }}
               onRemoveStockItem={handleDeleteStockItem}
               onUpgradeClick={() => setActiveTab('subscription')}

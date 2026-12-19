@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { buildAuthCallbackUrl } from '../lib/authCallback';
 import { passwordSchema } from '../lib/validation/schemas';
+import { getEmailAvatarUrl } from '../utils/avatar';
 import { fromSupabaseRow } from './entityMapper';
 import type {
   AccountStatus,
@@ -376,6 +377,7 @@ export async function signUpWithSupabase(payload: {
   { userId: string; needsEmailConfirmation: boolean } | { error: string }
 > {
   if (!supabase) return { error: 'Supabase non configuré.' };
+  const avatarUrl = await getEmailAvatarUrl(payload.email);
   const { data, error } = await supabase.auth.signUp({
     email: payload.email.trim().toLowerCase(),
     password: payload.password,
@@ -388,6 +390,7 @@ export async function signUpWithSupabase(payload: {
         station_name: payload.stationName?.trim() ?? '',
         commune: payload.commune ?? '',
         requested_plan: payload.requestedPlan,
+        ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       },
     },
   });

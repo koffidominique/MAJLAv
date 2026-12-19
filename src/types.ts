@@ -404,11 +404,14 @@ export interface SupportTicket {
   updatedAt: string;
 }
 
+export type PowerUpIcon = 'wash' | 'cash' | 'settings';
+
 export interface PowerUpEvent {
   id: string;
   label: string;
   sublabel: string;
   tone: 'success' | 'info' | 'warning' | 'upgrade';
+  icon?: PowerUpIcon;
 }
 
 export interface PaymentIntent {

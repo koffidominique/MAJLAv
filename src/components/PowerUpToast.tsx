@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Info, Sparkles, AlertTriangle, X } from 'lucide-react';
+import { CheckCircle2, Info, Sparkles, AlertTriangle, CarFront, WalletCards, Settings2, X } from 'lucide-react';
 import type { PowerUpEvent } from '../types';
 import { MOTION_SPRING } from './MotionPrimitives';
 
@@ -27,7 +27,13 @@ export function PowerUpToast({ event, onDismiss }: Props) {
       }[event.tone]
     : '';
 
-  const Icon =
+  const categoryIcons = {
+    wash: CarFront,
+    cash: WalletCards,
+    settings: Settings2,
+  } as const;
+
+  const toneIcon =
     event?.tone === 'success'
       ? CheckCircle2
       : event?.tone === 'warning'
@@ -35,6 +41,7 @@ export function PowerUpToast({ event, onDismiss }: Props) {
         : event?.tone === 'upgrade'
           ? Sparkles
           : Info;
+  const Icon = event?.icon ? categoryIcons[event.icon] : toneIcon;
 
   return (
     <AnimatePresence>

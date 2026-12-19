@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, KeyRound, Lock, Plus, Save, Settings2, UserRou
 import type { PlanDefinition, Station, UserAccount } from '../types';
 import { CI_CITIES_COMMUNES } from '../constants';
 import { passwordChangeSchema, profileSchema, stationSchema } from '../lib/validation/schemas';
+import { EmailAvatar } from './EmailAvatar';
 
 export interface StationSettingsInput {
   name: string;
@@ -198,7 +199,15 @@ export function AccountSettingsView({
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-2"><UserRound className="h-5 w-5 text-sky-700" /><h2 className="font-display text-lg font-bold">Profil personnel</h2></div>
+          <div className="flex items-center gap-3">
+            <EmailAvatar
+              email={user.email}
+              name={user.fullName}
+              size={96}
+              className="h-10 w-10 shrink-0 rounded-full border border-slate-200 bg-slate-50 object-cover"
+            />
+            <div className="flex items-center gap-2"><UserRound className="h-5 w-5 text-sky-700" /><h2 className="font-display text-lg font-bold">Profil personnel</h2></div>
+          </div>
           <form onSubmit={saveProfile} className="mt-4 space-y-3">
             <label className="block text-xs font-semibold text-slate-600">Nom complet<input required minLength={2} value={profile.fullName} onChange={(event) => setProfile({ ...profile, fullName: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal" /></label>
             <label className="block text-xs font-semibold text-slate-600">E-mail<input value={user.email} readOnly className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal text-slate-500" /><span className="mt-1 block text-[10px] font-normal text-slate-400">L’e-mail de connexion est géré par Supabase Auth.</span></label>
