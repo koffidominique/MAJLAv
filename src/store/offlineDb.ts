@@ -799,6 +799,88 @@ async function pushItemToSupabase(item: SyncQueueItem): Promise<PushResult> {
   const localId = item.localId ?? String(payload.localId ?? payload.id ?? resolved.entityId);
   const clientUpdatedAt = resolved.clientUpdatedAt;
 
+  const queuedPaymentMethod = String(payload.paymentMethod ?? '').toLowerCase();
+  const queuedProvider = String(payload.provider ?? '').toLowerCase();
+  const isCashSubscription = resolved.entity === 'subscription'
+    && (queuedPaymentMethod === 'cash' || queuedProvider === 'cash');
+
+  // Cash subscription creation is replayed through the same transactional RPC as
+  // the online modal. This preserves offline retry/idempotency without writing a
+  // directly approved row or bypassing the admin reference workflow.
+  if (isCashSubscription && resolved.action !== 'create') {
+    throw new Error('Les demandes espèces sont gérées par le webmaster ; cette mutation locale est bloquée.');
+  }
+  if (isCashSubscription && resolved.action === 'create') {
+    if ((queuedProvider && queuedProvider !== 'cash')
+      || (queuedPaymentMethod && queuedPaymentMethod !== 'cash')) {
+      throw new Error('La méthode et le fournisseur de la demande espèces sont incompatibles.');
+    }
+    const sessionUserId = sessionData.session.user.id;
+    const validateCashRow = (row: Record<string, unknown>): void => {
+      const method = String(row.payment_method ?? '').toLowerCase();
+      const provider = String(row.provider ?? '').toLowerCase();
+      if ((method !== 'cash' && provider !== 'cash') || row.user_id !== sessionUserId) {
+        throw new Error('Collision avec une demande qui n’appartient pas à ce owner espèces.');
+      }
+    };
+
+    // A UUID in an old queue item denotes an already-remote row, not a new local request.
+    if (isUuid(resolved.entityId)) {
+      const existingRemote = await findById(table, resolved.entityId);
+      if (existingRemote) {
+        validateCashRow(existingRemote);
+        return { remoteId: String(existingRemote.id), remoteRow: existingRemote, remoteWins: true };
+      }
+    }
+    const existing = await findByLocalId(table, localId);
+    if (existing) {
+      validateCashRow(existing);
+      const remoteId = String(existing.id);
+      if (localId !== remoteId) await registerIdMapping(localId, remoteId);
+      return { remoteId, remoteRow: existing, remoteWins: true };
+    }
+    if (isUuid(localId)) {
+      throw new Error('La demande espèces distante est introuvable ; la file ne la recréera pas.');
+    }
+    if (typeof payload.requestedPlan !== 'string') {
+      throw new Error('Le plan de la demande espèces hors ligne est invalide.');
+    }
+
+    const { data, error } = await supabase.rpc('request_cash_subscription', {
+      p_requested_plan: payload.requestedPlan,
+      p_local_id: localId,
+    });
+    if (error) throw error;
+    const request = (data as {
+      request?: {
+        id?: string;
+        user_id?: string;
+        payment_method?: string;
+        provider?: string;
+        requested_plan?: string;
+        payment_reference?: string;
+        [key: string]: unknown;
+      };
+    } | null)?.request;
+    const responseMethod = String(request?.payment_method ?? '').toLowerCase();
+    const responseProvider = String(request?.provider ?? '').toLowerCase();
+    if (!request?.id || !isUuid(request.id) || request.user_id !== sessionUserId
+      || !request.payment_reference
+      || (responseMethod !== 'cash' && responseProvider !== 'cash')
+      || request.requested_plan !== payload.requestedPlan) {
+      throw new Error('La RPC de demande espèces a retourné une réponse incompatible.');
+    }
+    const remoteId = String(request.id);
+    if (localId !== remoteId) await registerIdMapping(localId, remoteId);
+    const remoteRow = await findById('subscription_requests', remoteId);
+    return {
+      remoteId,
+      remoteRow: remoteRow ?? { ...request, id: remoteId },
+      // Reconcile the authoritative row even when this is the first successful RPC.
+      remoteWins: true,
+    };
+  }
+
   if (resolved.action === 'create') {
     const row = toSupabaseRow(resolved.entity, payload);
     row.local_id = localId;
@@ -966,7 +1048,7 @@ async function flushSyncQueueInternal(): Promise<FlushSyncResult> {
         remoteChanges.push({
           entity: item.entity,
           id: result.remoteId ?? String(result.remoteRow.id),
-          localId: item.entityId,
+          localId: item.localId ?? item.entityId,
           row: result.remoteRow,
         });
       }

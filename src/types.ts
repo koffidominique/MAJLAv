@@ -358,6 +358,7 @@ export interface DailyTask {
 
 export interface SubscriptionRequest {
   id: string;
+  localId?: string;
   userId: string;
   ownerName: string;
   stationName: string;
@@ -370,12 +371,39 @@ export interface SubscriptionRequest {
   paymentReference: string;
   checkoutSessionId?: string;
   waveLaunchUrl?: string;
-  provider?: 'manual' | 'wave';
+  provider?: 'manual' | 'cash' | 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
   status: SubscriptionRequestStatus;
   adminNote?: string;
   createdAt: string;
   reviewedAt?: string;
   updatedAt?: string;
+}
+
+/** Persistent workflow messages are readable only by their owner and superadmins. */
+export interface SubscriptionMessage {
+  id: string;
+  requestId: string;
+  ownerId: string;
+  kind: string;
+  title: string;
+  body: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+/** A single-use, expiring reference issued only by a superadmin. */
+export interface CashSubscriptionReference {
+  id: string;
+  requestId: string;
+  ownerId: string;
+  reference: string;
+  requestedPlan: Extract<PlanId, 'starter' | 'pro'>;
+  amount: number;
+  issuedBy?: string;
+  issuedAt: string;
+  expiresAt: string;
+  usedAt?: string;
+  revokedAt?: string;
 }
 
 export interface SupportMessage {

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { CASH_ONLY_PAYMENTS } from '../constants';
 import type { ManagerPermissions, PlanId } from '../types';
 
 export interface WaveCheckoutResult {
@@ -13,6 +14,9 @@ export async function createWaveCheckout(
   reference: string,
   localIds?: { intentId: string; subscriptionRequestId: string }
 ): Promise<WaveCheckoutResult> {
+  if (CASH_ONLY_PAYMENTS) {
+    throw new Error('Le Checkout Wave est désactivé en mode espèces. Demandez une référence au webmaster.');
+  }
   if (!supabase) {
     throw new Error('Wave Business est disponible après configuration du backend Supabase.');
   }

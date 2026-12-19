@@ -239,6 +239,7 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
 
   const subscriptionRequests: SubscriptionRequest[] = (subReqRes.data ?? []).map((r) => ({
     id: r.id,
+    localId: r.local_id ?? undefined,
     userId: r.user_id,
     ownerName: users.find((u) => u.id === r.user_id)?.fullName ?? 'Propriétaire',
     stationName: stations.find((s) => s.ownerId === r.user_id)?.name ?? 'Station',
@@ -470,119 +471,104 @@ export async function saveOnboardingToSupabase(
 > {
   if (!supabase) return { error: 'Supabase non configuré.' };
 
-  const { data: stationRow, error: stationErr } = await supabase
-    .from('stations')
-    .insert({
-      owner_id: input.userId,
-      name: input.station.name,
-      city: input.station.city,
-      commune: input.station.commune,
-      phone: input.station.phone,
-      opening_hours: input.station.openingHours,
-      manager_name: input.station.managerName,
-      manager_phone: input.station.managerPhone,
-      commission_rate: input.station.commissionRate,
-    })
-    .select('id')
-    .single();
-
-  if (stationErr || !stationRow) {
-    return { error: stationErr?.message ?? 'Impossible de créer la station sur Supabase.' };
-  }
-
-  const stationId = stationRow.id as string;
-
-  let bayIds: string[] = [];
-  if (input.bays.length > 0) {
-    const { data: baysData, error: baysErr } = await supabase
-      .from('bays')
-      .insert(
-        input.bays.map((b) => ({
-          station_id: stationId,
-          number: b.number,
-          name: b.name,
-          type: b.type,
-          status: 'available',
-          estimated_minutes: b.estimatedMinutes,
-        }))
-      )
-      .select('id');
-    if (baysErr) return { error: baysErr.message };
-    bayIds = (baysData ?? []).map((b) => b.id as string);
-  }
-
-  let washerIds: string[] = [];
-  if (input.washers.length > 0) {
-    const { data: washersData, error: washersErr } = await supabase
-      .from('washers')
-      .insert(
-        input.washers.map((w) => ({
-          station_id: stationId,
-          full_name: w.fullName,
-          phone: w.phone,
-          specialty: w.specialty,
-          status: 'disponible',
-          commission_percent: w.commissionPercent,
-        }))
-      )
-      .select('id');
-    if (washersErr) return { error: washersErr.message };
-    washerIds = (washersData ?? []).map((w) => w.id as string);
-  }
-
-  let taskIds: string[] = [];
-  if (input.tasks.length > 0) {
-    const { data: tasksData, error: tasksErr } = await supabase
-      .from('daily_tasks')
-      .insert(
-        input.tasks.map((t) => ({
-          station_id: stationId,
-          title: t.title,
-          description: t.description,
-          kind: t.kind,
-          completed: false,
-          icon: t.icon,
-        }))
-      )
-      .select('id');
-    if (tasksErr) return { error: tasksErr.message };
-    taskIds = (tasksData ?? []).map((t) => t.id as string);
-  }
-
-  let subscriptionRequestId: string | undefined;
-  if (input.subscriptionRequest) {
-    const { data: requestRow, error: requestErr } = await supabase
-      .from('subscription_requests')
-      .insert({
-        user_id: input.userId,
-        current_plan: input.currentPlan,
-        requested_plan: input.subscriptionRequest.requestedPlan,
-        amount: input.subscriptionRequest.amount,
-        payment_method: input.subscriptionRequest.paymentMethod,
-        payment_reference: input.subscriptionRequest.paymentReference,
-        status: 'pending',
-      })
-      .select('id')
-      .single();
-    if (requestErr || !requestRow) {
-      return { error: requestErr?.message ?? 'Impossible de créer la demande d’abonnement.' };
-    }
-    subscriptionRequestId = requestRow.id as string;
-  }
-
-  const { error: profErr } = await supabase
-    .from('profiles')
-    .update({
+  const subscription = input.subscriptionRequest;
+  // The profile lock in complete_onboarding makes a retry idempotent. This
+  // stable key also lets the client recover the request after a lost response.
+  const onboardingLocalId = `onboarding-${input.userId}`;
+  const payload = {
+    user_id: input.userId,
+    station: {
+      ...input.station,
+      local_id: `onboarding-station-${input.userId}`,
+    },
+    bays: input.bays,
+    washers: input.washers,
+    tasks: input.tasks,
+    profile: {
       full_name: input.fullName,
       phone: input.phone,
       city: input.city,
-      onboarding_completed: true,
-    })
-    .eq('id', input.userId);
+    },
+    ...(subscription ? {
+      subscription_request: {
+        current_plan: input.currentPlan,
+        requested_plan: subscription.requestedPlan,
+        amount: subscription.amount,
+        payment_method: subscription.paymentMethod,
+        payment_reference: subscription.paymentReference,
+        local_id: onboardingLocalId,
+        provider: subscription.paymentMethod.toLowerCase(),
+      },
+    } : {}),
+  };
 
-  if (profErr) return { error: profErr.message };
+  let data: unknown = null;
+  let rpcErrorMessage: string | null = null;
+  try {
+    const response = await supabase.rpc('complete_onboarding', { p_payload: payload });
+    data = response.data;
+    rpcErrorMessage = response.error?.message ?? null;
+  } catch (caught) {
+    return {
+      error: caught instanceof Error
+        ? caught.message
+        : 'La finalisation du onboarding a échoué. Réessayez sans recréer les éléments.',
+    };
+  }
+  if (rpcErrorMessage) return { error: rpcErrorMessage };
 
-  return { stationId, bayIds, washerIds, taskIds, subscriptionRequestId };
+  let result: {
+    stationId?: unknown;
+    bayIds?: unknown;
+    washerIds?: unknown;
+    taskIds?: unknown;
+    subscriptionRequestId?: unknown;
+  } | null;
+  try {
+    result = (typeof data === 'string' ? JSON.parse(data) : data) as typeof result;
+  } catch {
+    return { error: 'La réponse de finalisation du onboarding est illisible.' };
+  }
+  if (!result || typeof result.stationId !== 'string'
+    || !Array.isArray(result.bayIds) || !Array.isArray(result.washerIds) || !Array.isArray(result.taskIds)) {
+    return { error: 'La réponse de finalisation du onboarding est incomplète.' };
+  }
+
+  let subscriptionRequestId = typeof result.subscriptionRequestId === 'string'
+    ? result.subscriptionRequestId
+    : undefined;
+  if (subscription && !subscriptionRequestId) {
+    // A committed RPC response can be lost before the client receives it. Find
+    // the same request without inserting another one.
+    try {
+      const { data: existing, error: existingError } = await supabase
+        .from('subscription_requests')
+        .select('id')
+        .eq('user_id', input.userId)
+        .eq('local_id', onboardingLocalId)
+        .eq('payment_reference', subscription.paymentReference)
+        .maybeSingle();
+      if (existingError) return { error: existingError.message };
+      subscriptionRequestId = existing?.id as string | undefined;
+    } catch (caught) {
+      return {
+        error: caught instanceof Error
+          ? caught.message
+          : 'La demande a été finalisée mais sa récupération a échoué. Réessayez.',
+      };
+    }
+  }
+  if (subscription && !subscriptionRequestId) {
+    return { error: 'La demande d’abonnement a été finalisée mais n’a pas pu être retrouvée.' };
+  }
+
+  return {
+    stationId: result.stationId,
+    bayIds: result.bayIds.map(String),
+    washerIds: result.washerIds.map(String),
+    taskIds: result.taskIds.map(String),
+    subscriptionRequestId,
+  };
 }
 
 export async function updatePasswordSupabase(password: string): Promise<{ ok: true } | { error: string }> {

@@ -24,6 +24,7 @@ const baseEnvironment: Record<string, string> = {
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
   APP_URL: 'https://app.example.ci',
   WAVE_WEBHOOK_SECRET: 'test-wave-secret',
+  WAVE_API_KEY: 'test-wave-api',
   ORANGE_MONEY_WEBHOOK_SECRET: 'test-orange-secret',
   MTN_MOMO_WEBHOOK_SECRET: 'test-mtn-secret',
   MOOV_MONEY_WEBHOOK_SECRET: 'test-moov-secret',
@@ -60,7 +61,7 @@ async function bodyOf(init?: RequestInit): Promise<any> {
 }
 
 async function loadHandlers() {
-  for (const slug of ['mobile-money-webhook', 'invite-manager', 'send-notification']) {
+  for (const slug of ['mobile-money-webhook', 'invite-manager', 'send-notification', 'wave-checkout']) {
     loadingSlug = slug;
     await import(`../supabase/functions/${slug}/index.ts`);
     assert.ok(handlers.has(slug), `handler ${slug} non enregistré`);
@@ -72,6 +73,33 @@ test('Edge Functions : signatures, invitations et notifications', async (t) => {
   const webhook = handlers.get('mobile-money-webhook')!;
   const invite = handlers.get('invite-manager')!;
   const notify = handlers.get('send-notification')!;
+  const waveCheckout = handlers.get('wave-checkout')!;
+
+  await t.test('wave-checkout refuse le mode cash-only avant tout appel réseau', async () => {
+    environment.delete('CASH_ONLY_PAYMENTS');
+    let calls = 0;
+    fetchMock = async () => { calls += 1; return jsonResponse({}); };
+    const response = await waveCheckout(request('https://example.supabase.co/functions/v1/wave-checkout', {
+      plan: 'starter', reference: 'WV-cash-only-test',
+    }, { Authorization: 'Bearer user-jwt' }));
+    assert.equal(response.status, 403);
+    assert.equal(calls, 0);
+  });
+
+  await t.test('wave-checkout exige un opt-out serveur explicite pour Wave', async () => {
+    environment.set('CASH_ONLY_PAYMENTS', 'false');
+    try {
+      let calls = 0;
+      fetchMock = async () => { calls += 1; return jsonResponse({}); };
+      const response = await waveCheckout(request('https://example.supabase.co/functions/v1/wave-checkout', {
+        plan: 'starter', reference: 'WV-explicit-opt-out',
+      }));
+      assert.equal(response.status, 401);
+      assert.equal(calls, 0);
+    } finally {
+      environment.delete('CASH_ONLY_PAYMENTS');
+    }
+  });
 
   await t.test('Wave accepte une signature HMAC horodatée et appelle la RPC', async () => {
     const rawBody = JSON.stringify({ id: 'evt-wave-1', type: 'checkout.session.completed', data: { id: 'cs_1', client_reference: 'ref_1' } });

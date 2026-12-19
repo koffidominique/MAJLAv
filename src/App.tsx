@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
@@ -46,6 +46,8 @@ import type {
   WashTicket,
   FleetAccount,
   FleetInvoice,
+  CashSubscriptionReference,
+  SubscriptionMessage,
 } from './types';
 import {
   PAYMENT_METHODS,
@@ -82,6 +84,17 @@ import {
   resendVerificationSupabase,
   saveOnboardingToSupabase,
 } from './store/supabaseRepository';
+import {
+  fetchCashSubscriptionReferences,
+  fetchSubscriptionMessages,
+  issueCashSubscriptionReference,
+  rejectCashSubscriptionRequest,
+  requestCashSubscription,
+  redeemCashSubscriptionReference,
+  revokeCashSubscriptionReference,
+  reviewNonCashSubscriptionRequest,
+} from './store/cashSubscriptionRepository';
+import { isCashSubscriptionRequest, normalizeCashReference, type PaidPlan } from './lib/cashSubscriptionUtils';
 import { generateId, sanitizeText } from './utils/format';
 import {
   calculateCashReport,
@@ -125,6 +138,7 @@ import { PricingCatalogView } from './components/PricingCatalogView';
 import { WavePaymentPanel } from './components/WavePaymentPanel';
 import { ManagerInviteView } from './components/ManagerInviteView';
 import { SubscriptionView } from './components/SubscriptionView';
+import { CashSubscriptionModal } from './components/CashSubscriptionModal';
 import { SupportView } from './components/SupportView';
 import { SuperAdminView } from './components/SuperAdminView';
 import { PowerUpToast } from './components/PowerUpToast';
@@ -241,6 +255,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const setAuditTicketId = appActions.setAuditTicketId;
   const selectedOffer = appState.saas.selectedOffer;
   const setSelectedOffer = appActions.setSelectedOffer;
+  const [cashPlan, setCashPlan] = useState<PaidPlan | null>(null);
+  const cashRequestLocalIdRef = useRef<{
+    ownerId: string;
+    plan: PaidPlan;
+    localId: string;
+  } | null>(null);
   const toast = appState.ui.toast;
   const setToast = appActions.setToast;
   const nowMs = appState.ui.nowMs;
@@ -340,6 +360,21 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     },
     [replaceDatabaseWithoutQueue]
   );
+
+  const refreshCashWorkflow = async () => {
+    try {
+      const remote = await fetchSupabaseDatabase();
+      if (remote) await mergeRemoteDatabase(remote);
+    } finally {
+      if (currentUserId) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: erpQueryKeys.database(currentUserId) }),
+          queryClient.invalidateQueries({ queryKey: ['cash-subscription-messages', currentUserId] }),
+          queryClient.invalidateQueries({ queryKey: ['cash-subscription-references', currentUserId] }),
+        ]);
+      }
+    }
+  };
 
   const applyRemoteChanges = useCallback(
     (changes: RemoteSyncChange[]) => {
@@ -566,6 +601,29 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const sessionUser = selectAuthProfile(appState);
   const currentUser = sessionUser;
+  const cashWorkflowQueriesEnabled = isSupabaseConfigured && offlineSync.isOnline && Boolean(currentUserId);
+  const subscriptionMessagesQuery = useServerQuery<SubscriptionMessage[]>({
+    queryKey: ['cash-subscription-messages', currentUserId],
+    queryFn: fetchSubscriptionMessages,
+    enabled: cashWorkflowQueriesEnabled,
+  });
+  const cashReferencesQuery = useServerQuery<CashSubscriptionReference[]>({
+    queryKey: ['cash-subscription-references', currentUserId],
+    queryFn: fetchCashSubscriptionReferences,
+    enabled: cashWorkflowQueriesEnabled && currentUser?.role === 'super_admin',
+  });
+  const subscriptionMessages = subscriptionMessagesQuery.data ?? [];
+  const cashReferences = cashReferencesQuery.data ?? [];
+
+  // Realtime request changes should also refresh the durable workflow inbox/reference list.
+  useEffect(() => {
+    if (!cashWorkflowQueriesEnabled || !currentUserId) return;
+    void queryClient.invalidateQueries({ queryKey: ['cash-subscription-messages', currentUserId] });
+    if (currentUser?.role === 'super_admin') {
+      void queryClient.invalidateQueries({ queryKey: ['cash-subscription-references', currentUserId] });
+    }
+  }, [cashWorkflowQueriesEnabled, currentUserId, currentUser?.role, db.subscriptionRequests, queryClient]);
+
   useEffect(() => {
     if (currentUser?.plan === 'pro') setSelectedOffer('starter');
     if (currentUser?.plan === 'starter') setSelectedOffer('pro');
@@ -892,7 +950,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               requestedPlan: data.payment.requestedPlan,
               amount: PLANS[data.payment.requestedPlan].priceMonthly,
               paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' as const : data.payment.paymentMethod,
-              paymentReference: sanitizeText(data.payment.paymentReference, 120),
+              paymentReference: sanitizeText(
+                data.payment.paymentReference || `CSH-ONBOARDING-${currentUser.id}`,
+                120,
+              ),
             },
           } : {}),
         })
@@ -901,6 +962,30 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       return { ok: false, error: remoteSaved.error };
     }
     const remoteOnboarding = remoteSaved && !('error' in remoteSaved) ? remoteSaved : null;
+
+    if (remoteOnboarding) {
+      try {
+        // The RPC may have committed before a lost response. Prefer the
+        // authoritative remote snapshot on both the first call and a retry;
+        // appending the returned IDs to an existing snapshot would duplicate
+        // the station, its children, or the subscription request.
+        const remote = await fetchSupabaseDatabase();
+        if (remote?.stations?.some((station) => station.id === remoteOnboarding.stationId)) {
+          await mergeRemoteDatabase(remote);
+          setSelectedStationId(remoteOnboarding.stationId);
+          setActiveTab('dashboard');
+          fireToast(
+            `Station ${data.station.name} prête !`,
+            `${data.bays.length} baies et ${data.washers.length} laveur(s) configurés.`,
+            'upgrade'
+          );
+          return { ok: true };
+        }
+      } catch {
+        // Fall back to the returned IDs below if the reconciliation read fails.
+      }
+    }
+
     const stationId = remoteOnboarding?.stationId ?? generateId('st');
     const bayIds = remoteOnboarding ? remoteOnboarding.bayIds : data.bays.map(() => generateId('bay'));
     const washerIds = remoteOnboarding ? remoteOnboarding.washerIds : data.washers.map(() => generateId('wsh'));
@@ -982,6 +1067,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         ? [
             {
               id: remoteOnboarding?.subscriptionRequestId ?? generateId('req'),
+              localId: `onboarding-${currentUser.id}`,
               userId: currentUser.id,
               ownerName: currentUser.fullName,
               stationName: sanitizeText(data.station.name, 100),
@@ -991,7 +1077,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               requestedPlan: data.payment.requestedPlan,
               amount: PLANS[data.payment.requestedPlan].priceMonthly,
               paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' : data.payment.paymentMethod,
-              paymentReference: data.payment.paymentReference,
+              paymentReference: sanitizeText(
+                data.payment.paymentReference || `CSH-ONBOARDING-${currentUser.id}`,
+                120,
+              ),
+              provider: CASH_ONLY_PAYMENTS ? 'cash' : 'manual',
               status: 'pending',
               createdAt: nowIso,
             },
@@ -1451,7 +1541,137 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     fireToast('Invitation révoquée', 'Le lien ne pourra plus activer ce rôle.', 'info');
   };
 
+  const openCashConfirmation = (requestedPlan: PaidPlan) => {
+    const previous = cashRequestLocalIdRef.current;
+    const previousRequest = previous
+      ? db.subscriptionRequests.find((request) => request.localId === previous.localId)
+      : undefined;
+    if (!previous
+      || previous.ownerId !== currentUser?.id
+      || previous.plan !== requestedPlan
+      || (previousRequest && previousRequest.status !== 'pending')) {
+      cashRequestLocalIdRef.current = {
+        ownerId: currentUser?.id ?? '',
+        plan: requestedPlan,
+        localId: generateId('req'),
+      };
+    }
+    setCashPlan(requestedPlan);
+  };
+
+  const handleConfirmCashSubscription = async (requestedPlan: PaidPlan): Promise<void> => {
+    if (!currentUser) throw new Error('Session expirée. Reconnectez-vous.');
+    if (currentUser.role !== 'owner') throw new Error('Seul un compte owner peut demander un abonnement espèces.');
+    if (!isSupabaseConfigured) {
+      throw new Error('L’envoi au webmaster nécessite Supabase Auth. Aucune demande locale n’a été activée.');
+    }
+    if (!isUuid(currentUser.id)) {
+      throw new Error('Le profil Supabase est introuvable. Reconnectez-vous avant de demander une souscription.');
+    }
+    const previous = cashRequestLocalIdRef.current;
+    const localId = previous?.ownerId === currentUser.id && previous.plan === requestedPlan
+      ? previous.localId
+      : generateId('req');
+    cashRequestLocalIdRef.current = { ownerId: currentUser.id, plan: requestedPlan, localId };
+    const existingPending = db.subscriptionRequests.find((request) =>
+      request.userId === currentUser.id
+      && request.requestedPlan === requestedPlan
+      && request.status === 'pending'
+      && isCashSubscriptionRequest(request)
+    );
+    if (existingPending) {
+      if (offlineSync.isOnline) await offlineSync.syncNow(true).catch(() => undefined);
+      fireToast(
+        'Demande déjà en attente',
+        'Une demande espèces pour ce plan existe déjà. Elle sera synchronisée sans doublon.',
+        'info',
+      );
+      return;
+    }
+    if (!offlineSync.isOnline) {
+      const now = new Date().toISOString();
+      const station = db.stations.find((item) => item.id === selectedStationId && item.ownerId === currentUser.id)
+        ?? db.stations.find((item) => item.ownerId === currentUser.id);
+      updateSaas((saas) => ({
+        ...saas,
+        subscriptionRequests: [{
+          id: localId,
+          localId,
+          userId: currentUser.id,
+          ownerName: currentUser.fullName,
+          stationName: station?.name ?? 'Station non renseignée',
+          city: station ? `${station.city} · ${station.commune}` : currentUser.city,
+          phone: station?.phone || currentUser.phone,
+          currentPlan: currentUser.plan,
+          requestedPlan,
+          amount: PLANS[requestedPlan].priceMonthly,
+          paymentMethod: 'cash',
+          paymentReference: `CSH-${localId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}`,
+          provider: 'cash',
+          status: 'pending',
+          createdAt: now,
+          updatedAt: now,
+        }, ...saas.subscriptionRequests],
+      }));
+      fireToast(
+        'Demande enregistrée hors ligne',
+        'Elle sera envoyée au webmaster au retour de connexion. Le plan reste en attente.',
+        'info'
+      );
+      return;
+    }
+    const result = await requestCashSubscription(requestedPlan, localId);
+    try {
+      await refreshCashWorkflow();
+    } catch {
+      // The RPC committed the request. Realtime/manual sync will reconcile if the read fails.
+    }
+    fireToast(
+      result.duplicate ? 'Demande déjà envoyée' : 'Demande envoyée au webmaster',
+      `Référence de suivi ${result.paymentReference}. Le plan reste en attente de validation.`,
+      'success'
+    );
+  };
+
+  const handleRedeemCashReference = async (value: string): Promise<{ duplicate: boolean }> => {
+    if (!currentUser) throw new Error('Session expirée. Reconnectez-vous.');
+    if (currentUser.role !== 'owner' || currentUser.status !== 'active') {
+      throw new Error('Votre compte owner doit être actif pour utiliser une référence.');
+    }
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('La validation de la référence nécessite une connexion internet. Aucun plan local n’a été activé.');
+    }
+    const result = await redeemCashSubscriptionReference(normalizeCashReference(value));
+    // The RPC only returns a duplicate while the original activation is still
+    // active, so reconciling the snapshot is safe even after a lost response.
+    replaceDatabaseWithoutQueue((previous) => ({
+      ...previous,
+      users: previous.users.map((user) => user.id === currentUser.id
+        ? { ...user, plan: result.plan, status: 'active' }
+        : user),
+      subscriptionRequests: previous.subscriptionRequests.map((request) => request.id === result.requestId
+        ? { ...request, status: 'approved' as const, updatedAt: result.activatedAt }
+        : request),
+    }));
+    try {
+      await refreshCashWorkflow();
+    } catch {
+      // The activation response is authoritative; a later sync can reconcile the full snapshot.
+    }
+    fireToast(
+      result.duplicate ? 'Référence déjà utilisée' : 'Souscription activée',
+      result.duplicate
+        ? 'Actualisez l’onglet Abonnement pour vérifier l’état du compte.'
+        : `${PLANS[result.plan].name} et ses avantages sont maintenant disponibles.`,
+      result.duplicate ? 'info' : 'success'
+    );
+    return { duplicate: result.duplicate };
+  };
+
   const handleWaveCheckout = async (requestedPlan: Extract<PlanId, 'starter' | 'pro'>): Promise<string> => {
+    if (CASH_ONLY_PAYMENTS) {
+      throw new Error('Le Checkout Wave est désactivé en mode espèces. Demandez une référence au webmaster.');
+    }
     if (!currentUser) throw new Error('Offre invalide.');
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
       throw new Error('Le Checkout Wave nécessite une connexion et une session Supabase. Aucune activation locale n’a été effectuée.');
@@ -1711,6 +1931,82 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     </MotionConfig>
   );
 
+  async function handleRejectSubscriptionRequest(requestId: string, note: string): Promise<void> {
+    const request = db.subscriptionRequests.find((item) => item.id === requestId);
+    if (!request) throw new Error('Demande introuvable.');
+    const isCash = isCashSubscriptionRequest(request);
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      if (isCash) throw new Error('Le refus espèces nécessite une connexion et une session webmaster.');
+      // Local demo mode never activates a plan; it only preserves the old non-cash review behavior.
+      updateSaas((saas) => ({
+        ...saas,
+        subscriptionRequests: saas.subscriptionRequests.map((item) => item.id === requestId
+          ? { ...item, status: 'rejected', adminNote: note, reviewedAt: new Date().toISOString() }
+          : item),
+      }));
+      fireToast('Demande refusée', 'Le client pourra soumettre une nouvelle demande.', 'warning');
+      return;
+    }
+    try {
+      if (isCash) await rejectCashSubscriptionRequest(requestId, note);
+      else await reviewNonCashSubscriptionRequest(requestId, 'rejected', note);
+      replaceDatabaseWithoutQueue((previous) => ({
+        ...previous,
+        subscriptionRequests: previous.subscriptionRequests.map((item) => item.id === requestId
+          ? { ...item, status: 'rejected', adminNote: note, reviewedAt: new Date().toISOString() }
+          : item),
+      }));
+      try { await refreshCashWorkflow(); } catch { /* Realtime will reconcile. */ }
+      fireToast('Demande refusée', 'Le owner a été informé et aucune référence ne reste active.', 'warning');
+    } catch (error) {
+      fireToast('Action non effectuée', error instanceof Error ? error.message : 'La demande n’a pas pu être refusée.', 'warning');
+      throw error;
+    }
+  };
+
+  async function handleIssueCashReference(requestId: string, note: string): Promise<string | null> {
+    if (currentUser?.role !== 'super_admin') throw new Error('Accès réservé au webmaster.');
+    const request = db.subscriptionRequests.find((item) => item.id === requestId);
+    if (!request || !isCashSubscriptionRequest(request)) throw new Error('Demande espèces introuvable.');
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('L’émission de la référence nécessite une connexion et une session webmaster.');
+    }
+    try {
+      const result = await issueCashSubscriptionReference(requestId, note);
+      replaceDatabaseWithoutQueue((previous) => ({
+        ...previous,
+        subscriptionRequests: previous.subscriptionRequests.map((item) => item.id === requestId
+          ? { ...item, reviewedAt: new Date().toISOString(), adminNote: note || item.adminNote }
+          : item),
+      }));
+      try { await refreshCashWorkflow(); } catch { /* The issued reference is still returned to the admin. */ }
+      fireToast(
+        result.duplicate ? 'Référence déjà active' : 'Référence émise',
+        `Communiquez le code ${result.reference} au owner. Le plan n’est pas encore activé.`,
+        'success'
+      );
+      return result.reference;
+    } catch (error) {
+      fireToast('Référence non émise', error instanceof Error ? error.message : 'Impossible d’émettre la référence.', 'warning');
+      throw error;
+    }
+  };
+
+  async function handleRevokeCashReference(referenceId: string): Promise<void> {
+    if (currentUser?.role !== 'super_admin') throw new Error('Accès réservé au webmaster.');
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('La révocation nécessite une connexion et une session webmaster.');
+    }
+    try {
+      await revokeCashSubscriptionReference(referenceId);
+      try { await refreshCashWorkflow(); } catch { /* Realtime/manual sync will reconcile. */ }
+      fireToast('Référence révoquée', 'Le owner doit demander une nouvelle référence.', 'warning');
+    } catch (error) {
+      fireToast('Révocation non effectuée', error instanceof Error ? error.message : 'Impossible de révoquer la référence.', 'warning');
+      throw error;
+    }
+  }
+
   const renderWebmasterFallback = () => (
     <MotionConfig reducedMotion="user">
       <WebmasterGate
@@ -1795,17 +2091,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               nowMs={nowMs}
               auditEntries={db.auditEntries}
               currentUser={currentUser}
-              onRejectRequest={(reqId, note) => {
-                updateSaas((saas) => ({
-                  ...saas,
-                  subscriptionRequests: saas.subscriptionRequests.map((r) =>
-                    r.id === reqId
-                      ? { ...r, status: 'rejected', adminNote: note, reviewedAt: new Date().toISOString() }
-                      : r
-                  ),
-                }));
-                fireToast('Demande refusée', 'Le client pourra soumettre une nouvelle référence.', 'warning');
-              }}
+              cashOnly={CASH_ONLY_PAYMENTS}
+              onRejectRequest={handleRejectSubscriptionRequest}
+              onIssueReference={handleIssueCashReference}
+              onRevokeReference={handleRevokeCashReference}
+              messages={subscriptionMessages}
+              cashReferences={cashReferences}
               onUpdateUserStatus={(userId, status: AccountStatus) => {
                 if (isSupabaseConfigured) {
                   void updateProfileStatusSupabase(userId, status);
@@ -2231,6 +2522,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const handleDeleteSubscriptionRequest = (requestId: string) => {
     const request = db.subscriptionRequests.find((item) => item.id === requestId);
     if (!request || !permissions.canManageStations) return;
+    if (isCashSubscriptionRequest(request)) {
+      fireToast('Demande espèces protégée', 'Le webmaster gère son cycle de validation ; aucun historique local n’est supprimé.', 'info');
+      return;
+    }
     if (!window.confirm('Supprimer cette demande d’abonnement ?')) return;
     updateSaas((saas) => ({
       ...saas,
@@ -3402,6 +3697,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               cashOnly={CASH_ONLY_PAYMENTS}
               selectedOffer={selectedOffer}
               onSelectOffer={setSelectedOffer}
+              onRequestCash={openCashConfirmation}
             />
           )}
 
@@ -3425,6 +3721,9 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               }}
               onDeleteStation={handleDeleteStation}
               onDeleteRequest={handleDeleteSubscriptionRequest}
+              onRequestCash={openCashConfirmation}
+              onRedeemCashReference={handleRedeemCashReference}
+              messages={subscriptionMessages}
             />
           )}
 
@@ -3525,6 +3824,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         activeTab={activeTab}
         onSelectTab={(tab) => setActiveTab(tab)}
         onOpenMenu={() => setMobileMenuOpen(true)}
+      />
+
+      <CashSubscriptionModal
+        plan={cashPlan}
+        user={currentUser}
+        onClose={() => setCashPlan(null)}
+        onConfirm={handleConfirmCashSubscription}
       />
 
       <NewTicketModal

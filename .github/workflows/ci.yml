@@ -19,6 +19,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:p1
       - run: npm run test:edge
+      - run: npm run test:cash
       - run: bash scripts/check-edge-functions.sh
       - run: npm run build
       - run: git diff --check
