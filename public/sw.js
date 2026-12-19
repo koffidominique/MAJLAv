@@ -1,8 +1,7 @@
-const CACHE_NAME = 'lavepro-ci-shell-v3';
+const CACHE_NAME = 'lavepro-ci-shell-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
@@ -49,6 +48,10 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
+
+  // Let the browser fetch the manifest with its credentials mode. In
+  // particular, never cache a Vercel SSO redirect as a PWA manifest.
+  if (url.pathname === '/manifest.webmanifest') return;
 
   // Navigation requests: network-first, falling back to cached shell when offline
   if (request.mode === 'navigate') {
