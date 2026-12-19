@@ -5,13 +5,14 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# wave-checkout est déjà déployé et reste volontairement hors de ce lot.
-# Vérifier explicitement les fonctions sources versionnées par cette PR.
+# Vérifier explicitement toutes les fonctions sources versionnées par cette PR.
+# wave-checkout est localement protégé mais n'a pas été déployé.
 functions=(
   invite-manager
   manager-invite
   mobile-money-webhook
   send-notification
+  wave-checkout
   wave-webhook
 )
 

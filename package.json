@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:p1": "tsx --test tests/p1-runtime.test.ts",
-    "test:edge": "tsx --test tests/edge-functions.test.ts"
+    "test:edge": "tsx --test tests/edge-functions.test.ts",
+    "test:cash": "tsx --test tests/cash-subscription.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

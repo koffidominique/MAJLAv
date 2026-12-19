@@ -70,9 +70,41 @@ dépenses et versements de paie utilisent `cash`, et le Checkout Wave est masqu�
 dans l’interface. Les anciennes données et les adaptateurs Wave sont conservés
 pour une réactivation ultérieure.
 
+### Workflow d’abonnement espèces — migrations locales non appliquées
+
+Les fichiers `20261219210000_cash_subscription_workflow.sql` et
+`20261219210100_cash_webhook_guard.sql` sont versionnés mais **pas appliqués**
+à ce stade. Ils décrivent le cycle suivant :
+
+1. le owner crée une demande `pending` via `request_cash_subscription` ;
+2. un message durable est créé dans la même transaction pour le webmaster ;
+3. le webmaster émet une référence à 10 chiffres, à usage unique et expirante ;
+4. le owner la saisit dans Abonnement pour activer le plan via
+   `redeem_cash_subscription_reference` ;
+5. le webmaster peut révoquer une référence non consommée ou refuser la demande.
+
+Les références ne sont pas lisibles directement par le owner : elles sont
+communiquées dans ses messages. Les tables et les RPC utilisent RLS et des
+contrôles de rôle serveur, sans clé `service_role` dans le navigateur. Une fois
+ces migrations appliquées, les webhooks Wave/Mobile Money signés restent
+réservés à `service_role` et ignorent les demandes cash. Les demandes non-cash
+conservent leur revue admin historique ; les écritures owner restent limitées
+par les policies RLS.
+
+Une version locale de `supabase/functions/wave-checkout/index.ts` est fournie
+avec une garde cash-only fail-closed. Elle refuse l’appel avant toute
+authentification, écriture REST ou appel Wave. **Cette version n’a pas été
+déployée.** Sur `erplavauto`, la fonction distante `wave-checkout` a été
+supprimée le 2026-12-19 après confirmation explicite pour la désactiver ; elle
+n’apparaît plus dans la liste des Edge Functions. Les webhooks distants doivent
+aussi être relus avant application de la garde cash.
+
+Ne pas utiliser `supabase db push`. Toute application distante exige une
+relecture des migrations, la confirmation explicite de la cible et d’un compte
+admin réel, puis des tests dans une transaction annulable.
+
 ### Edge Functions déployées
 
-- `wave-checkout` (JWT requis) crée un Checkout Wave en XOF avec `client_reference`.
 - `wave-webhook` (JWT non requis, signature HMAC obligatoire) déduplique les
   événements et active Starter/Pro uniquement après un paiement confirmé.
 - `manager-invite` accepte un JWT manuel pour le propriétaire et un mode public
@@ -84,7 +116,10 @@ l'application, sans slash final). Les valeurs `SUPABASE_URL`,
 `SUPABASE_ANON_KEY` et `SUPABASE_SERVICE_ROLE_KEY` sont fournies par Supabase.
 Configurez facultativement `WAVE_SIGNING_SECRET` si la signature des requêtes
 Wave est activée. Sans `APP_URL`, les liens de Checkout et d’invitation sont
-refusés plutôt que d’envoyer une redirection vers Supabase.
+refusés plutôt que d’envoyer une redirection vers Supabase. Pour la version
+locale de `wave-checkout`, `CASH_ONLY_PAYMENTS` absent ou différent de `false`
+laisse Wave désactivé ; ne définir `false` que lors d’une réactivation explicite
+coordonnée avec `CASH_ONLY_PAYMENTS` dans `src/constants.ts`.
 Ne mettez jamais ces secrets dans `VITE_*` : ils ne doivent jamais être livrés au
 navigateur.
 
@@ -102,10 +137,11 @@ Le Checkout Wave exige une connexion. Les intentions et demandes Wave sont
 gérées par le serveur ; elles ne sont pas rejouées comme de simples mutations
 ERP locales. Les autres opérations P1 restent disponibles hors ligne et rejouées.
 
-Les anciens formulaires de référence manuelle et les actions webmaster d’activation
-de plan ont été retirés. Un client ne peut pas passer de `free_trial` à
-`starter`/`pro` depuis l’interface. Seul le webhook signé, dont le montant, la
-devise, la session et la référence ont été vérifiés, met à jour le profil.
+Les anciens formulaires de référence manuelle ont été retirés. Un client ne peut
+pas passer de `free_trial` à `starter`/`pro` sans une demande validée. Le profil
+est mis à jour par le webhook signé (montant, devise, session et référence
+vérifiés), par la référence espèces à usage unique émise par le webmaster, ou par
+la revue admin non-cash dont le comportement historique est conservé.
 
 
 ## P2 — notifications, flottes, exports et audit
@@ -194,8 +230,9 @@ PostgreSQL ; le rôle `anon` ne peut pas les exécuter.
   `jsonb` et refuse un seuil non atteint.
 - `review_subscription_request(request_id uuid, decision text, note text)` est
   réservée à `super_admin`. `decision` accepte `approved`/`rejected` (ainsi que
-  `approve`/`reject`). L'approbation active le plan demandé dans la même
-  transaction que la revue.
+  `approve`/`reject`). Les demandes cash sont routées vers l’émission ou le refus
+  de référence. Pour une demande non-cash, l’approbation et le refus conservent
+  le comportement historique de la revue admin.
 - `complete_onboarding(p_payload jsonb)` crée la station, les baies, les laveurs,
   les tâches, la demande d'abonnement facultative et le flag
   `profiles.onboarding_completed` dans une seule transaction. Le payload contient
@@ -242,7 +279,7 @@ vérifié `list_migrations`.
 
 ### Edge Functions et alias
 
-Les fonctions suivantes sont actives sur `erplavauto` :
+État des fonctions sur `erplavauto` :
 
 - `invite-manager` : logique canonical d'invitation avec `service_role` côté
   serveur ; `manager-invite` est l'alias utilisé par le frontend.
@@ -250,7 +287,10 @@ Les fonctions suivantes sont actives sur `erplavauto` :
   transactionnelle ; `wave-webhook` conserve l'alias Wave.
 - `send-notification` : SMS, WhatsApp et Web Push avec adaptateurs configurables
   et journal `notification_deliveries`.
-- `wave-checkout` : checkout P1 existant, non réécrit dans ce lot.
+- `wave-checkout` : la version locale versionnée contient la garde cash-only,
+  mais n’a pas été déployée. La fonction distante a été supprimée sur
+  `erplavauto` le 2026-12-19 ; elle ne doit être réactivée qu’après une nouvelle
+  confirmation explicite et une revue du workflow cash-only.
 
 Les alias sont des proxies HTTP vers les fonctions canonical. Les webhooks ont
 `verify_jwt=false` car ils sont authentifiés par HMAC ; `send-notification`

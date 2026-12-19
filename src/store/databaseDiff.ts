@@ -1,5 +1,5 @@
 import type { ERPDatabase, SupportMessage, SupportTicket } from '../types';
-import type { SyncEntity } from './entityMapper';
+import { isUuid, type SyncEntity } from './entityMapper';
 import type { SyncAction, SyncMutationInput } from './syncTypes';
 
 interface CollectionConfig {
@@ -220,12 +220,19 @@ export function diffDatabases(
     .map(({ item }) => item);
 
   // Wave checkout rows are created by service_role with local_id replay keys.
-  // Queueing their remote snapshot as a new local mutation can create a second
-  // logical request. Cash counter requests remain offline-replayable.
+  // Cash creates may be replayed through request_cash_subscription; every other
+  // cash mutation is server-owned so an old offline queue cannot approve a plan.
   const isServerOwned = (item: SyncMutationInput): boolean => {
     if (item.entity === 'paymentIntent') return true;
     if (item.entity !== 'subscription') return false;
-    const method = item.payload.paymentMethod;
+    const method = String(item.payload.paymentMethod ?? '').toLowerCase();
+    const provider = String(item.payload.provider ?? '').toLowerCase();
+    const isCash = method === 'cash' || provider === 'cash';
+    if (isCash) {
+      if (item.action !== 'create') return true;
+      const id = String(item.entityId ?? item.payload.id ?? '');
+      return isUuid(id);
+    }
     return item.payload.provider === 'wave' || (typeof method === 'string' && method !== 'cash');
   };
 

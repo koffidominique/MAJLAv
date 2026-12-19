@@ -10,11 +10,16 @@ import {
   Users,
   Wallet,
   RotateCcw,
+  KeyRound,
+  Copy,
+  MessageSquareText,
 } from 'lucide-react';
 import type {
   AccountStatus,
   AuditEntry,
+  CashSubscriptionReference,
   Station,
+  SubscriptionMessage,
   SubscriptionRequest,
   SupportStatus,
   SupportTicket,
@@ -29,6 +34,7 @@ import {
   formatTrialCountdown,
   getPaymentLabel,
 } from '../utils/format';
+import { isCashSubscriptionRequest } from '../lib/cashSubscriptionUtils';
 
 export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit';
 
@@ -41,7 +47,12 @@ interface Props {
   nowMs: number;
   auditEntries?: AuditEntry[];
   currentUser?: UserAccount;
-  onRejectRequest: (requestId: string, note: string) => void;
+  cashOnly?: boolean;
+  onRejectRequest: (requestId: string, note: string) => Promise<void>;
+  onIssueReference: (requestId: string, note: string) => Promise<string | null>;
+  onRevokeReference: (referenceId: string) => Promise<void>;
+  messages?: SubscriptionMessage[];
+  cashReferences?: CashSubscriptionReference[];
   onUpdateUserStatus: (userId: string, status: AccountStatus) => void;
   onExtendTrial: (userId: string, days: number) => void;
   onReplySupport: (ticketId: string, body: string) => void;
@@ -57,7 +68,12 @@ export function SuperAdminView({
   nowMs,
   auditEntries = [],
   currentUser,
+  cashOnly = false,
   onRejectRequest,
+  onIssueReference,
+  onRevokeReference,
+  messages = [],
+  cashReferences = [],
   onUpdateUserStatus,
   onExtendTrial,
   onReplySupport,
@@ -68,6 +84,10 @@ export function SuperAdminView({
   const [adminNote, setAdminNote] = useState<Record<string, string>>({});
   const [selectedSupportId, setSelectedSupportId] = useState(supportTickets[0]?.id ?? '');
   const [replyBody, setReplyBody] = useState('');
+  const [issuingRequestId, setIssuingRequestId] = useState<string | null>(null);
+  const [revokingReferenceId, setRevokingReferenceId] = useState<string | null>(null);
+  const [issuedReferences, setIssuedReferences] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState('');
 
   const owners = users.filter((u) => u.role === 'owner');
   const pendingRequests = requests.filter((r) => r.status === 'pending');
@@ -85,6 +105,55 @@ export function SuperAdminView({
     if (!selectedTicket || !replyBody.trim()) return;
     onReplySupport(selectedTicket.id, replyBody.trim());
     setReplyBody('');
+  };
+
+  const handleIssueReference = async (requestId: string) => {
+    setIssuingRequestId(requestId);
+    setActionError('');
+    try {
+      const reference = await onIssueReference(requestId, adminNote[requestId] ?? '');
+      if (reference) setIssuedReferences((previous) => ({ ...previous, [requestId]: reference }));
+      else setActionError('La référence n’a pas pu être émise. Vérifiez la demande et réessayez.');
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'La référence n’a pas pu être émise.');
+    } finally {
+      setIssuingRequestId(null);
+    }
+  };
+
+  const handleRevoke = async (reference: CashSubscriptionReference) => {
+    setRevokingReferenceId(reference.id);
+    setActionError('');
+    try {
+      await onRevokeReference(reference.id);
+      setIssuedReferences((previous) => {
+        const next = { ...previous };
+        delete next[reference.requestId];
+        return next;
+      });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'La référence n’a pas pu être révoquée.');
+    } finally {
+      setRevokingReferenceId(null);
+    }
+  };
+
+  const handleReject = async (requestId: string) => {
+    setActionError('');
+    try {
+      await onRejectRequest(requestId, adminNote[requestId] ?? 'Référence de paiement introuvable.');
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'La demande n’a pas pu être refusée.');
+    }
+  };
+
+  const copyReference = async (reference: string) => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setActionError('');
+    } catch {
+      setActionError(`Copiez manuellement la référence ${reference}.`);
+    }
   };
 
   return (
@@ -138,6 +207,8 @@ export function SuperAdminView({
           </button>
         </div>
       </div>
+
+      {actionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{actionError}</p>}
 
       {/* KPI Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -205,60 +276,145 @@ export function SuperAdminView({
               {requests.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">Aucune demande.</div>
               ) : (
-                requests.map((req) => (
-                  <div key={req.id} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-sm font-bold text-slate-900">
-                          {req.ownerName}
-                        </span>
-                        <span className="text-slate-300" aria-hidden="true">·</span>
-                        <span className="text-xs text-slate-600">{req.stationName} ({req.city})</span>
-                      </div>
-                      <p className="text-xs text-slate-600">
-                        {PLANS[req.currentPlan].name} →{' '}
-                        <span className="font-semibold text-sky-700">
-                          {PLANS[req.requestedPlan].name}
-                        </span>{' '}
-                        · <span className="font-mono font-bold tabular-nums">{formatFCFA(req.amount)}</span>
-                        {' · '}
-                        {getPaymentLabel(req.paymentMethod)} · Réf.{' '}
-                        <span className="font-mono font-semibold">{req.paymentReference}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {req.phone} · Reçue le {formatDateShort(req.createdAt)} à {formatTimeShort(req.createdAt)}
-                      </p>
-                    </div>
+                requests.map((req) => {
+                  const isCash = isCashSubscriptionRequest(req);
+                  const owner = users.find((user) => user.id === req.userId);
+                  const ownerStations = stations.filter((station) => station.ownerId === req.userId);
+                  const requestMessages = messages.filter((message) => message.requestId === req.id);
+                  const activeReference = cashReferences.find((reference) =>
+                    reference.requestId === req.id
+                    && !reference.usedAt && !reference.revokedAt
+                    && new Date(reference.expiresAt).getTime() > nowMs
+                  );
+                  const latestReference = cashReferences.find((reference) => reference.requestId === req.id);
+                  const referenceExpiry = activeReference?.expiresAt ?? latestReference?.expiresAt;
+                  const displayedReference = activeReference?.reference ?? issuedReferences[req.id] ?? latestReference?.reference;
+                  const referenceExpired = Boolean(latestReference && !activeReference
+                    && new Date(latestReference.expiresAt).getTime() <= nowMs);
+                  const hasConsumedReference = cashReferences.some((reference) =>
+                    reference.requestId === req.id && Boolean(reference.usedAt)
+                  );
+                  const canIssue = isCash && req.status === 'pending' && !activeReference && !hasConsumedReference;
+                  return (
+                    <div key={req.id} className="p-5 space-y-4">
+                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display text-sm font-bold text-slate-900">{req.ownerName}</span>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <span className="text-xs text-slate-600">{req.stationName} ({req.city})</span>
+                            {isCash && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Espèces</span>}
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            {PLANS[req.currentPlan].name} →{' '}
+                            <span className="font-semibold text-sky-700">{PLANS[req.requestedPlan].name}</span>
+                            {' · '}<span className="font-mono font-bold tabular-nums">{formatFCFA(req.amount)}</span>
+                            {' · '}{getPaymentLabel(req.paymentMethod)} · Réf.{' '}
+                            <span className="font-mono font-semibold">{req.paymentReference}</span>
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {req.phone} · Reçue le {formatDateShort(req.createdAt)} à {formatTimeShort(req.createdAt)}
+                          </p>
+                          <div className="pt-1 text-[11px] leading-relaxed text-slate-500">
+                            <p>Owner ID : <code className="text-slate-700">{req.userId}</code></p>
+                            <p>E-mail : {owner?.email ?? 'non disponible'} · Ville : {owner?.city ?? req.city}</p>
+                            <p>Stations : {ownerStations.map((station) => `${station.name} [${station.id}]`).join(' · ') || req.stationName}</p>
+                            <p>Demande ID : <code>{req.id}</code>{req.localId ? ` · ID local : ${req.localId}` : ''}</p>
+                          </div>
+                        </div>
 
-                    {req.status === 'pending' ? (
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <input
-                          type="text"
-                          value={adminNote[req.id] ?? ''}
-                          onChange={(e) => setAdminNote((prev) => ({ ...prev, [req.id]: e.target.value }))}
-                          placeholder="Note (optionnel)..."
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-sky-600"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => onRejectRequest(req.id, adminNote[req.id] ?? 'Référence de paiement introuvable.')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 whitespace-nowrap"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Refuser
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {req.status === 'pending' ? (
+                            <>
+                              <input
+                                type="text"
+                                value={adminNote[req.id] ?? ''}
+                                onChange={(e) => setAdminNote((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                                placeholder="Note (optionnel)..."
+                                className="rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-600"
+                              />
+                              {isCash && (
+                                <button
+                                  type="button"
+                                  disabled={!canIssue || issuingRequestId === req.id}
+                                  onClick={() => void handleIssueReference(req.id)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                  {issuingRequestId === req.id
+                                    ? 'Émission…'
+                                    : activeReference
+                                      ? 'Référence émise'
+                                      : 'Valider & émettre la référence'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleReject(req.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 whitespace-nowrap"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                Refuser
+                              </button>
+                            </>
+                          ) : (
+                            <span className={`text-xs font-semibold ${req.status === 'approved' ? 'text-emerald-700' : 'text-red-600'}`}>
+                              {req.status === 'approved' ? (isCash ? 'Activé après référence' : 'Activé & validé') : 'Refusé'}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    ) : (
-                      <span
-                        className={`text-xs font-semibold ${
-                          req.status === 'approved' ? 'text-emerald-700' : 'text-red-600'
-                        }`}
-                      >
-                        {req.status === 'approved' ? 'Activé & validé' : 'Refusé'}
-                      </span>
-                    )}
-                  </div>
-                ))
+
+                      {isCash && requestMessages.some((message) => message.kind === 'cash_subscription_request') && (
+                        <details className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs">
+                          <summary className="cursor-pointer font-bold text-sky-800">
+                            <MessageSquareText className="mr-1 inline h-4 w-4" />
+                            Message envoyé au webmaster avec les identifiants du owner
+                          </summary>
+                          <div className="mt-2 space-y-2">
+                            {requestMessages.filter((message) => message.kind === 'cash_subscription_request').map((message) => (
+                              <p key={message.id} className="whitespace-pre-wrap leading-relaxed text-slate-700">{message.body}</p>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+
+                      {isCash && displayedReference && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-emerald-900">Référence de validation à communiquer au owner</p>
+                            <code className="mt-1 block font-mono text-xl font-bold tracking-[0.18em] text-emerald-950">{displayedReference}</code>
+                            <p className="mt-1 text-[11px] text-emerald-700">
+                              {latestReference?.revokedAt
+                                ? 'Cette référence a été révoquée ; vous pouvez en émettre une nouvelle.'
+                                : latestReference?.usedAt
+                                  ? 'Cette référence a déjà été utilisée.'
+                                  : referenceExpired
+                                    ? 'Cette référence a expiré ; vous pouvez en émettre une nouvelle.'
+                                    : referenceExpiry
+                                      ? `Valable jusqu’au ${new Date(referenceExpiry).toLocaleString('fr-FR')}. À usage unique.`
+                                      : 'Communiquez ce code au owner. Le plan reste en attente de sa saisie.'}
+                            </p>
+                          </div>
+                          <button type="button" onClick={() => void copyReference(displayedReference)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">
+                            <Copy className="h-3.5 w-3.5" /> Copier
+                          </button>
+                          {activeReference && (
+                            <button
+                              type="button"
+                              disabled={revokingReferenceId === activeReference.id}
+                              onClick={() => void handleRevoke(activeReference)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              {revokingReferenceId === activeReference.id ? 'Révocation…' : 'Révoquer'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -310,7 +466,7 @@ export function SuperAdminView({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="flex-1 min-h-[40px] inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · activation Wave uniquement</span>
+                    <span className="flex-1 min-h-[40px] inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · {cashOnly ? 'validation par référence' : 'activation Wave/Mobile Money'}</span>
                     {owner.plan === 'free_trial' && (
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
                         {countdown.expired ? 'Expiré' : countdown.label}
@@ -378,7 +534,7 @@ export function SuperAdminView({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · Wave uniquement</span>
+                        <span className="text-xs font-semibold text-slate-700">{PLANS[owner.plan].name} · {cashOnly ? 'validation par référence' : 'activation Wave/Mobile Money'}</span>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div

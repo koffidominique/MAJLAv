@@ -243,7 +243,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
         bays: builtBays,
         washers,
         payment:
-          user.plan !== 'free_trial' && payRef.trim()
+          user.plan !== 'free_trial' && (CASH_ONLY_PAYMENTS || payRef.trim())
             ? {
                 requestedPlan: user.plan,
                 paymentMethod: CASH_ONLY_PAYMENTS ? 'cash' : payMethod,
@@ -706,7 +706,9 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                 {user.plan !== 'free_trial' && (
                   <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
                     <p className="text-xs font-bold text-slate-800">
-                      {CASH_ONLY_PAYMENTS ? 'Versement au comptoir en espèces (référence facultative)' : 'Référence Mobile Money (optionnel — vous pouvez aussi payer plus tard)'}
+                      {CASH_ONLY_PAYMENTS
+                        ? 'Demande espèces au webmaster (facultative). Vous recevrez ensuite une référence à 10 chiffres dans Abonnement pour activer le plan.'
+                        : 'Référence Mobile Money (optionnel — vous pouvez aussi payer plus tard)'}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {!CASH_ONLY_PAYMENTS && (
@@ -724,7 +726,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                         type="text"
                         value={payRef}
                         onChange={(e) => setPayRef(e.target.value)}
-                        placeholder={CASH_ONLY_PAYMENTS ? 'Ex. ESP-482910' : 'Ex. WV-482910'}
+                        placeholder={CASH_ONLY_PAYMENTS ? 'Repère de versement au comptoir' : 'Ex. WV-482910'}
                         className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600 font-mono"
                       />
                     </div>
