@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { PLANS } from '../constants';
 import { AuditLogView } from './AuditLogView';
+import { WebmasterPasswordSettings } from './WebmasterPasswordSettings';
 import {
   formatDateShort,
   formatFCFA,
@@ -36,7 +37,7 @@ import {
 } from '../utils/format';
 import { isCashSubscriptionRequest } from '../lib/cashSubscriptionUtils';
 
-export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit';
+export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit' | 'password';
 
 interface Props {
   initialTab?: SuperAdminTab;
@@ -51,6 +52,7 @@ interface Props {
   onRejectRequest: (requestId: string, note: string) => Promise<void>;
   onIssueReference: (requestId: string, note: string) => Promise<string | null>;
   onRevokeReference: (referenceId: string) => Promise<void>;
+  onUpdatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   messages?: SubscriptionMessage[];
   cashReferences?: CashSubscriptionReference[];
   onUpdateUserStatus: (userId: string, status: AccountStatus) => void;
@@ -72,6 +74,7 @@ export function SuperAdminView({
   onRejectRequest,
   onIssueReference,
   onRevokeReference,
+  onUpdatePassword,
   messages = [],
   cashReferences = [],
   onUpdateUserStatus,
@@ -204,6 +207,15 @@ export function SuperAdminView({
             }`}
           >
             Journal d’audit ({auditEntries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('password')}
+            className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              tab === 'password' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Mot de passe
           </button>
         </div>
       </div>
@@ -606,6 +618,10 @@ export function SuperAdminView({
       )}
       {tab === 'audit' && !currentUser && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Session administrateur requise pour ouvrir le journal.</div>
+      )}
+
+      {tab === 'password' && (
+        <WebmasterPasswordSettings onUpdatePassword={onUpdatePassword} />
       )}
 
       {/* TAB 4: SUPPORT */}

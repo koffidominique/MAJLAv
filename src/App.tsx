@@ -1264,6 +1264,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     return result;
   };
 
+  const handleWebmasterPasswordChange = async (password: string): Promise<SettingsResult> => {
+    if (currentUser?.role !== 'super_admin') {
+      return { ok: false, error: 'Accès réservé au webmaster.' };
+    }
+    return handleUpdatePasswordSettings(password);
+  };
+
   const handleUpdateStationSettings = async (
     stationId: string,
     input: StationSettingsInput
@@ -2095,6 +2102,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               onRejectRequest={handleRejectSubscriptionRequest}
               onIssueReference={handleIssueCashReference}
               onRevokeReference={handleRevokeCashReference}
+              onUpdatePassword={handleWebmasterPasswordChange}
               messages={subscriptionMessages}
               cashReferences={cashReferences}
               onUpdateUserStatus={(userId, status: AccountStatus) => {
