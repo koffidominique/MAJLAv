@@ -1,3 +1,9 @@
+-- LEGACY CONVERSION STEP — do not apply this file by itself.
+-- It intentionally retains the plaintext schema only so the later
+-- 20261219230000_cash_reference_security.sql migration can convert existing rows.
+-- Always apply 20261219210100_cash_webhook_guard.sql and then the security
+-- migration before using the cash workflow; the final migration removes the
+-- clear-code RPCs, protected-table browser grants and legacy messages.
 -- Cash-only subscription workflow: request -> durable admin message -> single-use reference -> owner redemption.
 -- The activation reference is deliberately separate from subscription_requests.payment_reference.
 -- All browser writes go through RLS or the security-definer RPCs below; no service_role key is used by the UI.

@@ -12,7 +12,43 @@ export function normalizeCashReference(value: string): string {
 }
 
 export function isValidCashReference(value: string): boolean {
-  return new RegExp(`^\\d{${CASH_REFERENCE_LENGTH}}$`).test(value);
+  return new RegExp(`^[0-9]{${CASH_REFERENCE_LENGTH}}$`).test(value);
+}
+
+/**
+ * Defense in depth for legacy messages; never use this to display a stored code.
+ * Request messages may contain a phone number, so they use contextual masking;
+ * lifecycle messages also mask every standalone ten-digit sequence.
+ */
+export function redactCashReferenceText(value: string, maskStandalone = true): string {
+  // Payment references and UUIDs are identifiers, not activation codes. Their
+  // hexadecimal groups can randomly contain ten digits; protect those exact
+  // tokens while redacting every other sensitive sequence.
+  const identifiers: string[] = [];
+  let result = value.replace(
+    /(^|[^A-Za-z0-9])(CSH-[0-9A-F]{32}|[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})(?=[^A-Za-z0-9]|$)/gi,
+    (_match, prefix: string, identifier: string) => {
+      const index = identifiers.push(identifier) - 1;
+      return `${prefix}\uE000${index}\uE001`;
+    },
+  );
+  result = result.replace(
+    /((?:code|référence|reference|activation|validation)\b[^\n]{0,60}?)([0-9]{10})(?=[^0-9]|$)/gi,
+    '$1[code masqué]',
+  );
+  result = result.replace(
+    /([0-9]{10})(?=[^\n]{0,60}\b(?:code|référence|reference|activation|validation)\b)/gi,
+    '[code masqué]',
+  );
+  if (maskStandalone) {
+    result = result.replace(/(^|[^0-9])[0-9]{10}([^0-9]|$)/g, '$1[code masqué]$2');
+    // A second pass handles two codes separated by one punctuation character.
+    result = result.replace(/(^|[^0-9])[0-9]{10}([^0-9]|$)/g, '$1[code masqué]$2');
+  }
+  identifiers.forEach((identifier, index) => {
+    result = result.split(`\uE000${index}\uE001`).join(identifier);
+  });
+  return result;
 }
 
 export function isPaidPlan(plan: PlanId): plan is PaidPlan {

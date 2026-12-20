@@ -61,7 +61,7 @@ async function bodyOf(init?: RequestInit): Promise<any> {
 }
 
 async function loadHandlers() {
-  for (const slug of ['mobile-money-webhook', 'invite-manager', 'send-notification', 'wave-checkout']) {
+  for (const slug of ['mobile-money-webhook', 'invite-manager', 'send-notification', 'wave-checkout', 'cash-reference-transmission']) {
     loadingSlug = slug;
     await import(`../supabase/functions/${slug}/index.ts`);
     assert.ok(handlers.has(slug), `handler ${slug} non enregistré`);
@@ -297,5 +297,124 @@ test('Edge Functions : signatures, invitations et notifications', async (t) => {
     assert.equal((await response.json()).results[0].status, 'sent');
     assert.equal(pushPayload.subscription.endpoint, 'https://push.example.ci/subscription/1');
     assert.equal(pushPayload.vapid.privateKey, 'test-vapid-private');
+  });
+});
+
+test('cash reference Edge Function : serveur uniquement, métadonnées et confirmation provider', async (t) => {
+  await loadHandlers();
+  const handler = handlers.get('cash-reference-transmission')!;
+  const actorId = '22222222-2222-4222-8222-222222222222';
+  const ownerId = '11111111-1111-4111-8111-111111111111';
+  const requestId = '44444444-4444-4444-8444-444444444444';
+  const referenceId = '55555555-5555-4555-8555-555555555555';
+  const operation = {
+    reference: '0123456789', reference_id: referenceId, expires_at: '2026-12-20T00:00:00.000Z',
+    owner_id: ownerId, duplicate: false,
+  };
+  const call = (body: Record<string, unknown>, token = 'Bearer user-jwt') => handler(request(
+    'https://example.supabase.co/functions/v1/cash-reference-transmission', body, { Authorization: token },
+  ));
+  const authAndActor = (role = 'super_admin') => {
+    fetchMock = async (input) => {
+      const url = urlOf(input);
+      if (url.includes('/auth/v1/user')) return jsonResponse({ id: actorId });
+      if (url.includes('/rest/v1/profiles?')) return jsonResponse([{ id: actorId, role, status: 'active' }]);
+      throw new Error(`URL inattendue ${url}`);
+    };
+  };
+
+  await t.test('refuse un Owner avant toute opération SQL', async () => {
+    let calls = 0;
+    fetchMock = async (input) => {
+      calls += 1;
+      const url = urlOf(input);
+      if (url.includes('/auth/v1/user')) return jsonResponse({ id: ownerId });
+      if (url.includes('/rest/v1/profiles?')) return jsonResponse([{ id: ownerId, role: 'owner', status: 'active' }]);
+      return jsonResponse({});
+    };
+    const response = await call({ action: 'issue', requestId });
+    assert.equal(response.status, 403);
+    assert.equal(calls, 2);
+  });
+
+  await t.test('refuse tout canal de remise manuelle avant l autentification', async () => {
+    let calls = 0;
+    fetchMock = async () => { calls += 1; return jsonResponse({}); };
+    const response = await call({ action: 'transmit', requestId, channel: 'counter' });
+    assert.equal(response.status, 400);
+    assert.equal(calls, 0);
+  });
+
+  await t.test('ne retourne jamais le code lors de la confirmation et emission', async () => {
+    authAndActor();
+    let rpcBody: any = null;
+    let rpcAuthorization = '';
+    fetchMock = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes('/auth/v1/user')) return jsonResponse({ id: actorId });
+      if (url.includes('/rest/v1/profiles?')) return jsonResponse([{ id: actorId, role: 'super_admin', status: 'active' }]);
+      if (url.endsWith('/rest/v1/rpc/cash_reference_server_operation')) {
+        rpcBody = await bodyOf(init);
+        rpcAuthorization = String((init?.headers as Record<string, string>).Authorization);
+        return jsonResponse(operation);
+      }
+      throw new Error(`URL inattendue ${url}`);
+    };
+    const response = await call({ action: 'issue', requestId });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.transmission, 'provider_required');
+    assert.equal(payload.deliveryStatus, 'generated');
+    assert.equal('reference' in payload, false);
+    assert.equal('code' in payload, false);
+    assert.equal(rpcBody.p_create, true);
+    assert.equal(rpcBody.p_actor_id, actorId);
+    assert.equal(rpcAuthorization, 'Bearer test-service-role');
+  });
+
+  await t.test('confirme SMS seulement après une réponse provider explicite', async () => {
+    let providerBody: any = null;
+    let transmissionBody: any = null;
+    fetchMock = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes('/auth/v1/user')) return jsonResponse({ id: actorId });
+      if (url.includes('/rest/v1/profiles?id=eq.' + actorId)) return jsonResponse([{ id: actorId, role: 'super_admin', status: 'active' }]);
+      if (url.includes('/rest/v1/profiles?id=eq.' + ownerId)) return jsonResponse([{ phone: '+2250700000000', email: 'owner@example.ci' }]);
+      if (url.endsWith('/rest/v1/rpc/cash_reference_server_operation')) return jsonResponse(operation);
+      if (url === 'https://sms.example.ci/send') {
+        providerBody = await bodyOf(init);
+        return jsonResponse({ id: 'sms-test-1' });
+      }
+      if (url.endsWith('/rest/v1/rpc/record_cash_reference_provider_transmission')) {
+        transmissionBody = await bodyOf(init);
+        return jsonResponse({ ok: true });
+      }
+      throw new Error(`URL inattendue ${url}`);
+    };
+    const response = await call({ action: 'transmit', requestId, channel: 'sms' });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.transmission, 'provider_confirmed');
+    assert.equal('reference' in payload, false);
+    assert.match(providerBody.message, /0123456789/);
+    assert.equal(transmissionBody.p_channel, 'sms');
+    assert.equal(transmissionBody.p_provider_receipt, 'sms-test-1');
+  });
+
+  await t.test('n’enregistre pas une transmission si le provider ne confirme pas', async () => {
+    let transmissionCalls = 0;
+    fetchMock = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes('/auth/v1/user')) return jsonResponse({ id: actorId });
+      if (url.includes('/rest/v1/profiles?id=eq.' + actorId)) return jsonResponse([{ id: actorId, role: 'super_admin', status: 'active' }]);
+      if (url.includes('/rest/v1/profiles?id=eq.' + ownerId)) return jsonResponse([{ phone: '+2250700000000', email: 'owner@example.ci' }]);
+      if (url.endsWith('/rest/v1/rpc/cash_reference_server_operation')) return jsonResponse(operation);
+      if (url === 'https://sms.example.ci/send') return jsonResponse({});
+      if (url.endsWith('/rest/v1/rpc/record_cash_reference_provider_transmission')) transmissionCalls += 1;
+      return jsonResponse({});
+    };
+    const response = await call({ action: 'transmit', requestId, channel: 'sms' });
+    assert.equal(response.status, 502);
+    assert.equal(transmissionCalls, 0);
   });
 });

@@ -15,6 +15,18 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   pricing_changed: 'Modification des tarifs',
   fleet_invoice_issued: 'Relevé flotte émis',
   fleet_invoice_paid: 'Facture flotte payée',
+  cash_request_pending: 'Demande d’abonnement en attente',
+  cash_webmaster_notified: 'Notification Webmaster créée',
+  cash_payment_confirmed: 'Espèces confirmées',
+  cash_request_rejected: 'Demande d’abonnement refusée',
+  cash_reference_issued: 'Code cash protégé émis',
+  cash_reference_revealed: 'Consultation historique (désactivée)',
+  cash_reference_transmitted: 'Transmission de référence confirmée',
+  cash_reference_revoked: 'Référence révoquée',
+  cash_reference_attempt: 'Tentative de validation cash',
+  cash_reference_failed: 'Tentative cash infructueuse',
+  cash_reference_expired: 'Référence cash expirée',
+  cash_subscription_activated: 'Abonnement cash activé',
 };
 
 interface Props {

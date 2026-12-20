@@ -215,7 +215,7 @@ export function SuperAdminDashboard({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-800">{entry.label || entry.action}</p>
-                    <p className="mt-1 truncate text-xs text-slate-500">{entry.actorName} · {stationNames.get(entry.stationId) ?? entry.stationId}</p>
+                    <p className="mt-1 truncate text-xs text-slate-500">{entry.actorName} · {entry.stationId ? stationNames.get(entry.stationId) ?? entry.stationId : 'Réseau / abonnement'}</p>
                   </div>
                   <span className="shrink-0 text-[11px] text-slate-400">{formatDateShort(entry.createdAt)}</span>
                 </div>

@@ -50,14 +50,22 @@ create table if not exists public.fleet_invoices (
 create table if not exists public.audit_entries (
   id uuid primary key default gen_random_uuid(),
   local_id text unique,
-  station_id uuid not null references public.stations(id) on delete cascade,
+  -- Network subscription events have no station. Station deletion keeps the
+  -- audit row and clears only the technical station reference.
+  station_id uuid references public.stations(id) on delete set null,
   ticket_id uuid references public.wash_tickets(id) on delete set null,
   actor_id uuid references public.profiles(id) on delete set null,
   actor_name text not null,
   action text not null check (action in (
     'ticket_created', 'ticket_cancelled', 'ticket_status_changed', 'ticket_paid',
     'ticket_price_changed', 'ticket_discount', 'pricing_changed',
-    'fleet_invoice_issued', 'fleet_invoice_paid'
+    'fleet_invoice_issued', 'fleet_invoice_paid', 'plan_changed',
+    'subscription_approved', 'subscription_rejected', 'subscription_activated',
+    'payment_verified', 'payment_failed', 'cash_request_pending',
+    'cash_webmaster_notified', 'cash_payment_confirmed', 'cash_request_rejected',
+    'cash_reference_issued', 'cash_reference_revealed', 'cash_reference_transmitted',
+    'cash_reference_revoked', 'cash_reference_attempt', 'cash_reference_failed',
+    'cash_reference_expired', 'cash_subscription_activated'
   )),
   label text not null,
   field text,
@@ -66,7 +74,10 @@ create table if not exists public.audit_entries (
   reason text,
   amount integer,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  entity_type text,
+  entity_id text,
+  metadata jsonb not null default '{}'::jsonb
 );
 
 create index if not exists idx_fleet_accounts_station on public.fleet_accounts(station_id, created_at desc);
@@ -83,15 +94,36 @@ begin
 end;
 $$;
 
+-- Audit is append-only. The sole exception is the technical ON DELETE SET NULL
+-- transition caused by removing a station; no business field may change.
+create or replace function public.prevent_audit_log_mutation()
+returns trigger language plpgsql set search_path = public, pg_catalog, pg_temp as $$
+begin
+  if tg_op = 'UPDATE'
+    and old.station_id is not null and new.station_id is null
+    and (to_jsonb(new) - 'station_id') = (to_jsonb(old) - 'station_id') then
+    return new;
+  end if;
+  raise exception 'Les entrées du journal d’audit sont immuables.';
+  return null;
+end;
+$$;
+
 do $$
 declare table_name text;
 begin
-  foreach table_name in array array['fleet_accounts', 'fleet_invoices', 'audit_entries'] loop
+  foreach table_name in array array['fleet_accounts', 'fleet_invoices'] loop
     execute format('drop trigger if exists trg_p2_touch on public.%I', table_name);
     execute format('create trigger trg_p2_touch before update on public.%I for each row execute function public.p2_touch_updated_at()', table_name);
   end loop;
+  -- Audit entries are append-only; a timestamp trigger would violate that contract.
+  drop trigger if exists trg_p2_touch on public.audit_entries;
+  drop trigger if exists trg_p1_audit_immutable on public.audit_entries;
 end;
 $$;
+drop trigger if exists trg_audit_entries_immutable on public.audit_entries;
+create trigger trg_audit_entries_immutable before update or delete on public.audit_entries
+for each row execute function public.prevent_audit_log_mutation();
 
 -- A fleet invoice can only be settled in cash by the current cash-only workflow.
 create or replace function public.protect_fleet_invoice_payment()
@@ -130,16 +162,26 @@ drop policy if exists "fleet_invoices_delete_owner" on public.fleet_invoices;
 create policy "fleet_invoices_delete_owner" on public.fleet_invoices for delete using (public.is_station_owner(station_id));
 
 drop policy if exists "audit_entries_select_station" on public.audit_entries;
-create policy "audit_entries_select_station" on public.audit_entries for select using (public.can_access_station(station_id));
+drop policy if exists "audit_entries_select_owner_webmaster" on public.audit_entries;
+create policy "audit_entries_select_station" on public.audit_entries for select using (
+  public.is_super_admin() or public.is_station_owner(station_id)
+  or (station_id is null and actor_id = auth.uid())
+);
 drop policy if exists "audit_entries_insert_station" on public.audit_entries;
-create policy "audit_entries_insert_station" on public.audit_entries for insert with check (public.can_access_station(station_id));
+drop policy if exists "audit_entries_insert_station_actor" on public.audit_entries;
+create policy "audit_entries_insert_station_actor" on public.audit_entries for insert with check (
+  station_id is not null and public.can_access_station(station_id) and actor_id = auth.uid()
+);
+-- Audit is append-only at both RLS and trigger level.
 drop policy if exists "audit_entries_update_owner" on public.audit_entries;
-create policy "audit_entries_update_owner" on public.audit_entries for update using (public.is_station_owner(station_id)) with check (public.is_station_owner(station_id));
 drop policy if exists "audit_entries_delete_owner" on public.audit_entries;
-create policy "audit_entries_delete_owner" on public.audit_entries for delete using (public.is_station_owner(station_id));
 
-revoke all on public.fleet_accounts, public.fleet_invoices, public.audit_entries from anon;
-grant select, insert, update, delete on public.fleet_accounts, public.fleet_invoices, public.audit_entries to authenticated;
+revoke all on public.fleet_accounts, public.fleet_invoices from anon;
+grant select, insert, update, delete on public.fleet_accounts, public.fleet_invoices to authenticated;
+revoke all on public.audit_entries from public, anon, authenticated;
+grant select, insert on public.audit_entries to authenticated;
+grant all on public.audit_entries to service_role;
+revoke update, delete on public.audit_entries from public, anon, authenticated;
 
 -- Realtime remains opt-in and is still filtered by the policies above.
 do $$

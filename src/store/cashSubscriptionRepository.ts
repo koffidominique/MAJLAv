@@ -1,7 +1,14 @@
 import { supabase } from '../lib/supabase';
 import { isUuid } from './entityMapper';
-import { isValidCashReference, normalizeCashReference, type PaidPlan } from '../lib/cashSubscriptionUtils';
+import {
+  isValidCashReference,
+  normalizeCashReference,
+  redactCashReferenceText,
+  type PaidPlan,
+} from '../lib/cashSubscriptionUtils';
 import type {
+  CashReferenceDeliveryStatus,
+  CashReferenceTransmissionChannel,
   CashSubscriptionReference,
   PlanId,
   SubscriptionMessage,
@@ -14,11 +21,14 @@ export interface CashRequestResult {
   duplicate: boolean;
 }
 
+/** Metadata returned to React. The generated code never crosses this boundary. */
 export interface IssuedCashReferenceResult {
   requestId: string;
-  reference: string;
+  referenceId: string;
   expiresAt: string;
   duplicate: boolean;
+  deliveryStatus: CashReferenceDeliveryStatus;
+  transmission: 'provider_required' | 'provider_confirmed';
 }
 
 export interface RedeemedCashReferenceResult {
@@ -28,25 +38,56 @@ export interface RedeemedCashReferenceResult {
   duplicate: boolean;
 }
 
+const SENSITIVE_PAYLOAD_KEYS = new Set([
+  'reference',
+  'code',
+  'activation_code',
+  'cash_reference',
+  'code_digest',
+  'request_digest',
+  'code_ciphertext',
+  'reference_hash',
+  'reference_ciphertext',
+]);
+
+function sanitizeJson(value: unknown, maskStandalone = true): unknown {
+  if (typeof value === 'string') return redactCashReferenceText(value, maskStandalone);
+  if (Array.isArray(value)) return value.map((entry) => sanitizeJson(entry, maskStandalone));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([key]) => !SENSITIVE_PAYLOAD_KEYS.has(key))
+        .map(([key, entry]) => [key, sanitizeJson(entry, maskStandalone)]),
+    );
+  }
+  return value;
+}
+
 function messageFromRow(row: Record<string, unknown>): SubscriptionMessage {
+  const kind = String(row.kind);
+  const title = String(row.title ?? '');
+  const body = String(row.body ?? '');
   return {
     id: String(row.id),
     requestId: String(row.request_id),
     ownerId: String(row.owner_id),
-    kind: String(row.kind),
-    title: String(row.title),
-    body: String(row.body),
-    payload: (row.payload && typeof row.payload === 'object' ? row.payload : {}) as Record<string, unknown>,
+    kind,
+    title: redactCashReferenceText(title),
+    body: redactCashReferenceText(body),
+    payload: (sanitizeJson(
+      row.payload && typeof row.payload === 'object' ? row.payload : {},
+    ) ?? {}) as Record<string, unknown>,
     createdAt: String(row.created_at),
   };
 }
 
 function referenceFromRow(row: Record<string, unknown>): CashSubscriptionReference {
+  const deliveryStatus = row.delivery_status;
+  const channel = row.transmission_channel;
   return {
     id: String(row.id),
     requestId: String(row.request_id),
     ownerId: String(row.owner_id),
-    reference: String(row.reference),
     requestedPlan: row.requested_plan as CashSubscriptionReference['requestedPlan'],
     amount: Number(row.amount),
     issuedBy: row.issued_by ? String(row.issued_by) : undefined,
@@ -54,6 +95,15 @@ function referenceFromRow(row: Record<string, unknown>): CashSubscriptionReferen
     expiresAt: String(row.expires_at),
     usedAt: row.used_at ? String(row.used_at) : undefined,
     revokedAt: row.revoked_at ? String(row.revoked_at) : undefined,
+    expiredAt: row.expired_at ? String(row.expired_at) : undefined,
+    deliveryStatus: ['generated', 'pending', 'communicated', 'not_transmitted'].includes(String(deliveryStatus))
+      ? deliveryStatus as CashReferenceDeliveryStatus
+      : 'pending',
+    transmittedAt: row.transmitted_at ? String(row.transmitted_at) : undefined,
+    transmissionChannel: ['sms', 'whatsapp', 'email'].includes(String(channel))
+      ? channel as CashReferenceTransmissionChannel
+      : undefined,
+    transmittedBy: row.transmitted_by ? String(row.transmitted_by) : undefined,
   };
 }
 
@@ -72,7 +122,62 @@ function requireClient(): NonNullable<typeof supabase> {
   return supabase;
 }
 
-/** Create a pending request. The database trigger creates the admin message atomically. */
+interface EdgeCashResponse {
+  ok?: boolean;
+  requestId?: string;
+  referenceId?: string;
+  expiresAt?: string;
+  duplicate?: boolean;
+  deliveryStatus?: CashReferenceDeliveryStatus;
+  transmission?: 'provider_required' | 'provider_confirmed';
+  error?: string;
+}
+
+async function invokeCashEdge(
+  action: 'issue' | 'transmit',
+  requestId: string,
+  channel?: CashReferenceTransmissionChannel,
+  note?: string,
+): Promise<EdgeCashResponse> {
+  const client = requireClient();
+  const body: Record<string, unknown> = {
+    action,
+    requestId,
+    note: note?.trim() || null,
+  };
+  // Issuance and delivery are separate operations. A channel is never needed
+  // (or accepted) when the Webmaster only confirms cash and issues a reference.
+  if (channel) body.channel = channel;
+  const { data, error } = await client.functions.invoke('cash-reference-transmission', { body });
+  if (error) throw rpcError(error, 'Le service serveur de transmission cash est indisponible.');
+  const result = (data && typeof data === 'object' ? data : {}) as EdgeCashResponse;
+  if (result.error) throw new Error(result.error);
+  if (result.ok !== true || typeof result.requestId !== 'string' || result.requestId !== requestId
+    || typeof result.referenceId !== 'string' || !isUuid(result.referenceId)
+    || typeof result.expiresAt !== 'string' || !result.expiresAt
+    || !['generated', 'pending', 'communicated', 'not_transmitted'].includes(String(result.deliveryStatus))
+    || !['provider_required', 'provider_confirmed'].includes(String(result.transmission))
+    || (action === 'transmit' && (!channel || result.transmission !== 'provider_confirmed'))
+    || (action === 'issue' && channel)
+    || (action === 'issue' && result.transmission === 'provider_confirmed'
+      && result.deliveryStatus !== 'communicated')) {
+    throw new Error('Le serveur n’a pas confirmé une opération cash valide. Aucun plan n’a été activé.');
+  }
+  return result;
+}
+
+function issuedResult(requestId: string, result: EdgeCashResponse): IssuedCashReferenceResult {
+  return {
+    requestId,
+    referenceId: result.referenceId!,
+    expiresAt: result.expiresAt!,
+    duplicate: Boolean(result.duplicate),
+    deliveryStatus: result.deliveryStatus!,
+    transmission: result.transmission!,
+  };
+}
+
+/** Create a pending request; the existing trigger creates durable Webmaster data. */
 export async function requestCashSubscription(
   plan: PaidPlan,
   localId: string,
@@ -105,36 +210,34 @@ export async function requestCashSubscription(
   };
 }
 
-/** Issue a reference without changing the owner's plan. */
+/**
+ * Issue through the server-only Edge Function. There is deliberately no SQL
+ * fallback returning a clear code to the browser.
+ */
+export async function confirmCashPaymentAndIssue(
+  requestId: string,
+  note?: string,
+): Promise<IssuedCashReferenceResult> {
+  return issuedResult(requestId, await invokeCashEdge('issue', requestId, undefined, note));
+}
+
+/** Backwards-compatible name; it has the same fail-closed server-only behavior. */
 export async function issueCashSubscriptionReference(
   requestId: string,
   note?: string,
 ): Promise<IssuedCashReferenceResult> {
-  const client = requireClient();
-  const { data, error } = await client.rpc('issue_cash_subscription_reference', {
-    p_request_id: requestId,
-    p_note: note?.trim() || null,
-  });
-  if (error) throw rpcError(error, 'Impossible d’émettre la référence.');
-  const result = data as {
-    reference?: string;
-    expires_at?: string;
-    request?: { id?: string };
-    duplicate?: boolean;
-  } | null;
-  if (!result?.reference || !/^\d{10}$/.test(result.reference) || !result.expires_at
-    || !result.request?.id || result.request.id !== requestId) {
-    throw new Error('Le serveur n’a pas retourné une référence valide pour cette demande.');
-  }
-  return {
-    requestId: result.request.id,
-    reference: result.reference,
-    expiresAt: result.expires_at,
-    duplicate: Boolean(result.duplicate),
-  };
+  return confirmCashPaymentAndIssue(requestId, note);
 }
 
-/** Redeem a reference as the authenticated owner; only this RPC can activate the plan. */
+/** Send through a configured provider. Provider success is required before communicating it. */
+export async function transmitCashReference(
+  requestId: string,
+  channel: CashReferenceTransmissionChannel,
+): Promise<IssuedCashReferenceResult> {
+  return issuedResult(requestId, await invokeCashEdge('transmit', requestId, channel));
+}
+
+/** Redeem a reference as the authenticated owner; only PostgreSQL can activate the plan. */
 export async function redeemCashSubscriptionReference(
   value: string,
 ): Promise<RedeemedCashReferenceResult> {
@@ -148,14 +251,17 @@ export async function redeemCashSubscriptionReference(
   });
   if (error) throw rpcError(error, 'Référence invalide, expirée ou déjà utilisée.');
   const result = data as {
+    ok?: boolean;
+    message?: string;
     request_id?: string;
     plan?: PaidPlan;
     activated_at?: string;
     duplicate?: boolean;
   } | null;
+  if (result?.ok === false) throw new Error(result.message || 'La référence n’a pas pu être validée.');
   if (!result?.request_id || !isUuid(result.request_id) || !result.plan || !result.activated_at
     || (result.plan !== 'starter' && result.plan !== 'pro')) {
-    throw new Error('La réponse de activation est incomplète. Actualisez l’onglet Abonnement.');
+    throw new Error('La réponse d’activation est incomplète. Actualisez l’onglet Abonnement.');
   }
   return {
     requestId: result.request_id,
@@ -165,20 +271,13 @@ export async function redeemCashSubscriptionReference(
   };
 }
 
-export async function revokeCashSubscriptionReference(
-  referenceId: string,
-): Promise<void> {
+export async function revokeCashSubscriptionReference(referenceId: string): Promise<void> {
   const client = requireClient();
-  const { error } = await client.rpc('revoke_cash_subscription_reference', {
-    p_reference_id: referenceId,
-  });
+  const { error } = await client.rpc('revoke_cash_subscription_reference', { p_reference_id: referenceId });
   if (error) throw rpcError(error, 'Impossible de révoquer la référence.');
 }
 
-export async function rejectCashSubscriptionRequest(
-  requestId: string,
-  note?: string,
-): Promise<void> {
+export async function rejectCashSubscriptionRequest(requestId: string, note?: string): Promise<void> {
   const client = requireClient();
   const { error } = await client.rpc('reject_cash_subscription_request', {
     p_request_id: requestId,
@@ -212,18 +311,17 @@ export async function fetchSubscriptionMessages(): Promise<SubscriptionMessage[]
   return (data ?? []).map((row) => messageFromRow(row as unknown as Record<string, unknown>));
 }
 
-/** RLS returns rows only for a superadmin; the owner never reads this table directly. */
+/** Admin metadata only; protected columns are never selected by the browser. */
 export async function fetchCashSubscriptionReferences(): Promise<CashSubscriptionReference[]> {
   const client = requireClient();
-  const { data, error } = await client
-    .from('cash_subscription_references')
-    .select('id, request_id, owner_id, reference, requested_plan, amount, issued_by, issued_at, expires_at, used_at, revoked_at')
-    .order('issued_at', { ascending: false });
+  const { data, error } = await client.rpc('list_cash_subscription_references');
   if (error) throw rpcError(error, 'Impossible de charger les références d’activation.');
-  return (data ?? []).map((row) => referenceFromRow(row as unknown as Record<string, unknown>));
+  const payload = data as { references?: unknown } | unknown[] | null;
+  const rows = Array.isArray(payload) ? payload : payload?.references;
+  if (!Array.isArray(rows)) throw new Error('La liste des références serveur est invalide.');
+  return rows.map((row) => referenceFromRow(row as Record<string, unknown>));
 }
 
-/** Useful for tests and callers that need to verify the authenticated profile before an admin action. */
 export function isSuperAdminUser(user: UserAccount | null | undefined): boolean {
   return user?.role === 'super_admin';
 }

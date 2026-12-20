@@ -47,6 +47,7 @@ import type {
   FleetAccount,
   FleetInvoice,
   CashSubscriptionReference,
+  CashReferenceTransmissionChannel,
   SubscriptionMessage,
 } from './types';
 import {
@@ -87,10 +88,11 @@ import {
 import {
   fetchCashSubscriptionReferences,
   fetchSubscriptionMessages,
-  issueCashSubscriptionReference,
+  confirmCashPaymentAndIssue,
   rejectCashSubscriptionRequest,
   requestCashSubscription,
   redeemCashSubscriptionReference,
+  transmitCashReference,
   revokeCashSubscriptionReference,
   reviewNonCashSubscriptionRequest,
 } from './store/cashSubscriptionRepository';
@@ -614,10 +616,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const sessionUser = selectAuthProfile(appState);
   const currentUser = sessionUser;
   const cashWorkflowQueriesEnabled = isSupabaseConfigured && offlineSync.isOnline && Boolean(currentUserId);
+  const canReadCashMessages = currentUser?.role === 'owner' || currentUser?.role === 'super_admin';
   const subscriptionMessagesQuery = useServerQuery<SubscriptionMessage[]>({
     queryKey: ['cash-subscription-messages', currentUserId],
     queryFn: fetchSubscriptionMessages,
-    enabled: cashWorkflowQueriesEnabled,
+    enabled: cashWorkflowQueriesEnabled && canReadCashMessages,
   });
   const cashReferencesQuery = useServerQuery<CashSubscriptionReference[]>({
     queryKey: ['cash-subscription-references', currentUserId],
@@ -630,11 +633,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   // Realtime request changes should also refresh the durable workflow inbox/reference list.
   useEffect(() => {
     if (!cashWorkflowQueriesEnabled || !currentUserId) return;
-    void queryClient.invalidateQueries({ queryKey: ['cash-subscription-messages', currentUserId] });
+    if (canReadCashMessages) {
+      void queryClient.invalidateQueries({ queryKey: ['cash-subscription-messages', currentUserId] });
+    }
     if (currentUser?.role === 'super_admin') {
       void queryClient.invalidateQueries({ queryKey: ['cash-subscription-references', currentUserId] });
     }
-  }, [cashWorkflowQueriesEnabled, currentUserId, currentUser?.role, db.subscriptionRequests, queryClient]);
+  }, [cashWorkflowQueriesEnabled, canReadCashMessages, currentUserId, currentUser?.role, db.subscriptionRequests, queryClient]);
 
   useEffect(() => {
     if (currentUser?.plan === 'pro') setSelectedOffer('starter');
@@ -1983,7 +1988,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     }
   };
 
-  async function handleIssueCashReference(requestId: string, note: string): Promise<string | null> {
+  async function handleIssueCashReference(requestId: string, note: string): Promise<void> {
     if (currentUser?.role !== 'super_admin') throw new Error('Accès réservé au webmaster.');
     const request = db.subscriptionRequests.find((item) => item.id === requestId);
     if (!request || !isCashSubscriptionRequest(request)) throw new Error('Demande espèces introuvable.');
@@ -1991,25 +1996,39 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       throw new Error('L’émission de la référence nécessite une connexion et une session webmaster.');
     }
     try {
-      const result = await issueCashSubscriptionReference(requestId, note);
+      const result = await confirmCashPaymentAndIssue(requestId, note);
       replaceDatabaseWithoutQueue((previous) => ({
         ...previous,
         subscriptionRequests: previous.subscriptionRequests.map((item) => item.id === requestId
           ? { ...item, reviewedAt: new Date().toISOString(), adminNote: note || item.adminNote }
           : item),
       }));
-      try { await refreshCashWorkflow(); } catch { /* The issued reference is still returned to the admin. */ }
+      try { await refreshCashWorkflow(); } catch { /* Realtime/manual sync will reconcile. */ }
       fireToast(
-        result.duplicate ? 'Référence déjà active' : 'Référence émise',
-        `Communiquez le code ${result.reference} au owner. Le plan n’est pas encore activé.`,
+        result.duplicate ? 'Référence déjà active' : 'Encaissement confirmé, référence protégée',
+        result.deliveryStatus === 'communicated'
+          ? 'La transmission provider existe déjà. Le plan reste en attente de la saisie Owner.'
+          : 'Le code n’est pas affiché dans React. Choisissez SMS, WhatsApp ou e-mail pour le transmettre.',
         'success'
       );
-      return result.reference;
     } catch (error) {
       fireToast('Référence non émise', error instanceof Error ? error.message : 'Impossible d’émettre la référence.', 'warning');
       throw error;
     }
   };
+
+  async function handleTransmitCashReference(
+    requestId: string,
+    channel: CashReferenceTransmissionChannel,
+  ): Promise<void> {
+    if (currentUser?.role !== 'super_admin') throw new Error('Accès réservé au webmaster.');
+    if (!isSupabaseConfigured || !offlineSync.isOnline) {
+      throw new Error('La transmission nécessite une connexion et une session webmaster.');
+    }
+    await transmitCashReference(requestId, channel);
+    try { await refreshCashWorkflow(); } catch { /* Realtime/manual sync will reconcile. */ }
+    fireToast('Transmission confirmée par le provider', 'Le statut a été enregistré sans journaliser le code.', 'success');
+  }
 
   async function handleRevokeCashReference(referenceId: string): Promise<void> {
     if (currentUser?.role !== 'super_admin') throw new Error('Accès réservé au webmaster.');
@@ -2116,6 +2135,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               cashOnly={CASH_ONLY_PAYMENTS}
               onRejectRequest={handleRejectSubscriptionRequest}
               onIssueReference={handleIssueCashReference}
+              onTransmitReference={handleTransmitCashReference}
               onRevokeReference={handleRevokeCashReference}
               onUpdatePassword={handleWebmasterPasswordChange}
               messages={subscriptionMessages}

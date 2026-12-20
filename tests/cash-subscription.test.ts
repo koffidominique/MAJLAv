@@ -6,6 +6,7 @@ import {
   isValidCashReference,
   normalizeCashReference,
   planPrice,
+  redactCashReferenceText,
 } from '../src/lib/cashSubscriptionUtils.ts';
 import { diffDatabases } from '../src/store/databaseDiff.ts';
 import { createWaveCheckout } from '../src/lib/wave.ts';
@@ -43,6 +44,17 @@ test('cash subscription: references are exactly ten digits', () => {
   assert.equal(isValidCashReference('04829173650'), false);
   assert.equal(isValidCashReference('048291736A'), false);
   assert.equal(isValidCashReference(''), false);
+  assert.equal(redactCashReferenceText('Code 0123456789'), 'Code [code masqué]');
+  assert.equal(redactCashReferenceText('0123456789'), '[code masqué]');
+  assert.equal(redactCashReferenceText('Téléphone 0700000000', false), 'Téléphone 0700000000');
+  assert.equal(
+    redactCashReferenceText('Référence CSH-0123456789ABCDEF0123456789ABCDEF'),
+    'Référence CSH-0123456789ABCDEF0123456789ABCDEF',
+  );
+  assert.equal(
+    redactCashReferenceText('reference_id=12345678-1234-1234-1234-0123456789AB'),
+    'reference_id=12345678-1234-1234-1234-0123456789AB',
+  );
   assert.equal(planPrice('starter'), 10000);
   assert.equal(planPrice('pro'), 25000);
 });

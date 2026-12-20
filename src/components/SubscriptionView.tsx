@@ -440,7 +440,7 @@ export function SubscriptionView({
                       : referenceExpired
                         ? 'Référence expirée · demandez-en une nouvelle'
                         : referenceIssued
-                          ? 'Référence remise · saisissez le code'
+                          ? 'Référence émise · code à recevoir par le provider'
                           : 'En attente du webmaster';
               return (
               <div key={req.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5">
