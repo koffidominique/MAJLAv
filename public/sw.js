@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lavepro-ci-shell-v4';
+const CACHE_NAME = 'lavepro-ci-shell-v5';
 const MANIFEST_URL = '/manifest.webmanifest';
 const STATIC_ASSETS = [
   '/',
@@ -102,13 +102,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: network-first, falling back to cached shell when offline
+  // Navigation requests: always revalidate the shell when the network is
+  // available. Only a network failure may fall back to the cached shell.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          if (response.ok && !response.redirected) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          }
           return response;
         })
         .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
@@ -116,12 +119,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets & Google Fonts: stale-while-revalidate
+  // A hashed asset must never be served from an old cache while the network
+  // is available. This prevents a previous React bundle from calling the
+  // retired cash RPC after a deployment. The cached copy is only an offline
+  // fallback, and HTML responses are never stored as JavaScript assets.
   const isSameOrigin = url.origin === self.location.origin;
   const isGoogleFont =
     url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
 
-  if (isSameOrigin || isGoogleFont) {
+  if (isSameOrigin) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        try {
+          const response = await fetch(request, { cache: 'no-cache' });
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (response.status === 200 && !contentType.includes('text/html')) {
+            await cache.put(request, response.clone()).catch(() => undefined);
+          }
+          return response;
+        } catch (error) {
+          const cached = await cache.match(request);
+          if (cached) return cached;
+          throw error;
+        }
+      })
+    );
+    return;
+  }
+
+  // Google Fonts can remain stale-while-revalidate; they are not application code.
+  if (isGoogleFont) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
