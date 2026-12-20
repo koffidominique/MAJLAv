@@ -14,7 +14,7 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 | 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ✅ fait |
 | 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ✅ fait |
 | 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ✅ fait |
-| 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ⬜ |
+| 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ✅ fait |
 | 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ⬜ |
 
 ## 2. Règles en vigueur (non négociables)
@@ -132,6 +132,26 @@ Points de vigilance :
     imports inutilisés purgés ; `package-lock.json` inchangé.
   - Les lazy des vues/modales se déplacent dans les composants qui les rendent (chunks
     identiques, `React.lazy` conservé).
+- **Lot 5** (2026-12-20) : ✅ `AppContent` est un coordinateur léger.
+  - Nouveau fichier `src/components/PublicFallbacks.tsx` (230 l.) : `FallbackFrame`
+    (MotionConfig + Suspense + PowerUpToast, chrome commun) + 8 écrans de repli :
+    `ResetPasswordFallback`, `EmailVerificationFallback`, `ManagerInviteFallback`,
+    `LegalFallback`, `LandingFallback`, `AuthFallback`, `WebmasterFallback`,
+    `OnboardingFallback`. Les 8 lazy associés (AuthScreen, ResetPasswordView,
+    EmailVerificationView, ManagerInviteView, LegalView, LandingPage, WebmasterGate,
+    OnboardingWizard) y déménagent ; App ne garde que le lazy `SuperAdminWorkspace`.
+  - Renommages de props documentés (JSX identique sinon) : `inviteToken` → `token`,
+    `legalSection` → `initialSection`, et les fermetures `initialMode` / `onBack` /
+    `onBackToClient` calculées au point d'appel.
+  - Imports purgés (10) : `Suspense`, `MotionConfig`, `PowerUpToast`,
+    `AppChunkFallback`, `saveSessionToIDB`, `isUuid`, `signOutFromSupabase`,
+    `useServerQuery`, `erpQueryKeys`, `buildNotifications`.
+  - `App.tsx` : 931 → **893 lignes** (−45 % face au baseline 1 619). Structure finale :
+    état/sélecteurs → bridge → 6 hooks techniques → permissions → notifications →
+    16 hooks de domaine → replis publics → shells webmaster/owner → gardes.
+  - Vérifications : tsc 0 ; 77/77 tests ; build OK ; 7/7 JSX de repli comparés
+    identiques (normalisés).
+
 - **Lot 4** (2026-12-20) : ✅ audit de couverture des actions métier — aucune extraction
   supplémentaire nécessaire. `grep "const handle"` dans `App.tsx` : **0 handler défini localement** ;
   aucun appel `.rpc(` / `supabase.*` ni `appActions.update*()` exécuté dans le composant (les

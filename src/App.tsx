@@ -1,13 +1,12 @@
-import { lazy, Suspense, useCallback, useRef } from 'react';
+import { lazy, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { MotionConfig } from 'framer-motion';
+
 import type {
   PowerUpEvent,
 } from './types';
 import { CASH_ONLY_PAYMENTS, PLANS } from './constants';
 import { loadSessionUserId } from './store/erpStore';
-import { saveSessionToIDB } from './store/offlineDb';
-import { isUuid } from './store/entityMapper';
+
 import { useDatabaseSyncBridge } from './hooks/useDatabaseSyncBridge';
 import { useAuthActions } from './hooks/useAuthActions';
 import { useOnboardingAction } from './hooks/useOnboardingAction';
@@ -25,27 +24,34 @@ import { useFleetActions } from './hooks/useFleetActions';
 import { useSupportActions } from './hooks/useSupportActions';
 import { useWebmasterAdminActions } from './hooks/useWebmasterAdminActions';
 import { isSupabaseConfigured } from './lib/supabase';
-import {
-} from './store/cashSubscriptionRepository';
 import { generateId } from './utils/format';
-import { signOutFromSupabase } from './store/supabaseRepository';
+
 import { usePermissions } from './hooks/usePermissions';
-import { useServerQuery } from './hooks/useServerQuery';
+
 import { useLiveClock } from './hooks/useLiveClock';
 import { useAutoDismissToast } from './hooks/useAutoDismissToast';
 import { useSessionStorageListener } from './hooks/useSessionStorageListener';
 import { useSubscriptionWorkflowQueries } from './hooks/useSubscriptionWorkflowQueries';
 import { useTicketServerPaging } from './hooks/useTicketServerPaging';
 import { useOwnerNotifications } from './hooks/useOwnerNotifications';
-import { erpQueryKeys } from './lib/queryKeys';
+
 import { type SuperAdminTab } from './components/SuperAdminWorkspace';
-import { PowerUpToast } from './components/PowerUpToast';
-import { AppChunkFallback } from './components/AppChunkFallback';
+
 import { OwnerLayout } from './components/OwnerLayout';
 import { OwnerPageRenderer } from './components/OwnerPageRenderer';
 import { WebmasterLayout } from './components/WebmasterLayout';
 import { AppModals } from './components/AppModals';
-import { buildNotifications } from './lib/p2';
+import {
+  AuthFallback,
+  EmailVerificationFallback,
+  LandingFallback,
+  LegalFallback,
+  ManagerInviteFallback,
+  OnboardingFallback,
+  ResetPasswordFallback,
+  WebmasterFallback,
+} from './components/PublicFallbacks';
+
 import {
   AppStoreProvider,
   selectActiveStationForUser,
@@ -81,15 +87,7 @@ import {
   type WebmasterTab,
 } from './router';
 
-const AuthScreen = lazy(() => import('./components/AuthScreen').then((module) => ({ default: module.AuthScreen })));
-const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then((module) => ({ default: module.OnboardingWizard })));
-const WebmasterGate = lazy(() => import('./components/WebmasterGate').then((module) => ({ default: module.WebmasterGate })));
-const ManagerInviteView = lazy(() => import('./components/ManagerInviteView').then((module) => ({ default: module.ManagerInviteView })));
 const SuperAdminWorkspace = lazy(() => import('./components/SuperAdminWorkspace').then((module) => ({ default: module.SuperAdminWorkspace })));
-const LandingPage = lazy(() => import('./components/LandingPage').then((module) => ({ default: module.LandingPage })));
-const LegalView = lazy(() => import('./components/LegalView').then((module) => ({ default: module.LegalView })));
-const ResetPasswordView = lazy(() => import('./components/ResetPasswordView').then((module) => ({ default: module.ResetPasswordView })));
-const EmailVerificationView = lazy(() => import('./components/EmailVerificationView').then((module) => ({ default: module.EmailVerificationView })));
 
 const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   console: 'dashboard',
@@ -101,7 +99,6 @@ const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   access: 'access',
   password: 'password',
 };
-
 
 export default function App(props: { initialAuthError?: string | null }) {
   const initialUserId = import.meta.env.DEV && !isSupabaseConfigured ? loadSessionUserId() : null;
@@ -527,56 +524,44 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   if (isResetPasswordRoute) {
     return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <ResetPasswordView
-            supabaseConfigured={isSupabaseConfigured}
-            initialError={initialAuthError}
-            onReset={handleResetPassword}
-            onRequestReset={handleForgotPassword}
-            onBack={() => void handleAuthBack()}
-          />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
+      <ResetPasswordFallback
+        initialAuthError={initialAuthError}
+        handleResetPassword={handleResetPassword}
+        handleForgotPassword={handleForgotPassword}
+        handleAuthBack={handleAuthBack}
+        toast={toast}
+        setToast={setToast}
+      />
     );
   }
 
   if (isEmailVerificationRoute) {
     return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <EmailVerificationView
-            supabaseConfigured={isSupabaseConfigured}
-            initialError={initialAuthError}
-            onVerified={handleEmailVerified}
-            onResend={handleResendVerification}
-            onBack={() => void handleAuthBack()}
-          />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
+      <EmailVerificationFallback
+        initialAuthError={initialAuthError}
+        handleEmailVerified={handleEmailVerified}
+        handleResendVerification={handleResendVerification}
+        handleAuthBack={handleAuthBack}
+        toast={toast}
+        setToast={setToast}
+      />
     );
   }
 
   if (inviteToken) {
     return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <ManagerInviteView
-            token={inviteToken}
-            db={db}
-            currentUser={currentUser}
-            supabaseConfigured={isSupabaseConfigured}
-            initialError={initialAuthError}
-            onRequestMagicLink={handleRequestInviteMagicLink}
-            onAcceptRemote={handleAcceptRemoteInvite}
-            onAcceptLocal={handleAcceptLocalInvite}
-            onBack={() => navigate('/')}
-          />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
+      <ManagerInviteFallback
+        token={inviteToken}
+        db={db}
+        currentUser={currentUser}
+        initialAuthError={initialAuthError}
+        handleRequestInviteMagicLink={handleRequestInviteMagicLink}
+        handleAcceptRemoteInvite={handleAcceptRemoteInvite}
+        handleAcceptLocalInvite={handleAcceptLocalInvite}
+        onBack={() => navigate('/')}
+        toast={toast}
+        setToast={setToast}
+      />
     );
   }
 
@@ -584,60 +569,43 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const legalSection = location.route.name === 'legal' ? location.route.section : null;
   if (legalSection) {
     return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <LegalView
-            initialSection={legalSection}
-            onBack={() => navigate('/')}
-          />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
+      <LegalFallback
+        initialSection={legalSection}
+        onBack={() => navigate('/')}
+        toast={toast}
+        setToast={setToast}
+      />
     );
   }
 
   // The logged-out home page is a real public storefront. Authentication and
   // registration keep their dedicated routes and callbacks.
   if (!currentUser && location.route.name === 'home') {
-    return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <LandingPage />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
-    );
+    return <LandingFallback toast={toast} setToast={setToast} />;
   }
 
   const renderAuthFallback = () => (
-    <MotionConfig reducedMotion="user">
-      <Suspense fallback={<AppChunkFallback />}>
-        <AuthScreen
-          users={db.users}
-          initialMode={location.route.name === 'login' ? 'login' : 'register'}
-          initialError={initialAuthError}
-          onLogin={handleLogin}
-          onQuickLogin={handleQuickLogin}
-          onRegister={handleRegister}
-          onForgotPassword={handleForgotPassword}
-          onResendVerification={handleResendVerification}
-          allowDemo={import.meta.env.DEV && !isSupabaseConfigured}
-        />
-      </Suspense>
-      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-    </MotionConfig>
+    <AuthFallback
+      db={db}
+      initialMode={location.route.name === 'login' ? 'login' : 'register'}
+      initialAuthError={initialAuthError}
+      handleLogin={handleLogin}
+      handleQuickLogin={handleQuickLogin}
+      handleRegister={handleRegister}
+      handleForgotPassword={handleForgotPassword}
+      handleResendVerification={handleResendVerification}
+      toast={toast}
+      setToast={setToast}
+    />
   );
 
   const renderWebmasterFallback = () => (
-    <MotionConfig reducedMotion="user">
-      <Suspense fallback={<AppChunkFallback />}>
-        <WebmasterGate
-          onLogin={handleWebmasterLogin}
-          onBackToClient={() => navigate('/')}
-        />
-      </Suspense>
-      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-    </MotionConfig>
+    <WebmasterFallback
+      handleWebmasterLogin={handleWebmasterLogin}
+      onBackToClient={() => navigate('/')}
+      toast={toast}
+      setToast={setToast}
+    />
   );
 
   if (location.route.name === 'webmaster' && !currentUser) {
@@ -714,7 +682,6 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     setTicketRefreshKey((key) => key + 1);
     void offlineSync.syncNow(true).catch(() => undefined);
   };
-
 
   return (
     <OwnerLayout
@@ -868,20 +835,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   );
   }
 
-  const renderOnboardingFallback = () => {
-    return (
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<AppChunkFallback />}>
-          <OnboardingWizard
-            user={currentUser}
-            onComplete={handleCompleteOnboarding}
-            onLogout={handleLogout}
-          />
-        </Suspense>
-        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
-      </MotionConfig>
-    );
-  };
+  const renderOnboardingFallback = () => (
+    <OnboardingFallback
+      currentUser={currentUser}
+      handleCompleteOnboarding={handleCompleteOnboarding}
+      handleLogout={handleLogout}
+      toast={toast}
+      setToast={setToast}
+    />
+  );
 
   if (location.route.name === 'webmaster') {
     return (
