@@ -1,0 +1,119 @@
+# Refactor d'AppContent par lots — état de référence et suivi
+
+> Document de référence (Lot 1). Toute évolution de refactor s'appuie sur l'état décrit ici
+> et sur la procédure de vérification ci-dessous. Ce document est mis à jour à chaque lot.
+
+## 1. Objectif
+
+Alléger `src/App.tsx` (1 619 lignes au démarrage) par extractions successives, **sans aucune
+modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
+
+| Lot | Contenu | Statut |
+|-----|---------|--------|
+| 1 | Préparation et référence fonctionnelle (ce document, baseline, cartographie) | ✅ fait |
+| 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ⬜ |
+| 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ⬜ |
+| 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ⬜ |
+| 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ⬜ |
+| 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ⬜ |
+
+## 2. Règles en vigueur (non négociables)
+
+1. **Aucune modification fonctionnelle** : règles métier, validations, permissions, calculs,
+   messages et parcours utilisateurs restent strictement identiques. Les blocs extraits doivent
+   être des recopies textuelles des JSX/logique existants.
+2. **Transactions financières préservées** : appels RPC, clés d'idempotence, contrôles de
+   doublons, écritures d'audit, ordre des opérations intacts.
+3. **Mode hors ligne préservé** : IndexedDB, file de synchronisation, fusion de données,
+   canaux Realtime non modifiés.
+4. **Store existant conservé** : `useAppStore`, `useAppActions`, sélecteurs, mises à jour
+   par domaine.
+5. **Chargement paresseux conservé** : `React.lazy`, `Suspense`, chunks à la demande.
+6. **Règles React respectées** : hooks uniquement au niveau supérieur, jamais dans des
+   conditions ni dans des fonctions de rendu ordinaires (`renderOwnerShell` et
+   `renderWebmasterShell` sont des fonctions de rendu appelées conditionnellement — elles ne
+   doivent contenir **aucun hook**).
+7. **Pas de nouvel « usine » central** : pas de `AppRuntime.tsx` géant, pas d'objet de
+   dépendances « toute l'application » passé aux hooks extraits. Les composants extraits
+   reçoivent des props **explicites et typées**, limitées à ce qu'ils rendent.
+8. **Ordre strict des lots** : chaque lot est compilé et vérifié (`lint` + 14 suites de tests +
+   `build`) avant de passer au suivant, puis committé sur la branche de session
+   `arena/94398dd7-majlav` (jamais une autre branche).
+
+## 3. État de référence (baseline Lot 1)
+
+Mesuré le 2026-12-20 sur `arena/94398dd7-majlav` (base `098ba09`, merge de la PR #1) :
+
+- `npm run lint` (`tsc --noEmit`) : **0 erreur**
+- `npm run test:*` (14 suites) : **79 tests, 0 échec**
+- `npm run build` : **OK**
+- `src/App.tsx` : **1 619 lignes**
+- Arbre de travail propre.
+
+### 3.1 Structure de `src/App.tsx` au démarrage (bornes 1-based)
+
+| Section | Lignes |
+|---------|--------|
+| Imports (lazys + librairies + composants) | 1–62 |
+| Module scope (lazy views/modals, constantes, utilitaires `saveSessionToIDB`/`loadSessionUserId`/`SESSION_KEY`/`isUuid`/`generateId`/`buildNotifications`/`fetchSupabaseTicketPage`/`signOutFromSupabase`/`cacheCashSubscriptionFetch`) | 64–168 |
+| `AppContent` : débuts, sélecteurs store, bridge `useDatabaseSyncBridge` | 170–261 |
+| Effets & sélecteurs de requête : horloge, toast auto-dismiss, listener storage/session, requêtes d'abonnement (+ invalidation), effet `selectedOffer`, pagination serveur des tickets | 263–384 |
+| `usePermissions` | 386–397 |
+| `notifications` (dérivé `buildNotifications`) | 395 |
+| Actions métier (hooks de domaine Phase 1) : auth 410 · onboarding 425 · caisse 436 · settings 451 · équipe 477 · abonnement 494 · ticket 519 · bay 547 · fidélité 561 · tâche 573 · inventaire 586 · flotte 598 · support 612 · admin webmaster 627 · invitations 637 | 399–643 |
+| Réf. `inFlightFinanceRef` (caisse + ticket) | 645–649 |
+| Early returns (non connecté, vérification e-mail, reset mot de passe, invitations, mentions) | 661–743 |
+| `renderAuthFallback` / `renderWebmasterFallback` / gardes webmaster | 745–785 |
+| `renderWebmasterShell` (chrome + `SuperAdminWorkspace` + toast) | 787–875 |
+| `renderOwnerShell` : état d'écran + retry | 877–899 |
+| `navItems` | 901–917 |
+| Shell owner JSX : racine MotionConfig, sidebar desktop, drawer mobile, header, barres offline/essai, `<main>` + vues, `UrgentTasksStack`, `MobileBottomNav`, `Suspense` + 4 modales, `PowerUpToast` | 919–1557 |
+| `renderOnboardingFallback` | 1559–1574 |
+| Gardes finaux (webmaster, onboarding) | 1576–1617 |
+
+### 3.2 Hooks de domaine extraits en Phase 1 (inchangés par les lots 2–5)
+
+`src/hooks/` : `useAuthActions`, `useOnboardingAction`, `useCashActions`, `useSettingsActions`,
+`useTeamActions`, `useSubscriptionActions`, `useTicketActions`, `useBayActions`,
+`useLoyaltyActions`, `useTaskActions`, `useInventoryActions`, `useFleetActions`,
+`useSupportActions`, `useWebmasterAdminActions`, `useInvitesActions`, `useDatabaseSyncBridge`
+(+ `appDeps.ts`, `useOfflineSync`, `useIdbHydration`, `useServerQuery`, `useNotifications` —
+ce dernier est la synchronisation des **notifications push**, à ne pas confondre avec la valeur
+dérivée `notifications` de l'écran owner).
+
+### 3.3 Ordre d'appel des hooks dans `AppContent` (à préserver lot 3)
+
+`useAppStore` ×6 → `useAppActions` → `erpQueryKeys` → `useOfflineSync` → `useIdbHydration` →
+`useDatabaseSyncBridge` → (Lot 3 : horloge, toast, listener storage/session, requêtes
+d'abonnement, pagination tickets) → `usePermissions` → 16 hooks d'actions (ordre ci-dessus) →
+`useServerQuery` pour le plan. Aucun hook n'est ajouté/supprimé conditionnellement.
+
+## 4. Procédure de vérification (chaque lot)
+
+```bash
+npm run lint                      # tsc --noEmit, 0 erreur
+for t in p1 edge cash financial:rpc financial:calc reports validation exports \
+         fleet mapper routing offline cash:postgres financial:postgres; do
+  npm run test:$t || echo "ECHEC $t"
+done                              # 79 tests, 0 échec
+npm run build                     # OK
+git diff --stat                   # périmètre attendu seulement
+git commit -m "refactor(app): <lot> ..."
+```
+
+Points de vigilance :
+- Un échec d'installation (`node_modules` absent) fausse les comptes : vérifier que `tsc`
+  s'exécute réellement avant de conclure « 0 erreur ».
+- Après chaque extraction, comparer le JSX déplacé au JSX d'origine (recopie textuelle,
+  seuls les identifiants deviennent des props).
+- `renderOwnerShell` / `renderWebmasterShell` restent des fonctions de rendu sans hooks.
+
+## 5. Journal d'avancement
+
+- **Lot 1** (2026-12-20) : baseline verte (tsc 0, 79/79, build OK, App.tsx 1 619 lignes),
+  cartographie des sections et des dépendances, présent document.
+- **Lot 2** : _(à faire)_
+- **Lot 3** : _(à faire)_
+- **Lot 4** : _(à faire)_
+- **Lot 5** : _(à faire)_
+- **Lot 6** : _(à faire)_
