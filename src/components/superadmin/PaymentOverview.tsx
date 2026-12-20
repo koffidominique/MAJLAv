@@ -88,7 +88,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
             const state = reference.revokedAt ? 'Révoquée' : reference.usedAt ? 'Utilisée' : expired ? 'Expirée' : 'Active';
             return (
               <div key={reference.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
-                <div className="min-w-0 flex-1"><p className="font-mono text-sm font-bold tracking-[0.12em] text-slate-900">{reference.reference}</p><p className="mt-1 text-xs text-slate-500">{user?.fullName ?? reference.ownerId} · {formatFCFA(reference.amount)} · expire le {formatDateTime(reference.expiresAt)}</p></div>
+                <div className="min-w-0 flex-1"><p className="font-mono text-xs font-bold text-slate-900">{reference.id}</p><p className="mt-1 text-xs text-slate-500">{user?.fullName ?? reference.ownerId} · {formatFCFA(reference.amount)} · expire le {formatDateTime(reference.expiresAt)} · {reference.deliveryStatus === 'communicated' ? 'transmission provider confirmée' : 'transmission provider à confirmer'}</p></div>
                 <Badge tone={state === 'Active' ? 'emerald' : state === 'Utilisée' ? 'sky' : 'rose'}>{state}</Badge>
               </div>
             );

@@ -11,13 +11,13 @@ import {
   Wallet,
   RotateCcw,
   KeyRound,
-  Copy,
   MessageSquareText,
 } from 'lucide-react';
 import type {
   AccountStatus,
   AuditEntry,
   CashSubscriptionReference,
+  CashReferenceTransmissionChannel,
   Station,
   SubscriptionMessage,
   SubscriptionRequest,
@@ -51,7 +51,8 @@ export interface SuperAdminViewProps {
   currentUser?: UserAccount;
   cashOnly?: boolean;
   onRejectRequest: (requestId: string, note: string) => Promise<void>;
-  onIssueReference: (requestId: string, note: string) => Promise<string | null>;
+  onIssueReference: (requestId: string, note: string) => Promise<void>;
+  onTransmitReference: (requestId: string, channel: CashReferenceTransmissionChannel) => Promise<void>;
   onRevokeReference: (referenceId: string) => Promise<void>;
   onUpdatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   messages?: SubscriptionMessage[];
@@ -75,6 +76,7 @@ export function SuperAdminView({
   cashOnly = false,
   onRejectRequest,
   onIssueReference,
+  onTransmitReference,
   onRevokeReference,
   onUpdatePassword,
   messages = [],
@@ -91,7 +93,7 @@ export function SuperAdminView({
   const [replyBody, setReplyBody] = useState('');
   const [issuingRequestId, setIssuingRequestId] = useState<string | null>(null);
   const [revokingReferenceId, setRevokingReferenceId] = useState<string | null>(null);
-  const [issuedReferences, setIssuedReferences] = useState<Record<string, string>>({});
+  const [transmittingRequestId, setTransmittingRequestId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
 
   const owners = users.filter((u) => u.role === 'owner');
@@ -116,9 +118,7 @@ export function SuperAdminView({
     setIssuingRequestId(requestId);
     setActionError('');
     try {
-      const reference = await onIssueReference(requestId, adminNote[requestId] ?? '');
-      if (reference) setIssuedReferences((previous) => ({ ...previous, [requestId]: reference }));
-      else setActionError('La référence n’a pas pu être émise. Vérifiez la demande et réessayez.');
+      await onIssueReference(requestId, adminNote[requestId] ?? '');
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : 'La référence n’a pas pu être émise.');
     } finally {
@@ -131,11 +131,6 @@ export function SuperAdminView({
     setActionError('');
     try {
       await onRevokeReference(reference.id);
-      setIssuedReferences((previous) => {
-        const next = { ...previous };
-        delete next[reference.requestId];
-        return next;
-      });
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : 'La référence n’a pas pu être révoquée.');
     } finally {
@@ -152,12 +147,15 @@ export function SuperAdminView({
     }
   };
 
-  const copyReference = async (reference: string) => {
+  const handleTransmit = async (requestId: string, channel: CashReferenceTransmissionChannel) => {
+    setTransmittingRequestId(requestId);
+    setActionError('');
     try {
-      await navigator.clipboard.writeText(reference);
-      setActionError('');
-    } catch {
-      setActionError(`Copiez manuellement la référence ${reference}.`);
+      await onTransmitReference(requestId, channel);
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'La transmission n’a pas pu être confirmée.');
+    } finally {
+      setTransmittingRequestId(null);
     }
   };
 
@@ -297,14 +295,13 @@ export function SuperAdminView({
                   const requestMessages = messages.filter((message) => message.requestId === req.id);
                   const activeReference = cashReferences.find((reference) =>
                     reference.requestId === req.id
-                    && !reference.usedAt && !reference.revokedAt
+                    && !reference.usedAt && !reference.revokedAt && !reference.expiredAt
                     && new Date(reference.expiresAt).getTime() > nowMs
                   );
                   const latestReference = cashReferences.find((reference) => reference.requestId === req.id);
                   const referenceExpiry = activeReference?.expiresAt ?? latestReference?.expiresAt;
-                  const displayedReference = activeReference?.reference ?? issuedReferences[req.id] ?? latestReference?.reference;
                   const referenceExpired = Boolean(latestReference && !activeReference
-                    && new Date(latestReference.expiresAt).getTime() <= nowMs);
+                    && (latestReference.expiredAt || new Date(latestReference.expiresAt).getTime() <= nowMs));
                   const hasConsumedReference = cashReferences.some((reference) =>
                     reference.requestId === req.id && Boolean(reference.usedAt)
                   );
@@ -359,7 +356,7 @@ export function SuperAdminView({
                                     ? 'Émission…'
                                     : activeReference
                                       ? 'Référence émise'
-                                      : 'Valider & émettre la référence'}
+                                      : 'Confirmer l’encaissement & émettre'}
                                 </button>
                               )}
                               <button
@@ -383,7 +380,7 @@ export function SuperAdminView({
                         <details className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs">
                           <summary className="cursor-pointer font-bold text-sky-800">
                             <MessageSquareText className="mr-1 inline h-4 w-4" />
-                            Message envoyé au webmaster avec les identifiants du owner
+                            Message technique de la demande · chat privé Owner ↔ Super admin dans Support
                           </summary>
                           <div className="mt-2 space-y-2">
                             {requestMessages.filter((message) => message.kind === 'cash_subscription_request').map((message) => (
@@ -393,26 +390,47 @@ export function SuperAdminView({
                         </details>
                       )}
 
-                      {isCash && displayedReference && (
-                        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-emerald-900">Référence de validation à communiquer au owner</p>
-                            <code className="mt-1 block font-mono text-xl font-bold tracking-[0.18em] text-emerald-950">{displayedReference}</code>
+                      {isCash && latestReference && (
+                        <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                          <div>
+                            <p className="text-xs font-bold text-emerald-900">Référence protégée · métadonnées uniquement</p>
+                            <p className="mt-1 font-mono text-[11px] text-emerald-800">{latestReference.id}</p>
                             <p className="mt-1 text-[11px] text-emerald-700">
-                              {latestReference?.revokedAt
+                              {latestReference.revokedAt
                                 ? 'Cette référence a été révoquée ; vous pouvez en émettre une nouvelle.'
-                                : latestReference?.usedAt
+                                : latestReference.usedAt
                                   ? 'Cette référence a déjà été utilisée.'
                                   : referenceExpired
                                     ? 'Cette référence a expiré ; vous pouvez en émettre une nouvelle.'
                                     : referenceExpiry
-                                      ? `Valable jusqu’au ${new Date(referenceExpiry).toLocaleString('fr-FR')}. À usage unique.`
-                                      : 'Communiquez ce code au owner. Le plan reste en attente de sa saisie.'}
+                                      ? `Valable jusqu’au ${new Date(referenceExpiry).toLocaleString('fr-FR')}. À usage unique. Le code n’est jamais affiché ici.`
+                                      : 'Le code est conservé côté serveur. Le plan reste en attente de la saisie Owner.'}
                             </p>
+                            {latestReference.deliveryStatus && (
+                              <p className="mt-1 text-[11px] font-semibold text-emerald-800">
+                                Transmission provider : {latestReference.deliveryStatus === 'communicated'
+                                  ? `confirmée (${latestReference.transmissionChannel ?? 'canal serveur'})`
+                                  : latestReference.deliveryStatus === 'not_transmitted'
+                                    ? 'non transmise'
+                                    : 'SMS, WhatsApp ou e-mail à confirmer'}
+                              </p>
+                            )}
                           </div>
-                          <button type="button" onClick={() => void copyReference(displayedReference)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800">
-                            <Copy className="h-3.5 w-3.5" /> Copier
-                          </button>
+                          {activeReference && activeReference.deliveryStatus !== 'communicated' && (
+                            <div className="flex flex-wrap gap-2 border-t border-emerald-200 pt-3">
+                              {(['sms', 'whatsapp', 'email'] as const).map((channel) => (
+                                <button
+                                  key={channel}
+                                  type="button"
+                                  disabled={transmittingRequestId === req.id}
+                                  onClick={() => void handleTransmit(req.id, channel)}
+                                  className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                                >
+                                  {transmittingRequestId === req.id ? 'Transmission…' : `Transmettre par ${channel} (provider configuré)`}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           {activeReference && (
                             <button
                               type="button"
@@ -647,6 +665,9 @@ export function SuperAdminView({
                   <p className="mt-0.5 text-xs text-slate-500">
                     {t.ownerName} · {t.stationName}
                   </p>
+                  {t.subscriptionRequestId && (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat cash privé · Owner ↔ Super admin</p>
+                  )}
                   <p
                     className={`mt-1 text-[11px] font-semibold ${
                       t.status === 'resolved'
@@ -679,6 +700,9 @@ export function SuperAdminView({
                     <p className="text-xs text-slate-500">
                       {selectedTicket.ownerName} · {selectedTicket.stationName}
                     </p>
+                    {selectedTicket.subscriptionRequestId && (
+                      <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat privé Owner ↔ Super admin · demande cash liée</p>
+                    )}
                   </div>
                   <select
                     value={selectedTicket.status}
@@ -719,7 +743,7 @@ export function SuperAdminView({
                     type="text"
                     value={replyBody}
                     onChange={(e) => setReplyBody(e.target.value)}
-                    placeholder="Répondre au propriétaire de la station..."
+                    placeholder={selectedTicket.subscriptionRequestId ? 'Réponse dans le chat privé...' : 'Répondre au propriétaire de la station...'}
                     className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-600"
                   />
                   <button

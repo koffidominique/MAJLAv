@@ -22,6 +22,18 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   pricing_changed: 'Modification des tarifs',
   fleet_invoice_issued: 'Relevé flotte émis',
   fleet_invoice_paid: 'Facture flotte payée',
+  cash_request_pending: 'Demande d’abonnement en attente',
+  cash_webmaster_notified: 'Notification Webmaster créée',
+  cash_payment_confirmed: 'Espèces confirmées',
+  cash_request_rejected: 'Demande d’abonnement refusée',
+  cash_reference_issued: 'Code cash protégé émis',
+  cash_reference_revealed: 'Consultation historique (désactivée)',
+  cash_reference_transmitted: 'Transmission de référence confirmée',
+  cash_reference_revoked: 'Référence révoquée',
+  cash_reference_attempt: 'Tentative de validation cash',
+  cash_reference_failed: 'Tentative cash infructueuse',
+  cash_reference_expired: 'Référence cash expirée',
+  cash_subscription_activated: 'Abonnement cash activé',
 };
 
 const SENSITIVE_ACTIONS = new Set<AuditAction>([
@@ -64,7 +76,9 @@ export function getAuditLogScope(
   const stationIds = new Set(scopedStations.map((station) => station.id));
   return {
     stations: scopedStations,
-    entries: isWebmaster ? entries : entries.filter((entry) => stationIds.has(entry.stationId)),
+    entries: isWebmaster ? entries : entries.filter((entry) => entry.stationId
+      ? stationIds.has(entry.stationId)
+      : entry.actorId === currentUser.id),
     allowed: true,
   };
 }
@@ -115,7 +129,7 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
           entry.field ?? '',
           entry.oldValue ?? '',
           entry.newValue ?? '',
-          stationNames.get(entry.stationId) ?? entry.stationId,
+          entry.stationId ? stationNames.get(entry.stationId) ?? entry.stationId : 'Réseau / abonnement',
           AUDIT_ACTION_LABELS[entry.action],
         ].join(' ').toLocaleLowerCase('fr-FR');
         return haystack.includes(normalizedQuery);
@@ -259,7 +273,7 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
                 return (
                   <tr key={entry.id} className="align-top transition-colors hover:bg-slate-50/70">
                     <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">{formatDate(entry.createdAt)}</td>
-                    <td className="px-4 py-4"><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"><Building2 className="h-3.5 w-3.5 text-slate-400" />{stationNames.get(entry.stationId) ?? 'Station supprimée'}</span></td>
+                    <td className="px-4 py-4"><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"><Building2 className="h-3.5 w-3.5 text-slate-400" />{entry.stationId ? stationNames.get(entry.stationId) ?? 'Station supprimée' : 'Réseau / abonnement'}</span></td>
                     <td className="px-4 py-4"><span className={`inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold ${sensitive ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-800'}`}>{AUDIT_ACTION_LABELS[entry.action]}</span></td>
                     <td className="px-4 py-4 text-xs font-semibold text-slate-700">{entry.actorName}</td>
                     <td className="max-w-[280px] px-4 py-4">

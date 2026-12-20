@@ -165,6 +165,9 @@ function applySupportMessage(
   }
   if (ticketIndex < 0) return db;
   const ticket = db.supportTickets[ticketIndex];
+  // Keep the local ticket ID in the nested view model. The mapping converts
+  // temporary references during replay; it must not create a second identity.
+  ticketId = ticket.id;
   const messages = [...ticket.messages];
   const messageIndex = messages.findIndex(matchesMessage);
 
@@ -172,20 +175,28 @@ function applySupportMessage(
     if (messageIndex < 0) return db;
     messages.splice(messageIndex, 1);
   } else {
-    const senderId = String(row.sender_id ?? '');
-    const sender = db.users.find((user) => user.id === senderId);
     const existing = messageIndex >= 0 ? messages[messageIndex] : null;
+    const senderId = String(row.sender_id ?? existing?.senderId ?? '');
+    const sender = senderId ? db.users.find((user) => user.id === senderId) : undefined;
+    const inferredAdmin = Boolean(ticket.subscriptionRequestId)
+      && Boolean(senderId) && senderId !== ticket.userId;
     const mapped = definedFields(fromSupabaseRow('supportMessage', row)) as unknown as Partial<SupportMessage>;
     const message = {
+      ...existing,
       ...mapped,
       id: remoteId,
-      senderRole: sender?.role === 'super_admin' ? 'super_admin' : existing?.senderRole ?? 'owner',
-      senderName: sender?.fullName ?? existing?.senderName ?? 'Utilisateur',
+      localId: mapped.localId ?? existing?.localId,
+      senderRole: sender?.role === 'super_admin' || inferredAdmin
+        ? 'super_admin'
+        : sender
+          ? 'owner'
+          : existing?.senderRole ?? 'owner',
+      senderName: sender?.fullName ?? (inferredAdmin ? 'Super admin' : existing?.senderName ?? 'Utilisateur'),
       body: String(row.body ?? existing?.body ?? ''),
       createdAt: String(row.created_at ?? existing?.createdAt ?? new Date().toISOString()),
       updatedAt: typeof row.updated_at === 'string' ? row.updated_at : existing?.updatedAt,
       ticketId,
-      senderId,
+      senderId: senderId || existing?.senderId,
     } as SupportMessage;
     if (messageIndex >= 0) messages[messageIndex] = message;
     else messages.push(message);

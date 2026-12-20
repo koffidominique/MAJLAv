@@ -1,4 +1,5 @@
 import type { ERPDatabase, SupportMessage, SupportTicket } from '../types';
+import { containsCashReferenceCode } from '../lib/cashSubscriptionUtils';
 import { isUuid, type SyncEntity } from './entityMapper';
 import type { SyncAction, SyncMutationInput } from './syncTypes';
 
@@ -58,6 +59,26 @@ function withoutMessages(ticket: SupportTicket): Record<string, unknown> {
   return rest as Record<string, unknown>;
 }
 
+function supportPayload(ticket: SupportTicket, action: SyncAction): Record<string, unknown> {
+  const payload = withoutMessages(ticket);
+  // These are display-only fields reconstructed from profiles/stations.
+  delete payload.ownerName;
+  delete payload.stationName;
+  if (action === 'delete' && containsCashReferenceCode(String(payload.subject ?? ''))) {
+    payload.subject = '[sujet masqué]';
+  }
+  return payload;
+}
+
+function hasUnsafeSupportSubject(ticket: SupportTicket): boolean {
+  return containsCashReferenceCode(ticket.subject);
+}
+
+/** Cash chat metadata is server-owned for its owner; only appends are allowed. */
+function isOwnerCashTicket(ticket: SupportTicket, currentUserId: string | null): boolean {
+  return Boolean(ticket.subscriptionRequestId) && ticket.userId === currentUserId;
+}
+
 function messagePayload(
   message: SupportMessage,
   ticketId: string,
@@ -65,9 +86,14 @@ function messagePayload(
   nowIso: string,
   action: SyncAction
 ): Record<string, unknown> {
+  const { senderName: _senderName, ...messageData } = message;
   return {
-    ...message,
+    ...messageData,
+    // A delete only needs identifiers and concurrency metadata. Never retain
+    // a sensitive body in the offline queue just because it is being removed.
+    body: action === 'delete' ? '[message supprimé]' : message.body,
     id: message.id,
+    localId: message.localId ?? message.id,
     ticketId: message.ticketId ?? ticketId,
     senderId: message.senderId ?? currentUserId ?? undefined,
     updatedAt: action === 'create' ? message.updatedAt ?? message.createdAt ?? nowIso : nowIso,
@@ -87,6 +113,9 @@ export function diffDatabases(
   const forward: SyncMutationInput[] = [];
   const backward: SyncMutationInput[] = [];
   const nowIso = new Date().toISOString();
+  const blockedSupportTicketIds = new Set(
+    next.supportTickets.filter(hasUnsafeSupportSubject).map((ticket) => ticket.id),
+  );
 
   for (const config of COLLECTIONS) {
     const beforeRows = (previous[config.key] ?? []) as unknown as Array<Record<string, unknown> & { id: string }>;
@@ -96,13 +125,18 @@ export function diffDatabases(
 
     for (const row of afterRows) {
       const before = beforeById.get(row.id);
+      if (config.entity === 'support' && blockedSupportTicketIds.has(row.id)) continue;
       if (!before) {
         forward.push({
           entity: config.entity,
           action: 'create',
           entityId: row.id,
-          label: `Création ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
-          payload: { ...row, updatedAt: row.updatedAt ?? nowIso } as Record<string, unknown>,
+          label: config.entity === 'support'
+            ? `Création ${config.singular} · ${row.id}`
+            : `Création ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
+          payload: config.entity === 'support'
+            ? { ...supportPayload(row as unknown as SupportTicket, 'create'), updatedAt: row.updatedAt ?? nowIso }
+            : { ...row, updatedAt: row.updatedAt ?? nowIso } as Record<string, unknown>,
           clientUpdatedAt: nowIso,
           baseUpdatedAt: undefined,
         });
@@ -112,12 +146,18 @@ export function diffDatabases(
           config.entity === 'support' ? withoutMessages(row as unknown as SupportTicket) : row
         )
       ) {
+        if (config.entity === 'support'
+          && isOwnerCashTicket(row as unknown as SupportTicket, currentUserId)) continue;
         forward.push({
           entity: config.entity,
           action: 'update',
           entityId: row.id,
-          label: `Modification ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
-          payload: { ...row, updatedAt: nowIso } as Record<string, unknown>,
+          label: config.entity === 'support'
+            ? `Modification ${config.singular} · ${row.id}`
+            : `Modification ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
+          payload: config.entity === 'support'
+            ? { ...supportPayload(row as unknown as SupportTicket, 'update'), updatedAt: nowIso }
+            : { ...row, updatedAt: nowIso } as Record<string, unknown>,
           clientUpdatedAt: nowIso,
           baseUpdatedAt: typeof before.updatedAt === 'string' ? before.updatedAt : undefined,
         });
@@ -126,12 +166,18 @@ export function diffDatabases(
 
     for (const row of beforeRows) {
       if (afterById.has(row.id)) continue;
+      if (config.entity === 'support'
+        && isOwnerCashTicket(row as unknown as SupportTicket, currentUserId)) continue;
       backward.push({
         entity: config.entity,
         action: 'delete',
         entityId: row.id,
-        label: `Suppression ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
-        payload: { ...row, updatedAt: nowIso } as Record<string, unknown>,
+        label: config.entity === 'support'
+          ? `Suppression ${config.singular} · ${row.id}`
+          : `Suppression ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
+        payload: config.entity === 'support'
+          ? { ...supportPayload(row as unknown as SupportTicket, 'delete'), updatedAt: nowIso }
+          : { ...row, updatedAt: nowIso } as Record<string, unknown>,
         clientUpdatedAt: nowIso,
         baseUpdatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : undefined,
       });
@@ -143,16 +189,19 @@ export function diffDatabases(
   const beforeTickets = new Map(previous.supportTickets.map((ticket) => [ticket.id, ticket]));
   const afterTickets = new Map(next.supportTickets.map((ticket) => [ticket.id, ticket]));
   for (const ticket of next.supportTickets) {
+    if (blockedSupportTicketIds.has(ticket.id)) continue;
     const before = beforeTickets.get(ticket.id);
+    const isCashTicket = Boolean(ticket.subscriptionRequestId);
     if (!before) {
       // The support ticket create was already queued above. Its messages are
       // queued here so the temporary ticket ID can be resolved before insert.
       for (const message of ticket.messages) {
+        if (containsCashReferenceCode(message.body)) continue;
         forward.push({
           entity: 'supportMessage',
           action: 'create',
           entityId: message.id,
-          label: `Message support · ${ticket.subject}`,
+          label: `Message support · ${message.id}`,
           payload: messagePayload(message, ticket.id, currentUserId, nowIso, 'create'),
           clientUpdatedAt: nowIso,
         });
@@ -164,20 +213,23 @@ export function diffDatabases(
     for (const message of ticket.messages) {
       const oldMessage = beforeMessages.get(message.id);
       if (!oldMessage) {
+        if (containsCashReferenceCode(message.body)) continue;
         forward.push({
           entity: 'supportMessage',
           action: 'create',
           entityId: message.id,
-          label: `Message support · ${ticket.subject}`,
+          label: `Message support · ${message.id}`,
           payload: messagePayload(message, ticket.id, currentUserId, nowIso, 'create'),
           clientUpdatedAt: nowIso,
         });
       } else if (!sameValue(oldMessage, message)) {
+        // Cash conversations are append-only for both participants.
+        if (isCashTicket || containsCashReferenceCode(message.body)) continue;
         forward.push({
           entity: 'supportMessage',
           action: 'update',
           entityId: message.id,
-          label: `Message support modifié · ${ticket.subject}`,
+          label: `Message support modifié · ${message.id}`,
           payload: messagePayload(message, ticket.id, currentUserId, nowIso, 'update'),
           clientUpdatedAt: nowIso,
           baseUpdatedAt: oldMessage.updatedAt,
@@ -185,12 +237,12 @@ export function diffDatabases(
       }
     }
     for (const message of before.messages) {
-      if (afterMessages.has(message.id)) continue;
+      if (afterMessages.has(message.id) || isCashTicket) continue;
       backward.push({
         entity: 'supportMessage',
         action: 'delete',
         entityId: message.id,
-        label: `Message support supprimé · ${ticket.subject}`,
+        label: `Message support supprimé · ${message.id}`,
         payload: messagePayload(message, ticket.id, currentUserId, nowIso, 'delete'),
         clientUpdatedAt: nowIso,
         baseUpdatedAt: message.updatedAt,

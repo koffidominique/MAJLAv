@@ -78,6 +78,7 @@ export function SupportView({
         </button>
       </div>
 
+      <p className="text-xs text-slate-500">Les chats Owner ↔ Super admin sont privés. Aucun code de validation n’y est stocké.</p>
       {formError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{formError}</p>}
 
       {showNew && (
@@ -145,6 +146,9 @@ export function SupportView({
                   }`}
                 >
                   <p className="text-sm font-semibold text-slate-900 truncate">{t.subject}</p>
+                  {t.subscriptionRequestId && (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat cash privé · Owner ↔ Super admin</p>
+                  )}
                   <p className="mt-1 text-xs text-slate-500">
                     {t.status === 'resolved'
                       ? 'Résolu'
@@ -168,6 +172,9 @@ export function SupportView({
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-bold text-slate-900">{selected.subject}</h2>
+                  {selected.subscriptionRequestId && (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat privé Owner ↔ Super admin · demande cash liée</p>
+                  )}
                   <p className="text-xs text-slate-500">
                     {selected.status === 'resolved'
                       ? 'Résolu'
@@ -176,14 +183,16 @@ export function SupportView({
                         : 'En attente de réponse'}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteTicket(selected.id)}
-                  aria-label="Supprimer la conversation"
-                  className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {!selected.subscriptionRequestId && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTicket(selected.id)}
+                    aria-label="Supprimer la conversation"
+                    className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               <div className="flex-1 p-5 space-y-3 overflow-y-auto">
                 {selected.messages.map((m) => {
@@ -201,14 +210,16 @@ export function SupportView({
                         {m.senderName} · {formatTimeShort(m.createdAt)}
                       </div>
                       <p className="leading-relaxed">{m.body}</p>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteMessage(selected.id, m.id)}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Supprimer le message
-                      </button>
+                      {!selected.subscriptionRequestId && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMessage(selected.id, m.id)}
+                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Supprimer le message
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -218,7 +229,7 @@ export function SupportView({
                   type="text"
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
-                  placeholder="Écrire un message au support..."
+                  placeholder={selected.subscriptionRequestId ? 'Réponse dans le chat privé...' : 'Écrire un message au support...'}
                   className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-600"
                 />
                 <button

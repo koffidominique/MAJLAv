@@ -46,12 +46,25 @@ export type AuditAction =
   | 'ticket_discount'
   | 'pricing_changed'
   | 'fleet_invoice_issued'
-  | 'fleet_invoice_paid';
+  | 'fleet_invoice_paid'
+  | 'cash_request_pending'
+  | 'cash_webmaster_notified'
+  | 'cash_payment_confirmed'
+  | 'cash_request_rejected'
+  | 'cash_reference_issued'
+  | 'cash_reference_revealed'
+  | 'cash_reference_transmitted'
+  | 'cash_reference_revoked'
+  | 'cash_reference_attempt'
+  | 'cash_reference_failed'
+  | 'cash_reference_expired'
+  | 'cash_subscription_activated';
 
 export interface AuditEntry {
   id: string;
   localId?: string;
-  stationId: string;
+  /** Undefined for network-level subscription and cash events. */
+  stationId?: string;
   ticketId?: string;
   actorId: string;
   actorName: string;
@@ -391,12 +404,15 @@ export interface SubscriptionMessage {
   createdAt: string;
 }
 
-/** A single-use, expiring reference issued only by a superadmin. */
+/** Provider delivery only. Counter handoffs and browser reveals are not supported. */
+export type CashReferenceTransmissionChannel = 'sms' | 'whatsapp' | 'email';
+export type CashReferenceDeliveryStatus = 'generated' | 'pending' | 'communicated' | 'not_transmitted';
+
+/** Metadata only. Clear codes, HMACs and ciphertext never belong to this model. */
 export interface CashSubscriptionReference {
   id: string;
   requestId: string;
   ownerId: string;
-  reference: string;
   requestedPlan: Extract<PlanId, 'starter' | 'pro'>;
   amount: number;
   issuedBy?: string;
@@ -404,6 +420,11 @@ export interface CashSubscriptionReference {
   expiresAt: string;
   usedAt?: string;
   revokedAt?: string;
+  expiredAt?: string;
+  deliveryStatus?: CashReferenceDeliveryStatus;
+  transmittedAt?: string;
+  transmissionChannel?: CashReferenceTransmissionChannel;
+  transmittedBy?: string;
 }
 
 export interface SupportMessage {
@@ -422,6 +443,8 @@ export interface SupportTicket {
   id: string;
   localId?: string;
   userId: string;
+  /** Links a private Owner ↔ Super admin cash chat to its subscription request. */
+  subscriptionRequestId?: string;
   ownerName: string;
   stationName: string;
   subject: string;

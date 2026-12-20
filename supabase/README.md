@@ -70,26 +70,59 @@ dépenses et versements de paie utilisent `cash`, et le Checkout Wave est masqu�
 dans l’interface. Les anciennes données et les adaptateurs Wave sont conservés
 pour une réactivation ultérieure.
 
-### Workflow d’abonnement espèces — migrations locales non appliquées
+### Workflow d’abonnement espèces — provider uniquement
 
-Les fichiers `20261219210000_cash_subscription_workflow.sql` et
-`20261219210100_cash_webhook_guard.sql` sont versionnés mais **pas appliqués**
-à ce stade. Ils décrivent le cycle suivant :
+Les migrations `20261219210000_cash_subscription_workflow.sql`,
+`20261219210100_cash_webhook_guard.sql`,
+`20261219230000_cash_reference_security.sql` et
+`20261219235900_owner_superadmin_cash_chat.sql` forment la chaîne à appliquer dans
+cet ordre après relecture. **Ne jamais exécuter la première migration seule** :
+elle conserve volontairement le schéma plaintext legacy nécessaire à la
+conversion. La migration de sécurité a été appliquée à `erplavauto`
+(`znmhpeejclxutbicndgo`) après relecture ; ne pas la rejouer. La migration du
+chat Owner ↔ Super admin `20261219235900_owner_superadmin_cash_chat` a également
+été appliquée à `erplavauto` (`znmhpeejclxutbicndgo`, version distante
+`20261220071124`) ; ne pas la rejouer. Le cycle suivant est alors :
 
 1. le owner crée une demande `pending` via `request_cash_subscription` ;
-2. un message durable est créé dans la même transaction pour le webmaster ;
-3. le webmaster émet une référence à 10 chiffres, à usage unique et expirante ;
-4. le owner la saisit dans Abonnement pour activer le plan via
+2. la même transaction crée un chat privé Owner ↔ Super admin dans Support et
+   un message technique sans code pour le webmaster ;
+3. le webmaster confirme l’encaissement et appelle l’opération `issue` de
+   `cash-reference-transmission` : la référence protégée est émise, mais aucun
+   code clair n’est renvoyé à React ;
+4. une transmission distincte `transmit` envoie le code uniquement via un provider
+   configuré (`sms`, `whatsapp` ou `email`) et enregistre sa confirmation ;
+5. le owner saisit le code dans Abonnement pour activer le plan via
    `redeem_cash_subscription_reference` ;
-5. le webmaster peut révoquer une référence non consommée ou refuser la demande.
+6. le webmaster peut révoquer une référence non consommée ou refuser la demande.
 
-Les références ne sont pas lisibles directement par le owner : elles sont
-communiquées dans ses messages. Les tables et les RPC utilisent RLS et des
-contrôles de rôle serveur, sans clé `service_role` dans le navigateur. Une fois
-ces migrations appliquées, les webhooks Wave/Mobile Money signés restent
-réservés à `service_role` et ignorent les demandes cash. Les demandes non-cash
-conservent leur revue admin historique ; les écritures owner restent limitées
-par les policies RLS.
+Il n’existe plus de remise au comptoir ni de RPC de révélation du code. PostgreSQL
+ne conserve que des empreintes et des chiffrements ; le code clair est manipulé
+uniquement par la fonction Edge serveur pour le provider. Il n’est jamais stocké
+dans les messages, notifications ou entrées d’audit. La clé
+`cash_subscription_reference_server` doit être configurée dans Supabase Vault ;
+la migration lit la vue `vault.decrypted_secrets` et refuse de fonctionner sans
+clé valide. Les messages sont lisibles par leur owner ou par un webmaster actif,
+et les tables de références sont réservées à `service_role`.
+
+Le chat cash réutilise `support_tickets`/`support_messages`, avec une colonne
+`subscription_request_id` et un index unique : il y a un seul fil par demande.
+Le message initial ne contient ni code, ni référence de paiement, ni coordonnées.
+Le trigger `trg_support_message_cash_guard` refuse aussi tout code de validation
+dans un message support et lie l’expéditeur au compte authentifié. Les policies
+RLS réservent ces fils cash à l’owner concerné et au super admin : les gérants et
+cashiers ne héritent pas de l’accès au support d’équipe. L’owner peut répondre,
+mais ne peut ni modifier ni supprimer le fil ; seul le super admin peut changer
+son statut. La migration backfill les demandes cash existantes sans rejouer les
+migrations historiques.
+
+Les adaptateurs provider utilisent les secrets serveur `SMS_WEBHOOK_URL`,
+`SMS_API_KEY`, `SMS_FROM`, `WHATSAPP_WEBHOOK_URL`/`WHATSAPP_API_KEY` (ou les
+paramètres Meta), et `CASH_EMAIL_WEBHOOK_URL`/`CASH_EMAIL_API_KEY`. Ils ne doivent
+jamais être exposés dans des variables `VITE_*`. Les webhooks Wave/Mobile Money
+signés restent réservés à `service_role` et ignorent les demandes cash. Les
+demandes non-cash conservent leur revue admin historique ; les écritures owner
+restent limitées par les policies RLS.
 
 Une version locale de `supabase/functions/wave-checkout/index.ts` est fournie
 avec une garde cash-only fail-closed. Elle refuse l’appel avant toute
@@ -109,6 +142,9 @@ admin réel, puis des tests dans une transaction annulable.
   événements et active Starter/Pro uniquement après un paiement confirmé.
 - `manager-invite` accepte un JWT manuel pour le propriétaire et un mode public
   validé par jeton/email pour le magic link du destinataire, sans mot de passe local.
+- `cash-reference-transmission` (JWT requis) : émission et transmission provider-only.
+  Sur `erplavauto`, la clé Vault `cash_subscription_reference_server` est configurée,
+  mais les providers SMS/WhatsApp/email ne sont pas encore configurés.
 
 Dans **Edge Functions → Secrets**, configurez côté serveur :
 `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET` et `APP_URL` (URL HTTPS publique de
