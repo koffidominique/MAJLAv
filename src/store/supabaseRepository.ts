@@ -398,7 +398,9 @@ export async function signUpWithSupabase(payload: {
         city: payload.city,
         station_name: payload.stationName?.trim() ?? '',
         commune: payload.commune ?? '',
-        requested_plan: payload.requestedPlan,
+        // New owners always start on the free trial. Paid plans are selected
+        // later from Subscription, never through a registration deep link.
+        requested_plan: 'free_trial',
         ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       },
     },

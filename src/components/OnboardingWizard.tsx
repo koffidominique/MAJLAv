@@ -15,7 +15,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { Bay, PaymentMethod, PlanId, UserAccount } from '../types';
-import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, CASH_ONLY_PAYMENTS } from '../constants';
+import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, CASH_ONLY_PAYMENTS, PLAN_LIST } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
@@ -72,6 +72,9 @@ const BAY_TYPE_OPTIONS: { value: Bay['type']; label: string; minutes: number }[]
 ];
 
 export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
+  // New owners start on the free trial. Keep existing paid owners on their
+  // current plan when an older account still needs onboarding.
+  const isFreeTrialOnboarding = user.role === 'owner' && user.plan === 'free_trial';
   const plan = PLANS[user.plan];
   const bayCountOptions = [2, 3, 4, 6].filter(
     (count) => plan.maxBays === -1 || count <= plan.maxBays
@@ -703,7 +706,48 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                   </div>
                 </div>
 
-                {user.plan !== 'free_trial' && (
+                {isFreeTrialOnboarding && (
+                  <div className="space-y-2.5">
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">Plan de départ</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                        Pour toute nouvelle inscription, le plan gratuit est obligatoire. Les autres plans pourront être choisis après l’onboarding.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {PLAN_LIST.map((p) => {
+                        const isFree = p.id === 'free_trial';
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            disabled={!isFree}
+                            aria-pressed={isFree}
+                            aria-label={`${p.name} — ${isFree ? 'sélectionné' : 'indisponible à l’onboarding'}`}
+                            title={isFree ? 'Plan gratuit sélectionné' : 'Disponible après l’onboarding'}
+                            className={`min-h-[82px] rounded-xl border p-2.5 text-left transition-all ${
+                              isFree
+                                ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-500/20'
+                                : 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed'
+                            }`}
+                          >
+                            <p className={`text-[11px] font-extrabold truncate ${isFree ? 'text-slate-900' : 'text-slate-400'}`}>
+                              {p.name.replace('Professionnel', 'Pro').replace('Gratuit (Essai)', 'Gratuit')}
+                            </p>
+                            <p className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
+                              {p.priceMonthly === 0 ? '0 F' : `${(p.priceMonthly / 1000).toFixed(0)}k F`}
+                            </p>
+                            <p className={`mt-1 text-[9px] font-bold ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
+                              {isFree ? 'Sélectionné' : 'Indisponible'}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {!isFreeTrialOnboarding && user.plan !== 'free_trial' && (
                   <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-3">
                     <p className="text-xs font-bold text-slate-800">
                       {CASH_ONLY_PAYMENTS

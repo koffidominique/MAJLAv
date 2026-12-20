@@ -906,6 +906,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const handleCompleteOnboarding = async (data: OnboardingSubmission) => {
     if (!currentUser) return { ok: false, error: 'Session expirée.' };
+    if (currentUser.role === 'owner' && currentUser.plan === 'free_trial' && data.payment) {
+      return {
+        ok: false,
+        error: 'Le plan gratuit est obligatoire pendant l’onboarding. Vous pourrez choisir un plan payant depuis Abonnement après la configuration.',
+      };
+    }
     const nowIso = new Date().toISOString();
 
     const starterTasks: Array<{
