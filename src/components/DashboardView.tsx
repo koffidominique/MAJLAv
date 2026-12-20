@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus,
@@ -32,11 +32,12 @@ import {
   StaggerGrid,
   StaggerItem,
 } from './MotionPrimitives';
-import { DailyWashChart } from './DailyWashChart';
 import { taskSchema } from '../lib/validation/schemas';
 import { ticketNetAmount } from '../lib/p2';
 import { fetchStationDashboardMetricsRpc, type StationDashboardMetrics } from '../lib/financialRpc';
 import { EmptyState } from './QueryState';
+
+const DailyWashChart = lazy(() => import('./DailyWashChart').then((module) => ({ default: module.DailyWashChart })));
 
 interface Props {
   station: Station;
@@ -283,7 +284,9 @@ export function DashboardView({
       </StaggerGrid>
 
       {/* Interactive Recharts Daily Washes Evolution */}
-      <DailyWashChart tickets={tickets} />
+      <Suspense fallback={<div role="status" className="h-[270px] animate-pulse rounded-2xl bg-slate-100" />}>
+        <DailyWashChart tickets={tickets} />
+      </Suspense>
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

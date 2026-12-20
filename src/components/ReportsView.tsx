@@ -1,14 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Lock, Table2, TrendingDown, TrendingUp } from 'lucide-react';
 import type { ERPDatabase, PlanDefinition, Station } from '../types';
-import {
-  buildCashRows,
-  buildWasherRows,
-  downloadCsv,
-  downloadExcel,
-  downloadPdf,
-  type ReportRow,
-} from '../lib/exports';
+import { buildCashRows, buildWasherRows, type ReportRow } from '../lib/reportRows';
 import { formatXof } from '../lib/p2';
 import {
   buildBayProfitabilityRows,
@@ -74,14 +67,15 @@ export function ReportsView({ db, station, stations, plan, canViewFinancials, on
   const title = kind === 'comparison' ? `Comparatif ${period === 'week' ? 'hebdomadaire' : 'mensuel'} · ${station.name}` : kind === 'bays' ? `Rentabilité par baie · ${station.name}` : kind === 'cash' ? `Journal de caisse · ${station.name}` : kind === 'washers' ? `Top laveurs · ${station.name}` : 'Consolidation multi-stations · Pro';
   const filename = `${title}-${new Date().toISOString().slice(0, 10)}`;
 
-  const exportRows = (format: 'csv' | 'excel' | 'pdf') => {
+  const exportRows = async (format: 'csv' | 'excel' | 'pdf') => {
     try {
       if (proOnly) throw new Error('Ce rapport avancé est réservé au plan Pro.');
       if (invalidDateRange) throw new Error('La date de fin doit être postérieure ou égale à la date de début.');
       if (!rows.length) throw new Error('Aucune donnée pour cette période.');
-      if (format === 'csv') downloadCsv(rows, filename);
-      if (format === 'excel') downloadExcel(rows, filename);
-      if (format === 'pdf') downloadPdf(title, rows, filename, isComparison ? `${bounds.from} → ${bounds.to}` : `${from || 'Début'} → ${to || 'Aujourd’hui'}`);
+      const exporters = await import('../lib/exports');
+      if (format === 'csv') exporters.downloadCsv(rows, filename);
+      if (format === 'excel') exporters.downloadExcel(rows, filename);
+      if (format === 'pdf') await exporters.downloadPdf(title, rows, filename, isComparison ? `${bounds.from} → ${bounds.to}` : `${from || 'Début'} → ${to || 'Aujourd’hui'}`);
       notify(`Export ${format.toUpperCase()} généré.`);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Export impossible.');
@@ -99,9 +93,9 @@ export function ReportsView({ db, station, stations, plan, canViewFinancials, on
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="font-display text-2xl font-extrabold text-slate-900">Rapports & Exports</h1><p className="mt-1 text-sm text-slate-600">Comparatifs, marge par baie et exports CSV, Excel ou PDF.</p></div>
         <div className="flex gap-2">
-          <button type="button" disabled={exportDisabled} onClick={() => exportRows('csv')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"><Table2 className="h-4 w-4" />CSV</button>
-          <button type="button" disabled={exportDisabled} onClick={() => exportRows('excel')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"><FileSpreadsheet className="h-4 w-4" />Excel</button>
-          <button type="button" disabled={exportDisabled} onClick={() => exportRows('pdf')} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-40"><FileText className="h-4 w-4" />PDF</button>
+          <button type="button" disabled={exportDisabled} onClick={() => void exportRows('csv')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"><Table2 className="h-4 w-4" />CSV</button>
+          <button type="button" disabled={exportDisabled} onClick={() => void exportRows('excel')} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 disabled:opacity-40"><FileSpreadsheet className="h-4 w-4" />Excel</button>
+          <button type="button" disabled={exportDisabled} onClick={() => void exportRows('pdf')} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-40"><FileText className="h-4 w-4" />PDF</button>
         </div>
       </div>
 

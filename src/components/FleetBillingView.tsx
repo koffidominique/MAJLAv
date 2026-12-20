@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Building2, Download, FileText, Lock, Plus, Receipt, Wallet } from 'lucide-react';
 import type { ERPDatabase, FleetInvoice, PlanDefinition, Station } from '../types';
-import { buildFleetStatementRows, downloadCsv, downloadExcel, downloadPdf } from '../lib/exports';
+import { buildFleetStatementRows } from '../lib/reportRows';
 import { createFleetInvoice, formatXof, monthBounds } from '../lib/p2';
 import { fleetAccountSchema } from '../lib/validation/schemas';
 import { EmptyState } from './QueryState';
@@ -90,12 +90,17 @@ export function FleetBillingView({ db, station, plan, canViewFinancials, onSaveA
     onIssueInvoice(accountId, period);
   };
 
-  const exportStatement = (format: 'pdf' | 'csv' | 'excel') => {
+  const exportStatement = async (format: 'pdf' | 'csv' | 'excel') => {
     if (!statement || !statementRows.length) return;
     const name = `Releve-${statement.invoiceNumber}`;
-    if (format === 'pdf') downloadPdf(`Relevé ${statementAccount?.name || ''}`, statementRows, name, `${statement.invoiceNumber} · ${monthBounds(statement.periodStart).label} · Échéance ${statement.dueDate}`);
-    if (format === 'csv') downloadCsv(statementRows, name);
-    if (format === 'excel') downloadExcel(statementRows, name);
+    try {
+      const exporters = await import('../lib/exports');
+      if (format === 'pdf') await exporters.downloadPdf(`Relevé ${statementAccount?.name || ''}`, statementRows, name, `${statement.invoiceNumber} · ${monthBounds(statement.periodStart).label} · Échéance ${statement.dueDate}`);
+      if (format === 'csv') exporters.downloadCsv(statementRows, name);
+      if (format === 'excel') exporters.downloadExcel(statementRows, name);
+    } catch {
+      notify('Export impossible. Réessayez.');
+    }
   };
 
   return (
@@ -172,7 +177,7 @@ export function FleetBillingView({ db, station, plan, canViewFinancials, onSaveA
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3"><div><h2 className="font-display text-xl font-extrabold text-slate-900">Relevé {statement.invoiceNumber}</h2><p className="mt-1 text-sm text-slate-500">{statementAccount.name} · {monthBounds(statement.periodStart).label}</p></div><button type="button" onClick={() => setStatement(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Fermer</button></div>
             <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm"><thead><tr className="border-b border-slate-100 text-xs text-slate-400"><th className="py-2">Date</th><th>Description</th><th>Plaque</th><th className="text-right">Montant</th></tr></thead><tbody>{statementRows.map((row, index) => <tr key={index} className="border-b border-slate-50"><td className="py-2 text-xs">{row.Date}</td><td>{row.Description}</td><td className="font-mono text-xs">{row.Plaque}</td><td className="text-right font-bold">{formatXof(Number(row.Montant))}</td></tr>)}</tbody></table></div>
-            <div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => exportStatement('pdf')} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white"><Download className="h-4 w-4" />PDF</button><button type="button" onClick={() => exportStatement('csv')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">CSV</button><button type="button" onClick={() => exportStatement('excel')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Excel</button></div>
+            <div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => void exportStatement('pdf')} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white"><Download className="h-4 w-4" />PDF</button><button type="button" onClick={() => void exportStatement('csv')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">CSV</button><button type="button" onClick={() => void exportStatement('excel')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Excel</button></div>
           </div>
         </div>
       )}

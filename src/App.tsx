@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
@@ -59,17 +59,20 @@ import { loadSessionUserId, saveSessionUserId, SESSION_KEY } from './store/erpSt
 import {
   getIdMappings,
   getPendingSyncMutations,
-  hydrateOfflineDatabase,
-  saveDatabaseToIDB,
   saveSessionToIDB,
   discardSyncMutation,
   type RemoteSyncChange,
 } from './store/offlineDb';
-import { diffDatabases } from './store/databaseDiff';
 import { ENTITY_TABLES, isUuid, replaceIdReferences } from './store/entityMapper';
 import { applyRealtimeChange, type RealtimeChange, type RealtimeTable } from './store/realtime';
 import { useOfflineSync } from './hooks/useOfflineSync';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  useOfflineChanges,
+  useOfflineDatabaseSave,
+  useOfflineHydration,
+} from './hooks/useOfflinePersistence';
+import { useSupabaseSessionSync } from './hooks/useSupabaseSessionSync';
+import { isSupabaseConfigured } from './lib/supabase';
 import {
   fetchSupabaseDatabase,
   getSupabaseSessionUserId,
@@ -131,26 +134,14 @@ import {
   stationSchema,
   ticketSchema,
 } from './lib/validation/schemas';
-import { AuthScreen, type RegisterPayload } from './components/AuthScreen';
-import { OnboardingWizard, type OnboardingSubmission } from './components/OnboardingWizard';
-import { WebmasterGate } from './components/WebmasterGate';
+import { type RegisterPayload } from './components/AuthScreen';
+import { type OnboardingSubmission } from './components/OnboardingWizard';
+import { type SuperAdminTab } from './components/SuperAdminWorkspace';
+import { type FleetAccountForm } from './components/FleetBillingView';
+import { type ActionResult } from './components/ResetPasswordView';
+import { type StationSettingsInput, type SettingsResult } from './components/AccountSettingsView';
+import { type CashExpenseInput, type RegisterResult } from './components/CashRegisterView';
 import { TrialCountdownBar } from './components/TrialCountdownBar';
-import { DashboardView } from './components/DashboardView';
-import { BaysView } from './components/BaysView';
-import { TicketsView } from './components/TicketsView';
-import { LoyaltyView } from './components/LoyaltyView';
-import { NewTicketModal } from './components/NewTicketModal';
-import { TeamView } from './components/TeamView';
-import { FinanceStockView } from './components/FinanceStockView';
-import { FinanceP1View } from './components/FinanceP1View';
-import { PayrollView } from './components/PayrollView';
-import { PricingCatalogView } from './components/PricingCatalogView';
-import { WavePaymentPanel } from './components/WavePaymentPanel';
-import { ManagerInviteView } from './components/ManagerInviteView';
-import { SubscriptionView } from './components/SubscriptionView';
-import { CashSubscriptionModal } from './components/CashSubscriptionModal';
-import { SupportView } from './components/SupportView';
-import { SuperAdminWorkspace, type SuperAdminTab } from './components/SuperAdminWorkspace';
 import { PowerUpToast } from './components/PowerUpToast';
 import { EmailAvatar } from './components/EmailAvatar';
 import { UrgentTasksStack } from './components/UrgentTasksStack';
@@ -160,19 +151,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { MOTION_SPRING, PageStage } from './components/MotionPrimitives';
 import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { QueryBoundary } from './components/QueryState';
-import { TicketScannerModal } from './components/TicketScannerModal';
 import { TicketQrCode } from './components/TicketQrCode';
-import { TicketAuditModal } from './components/TicketAuditModal';
-import { FleetBillingView, type FleetAccountForm } from './components/FleetBillingView';
-import { ReportsView } from './components/ReportsView';
-import { AuditView } from './components/AuditView';
-import { AuditLogView } from './components/AuditLogView';
-import { LandingPage } from './components/LandingPage';
-import { LegalView } from './components/LegalView';
-import { ResetPasswordView, type ActionResult } from './components/ResetPasswordView';
-import { EmailVerificationView } from './components/EmailVerificationView';
-import { AccountSettingsView, type StationSettingsInput, type SettingsResult } from './components/AccountSettingsView';
-import { CashRegisterView, type CashExpenseInput, type RegisterResult } from './components/CashRegisterView';
 import { buildNotifications, createAuditEntry, createFleetInvoice, ticketNetAmount } from './lib/p2';
 import {
   AppStoreProvider,
@@ -209,6 +188,38 @@ import {
   type WebmasterTab,
 } from './router';
 
+const AuthScreen = lazy(() => import('./components/AuthScreen').then((module) => ({ default: module.AuthScreen })));
+const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then((module) => ({ default: module.OnboardingWizard })));
+const WebmasterGate = lazy(() => import('./components/WebmasterGate').then((module) => ({ default: module.WebmasterGate })));
+const DashboardView = lazy(() => import('./components/DashboardView').then((module) => ({ default: module.DashboardView })));
+const BaysView = lazy(() => import('./components/BaysView').then((module) => ({ default: module.BaysView })));
+const TicketsView = lazy(() => import('./components/TicketsView').then((module) => ({ default: module.TicketsView })));
+const LoyaltyView = lazy(() => import('./components/LoyaltyView').then((module) => ({ default: module.LoyaltyView })));
+const NewTicketModal = lazy(() => import('./components/NewTicketModal').then((module) => ({ default: module.NewTicketModal })));
+const TeamView = lazy(() => import('./components/TeamView').then((module) => ({ default: module.TeamView })));
+const FinanceStockView = lazy(() => import('./components/FinanceStockView').then((module) => ({ default: module.FinanceStockView })));
+const FinanceP1View = lazy(() => import('./components/FinanceP1View').then((module) => ({ default: module.FinanceP1View })));
+const PayrollView = lazy(() => import('./components/PayrollView').then((module) => ({ default: module.PayrollView })));
+const PricingCatalogView = lazy(() => import('./components/PricingCatalogView').then((module) => ({ default: module.PricingCatalogView })));
+const WavePaymentPanel = lazy(() => import('./components/WavePaymentPanel').then((module) => ({ default: module.WavePaymentPanel })));
+const ManagerInviteView = lazy(() => import('./components/ManagerInviteView').then((module) => ({ default: module.ManagerInviteView })));
+const SubscriptionView = lazy(() => import('./components/SubscriptionView').then((module) => ({ default: module.SubscriptionView })));
+const CashSubscriptionModal = lazy(() => import('./components/CashSubscriptionModal').then((module) => ({ default: module.CashSubscriptionModal })));
+const SupportView = lazy(() => import('./components/SupportView').then((module) => ({ default: module.SupportView })));
+const SuperAdminWorkspace = lazy(() => import('./components/SuperAdminWorkspace').then((module) => ({ default: module.SuperAdminWorkspace })));
+const TicketScannerModal = lazy(() => import('./components/TicketScannerModal').then((module) => ({ default: module.TicketScannerModal })));
+const TicketAuditModal = lazy(() => import('./components/TicketAuditModal').then((module) => ({ default: module.TicketAuditModal })));
+const FleetBillingView = lazy(() => import('./components/FleetBillingView').then((module) => ({ default: module.FleetBillingView })));
+const ReportsView = lazy(() => import('./components/ReportsView').then((module) => ({ default: module.ReportsView })));
+const AuditView = lazy(() => import('./components/AuditView').then((module) => ({ default: module.AuditView })));
+const AuditLogView = lazy(() => import('./components/AuditLogView').then((module) => ({ default: module.AuditLogView })));
+const LandingPage = lazy(() => import('./components/LandingPage').then((module) => ({ default: module.LandingPage })));
+const LegalView = lazy(() => import('./components/LegalView').then((module) => ({ default: module.LegalView })));
+const ResetPasswordView = lazy(() => import('./components/ResetPasswordView').then((module) => ({ default: module.ResetPasswordView })));
+const EmailVerificationView = lazy(() => import('./components/EmailVerificationView').then((module) => ({ default: module.EmailVerificationView })));
+const AccountSettingsView = lazy(() => import('./components/AccountSettingsView').then((module) => ({ default: module.AccountSettingsView })));
+const CashRegisterView = lazy(() => import('./components/CashRegisterView').then((module) => ({ default: module.CashRegisterView })));
+
 const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   console: 'dashboard',
   audit: 'audit',
@@ -219,6 +230,14 @@ const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   access: 'access',
   password: 'password',
 };
+
+function AppChunkFallback() {
+  return (
+    <div role="status" className="flex min-h-[12rem] items-center justify-center p-8 text-sm text-slate-500">
+      Chargement…
+    </div>
+  );
+}
 
 function normalizePlateKey(plate: string): string {
   return plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -491,86 +510,31 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     if (databaseQuery.data) void mergeRemoteDatabase(databaseQuery.data);
   }, [databaseQuery.data, mergeRemoteDatabase]);
 
-  // Hydrate primary offline store from IndexedDB on boot
-  useEffect(() => {
-    let cancelled = false;
-    hydrateOfflineDatabase().then((res) => {
-      if (cancelled) return;
-      replaceDatabaseWithoutQueue(() => res.db);
-      if (import.meta.env.DEV && !isSupabaseConfigured && res.sessionUserId) {
-        setCurrentUserId(res.sessionUserId);
-      }
-      offlineSync.setStorageEngine(res.engine);
-      offlineSync.setIsPersistent(res.isPersistent);
-      offlineSync.setLastSavedAt(res.meta.lastSavedAt);
-      offlineSync.setLastSyncedAt(res.meta.lastSyncedAt);
-      setIdbHydrated(true);
-      void offlineSync.refreshQueue();
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useOfflineHydration({
+    offlineSync,
+    replaceDatabaseWithoutQueue,
+    allowLocalSessionRestore: !isSupabaseConfigured,
+    setCurrentUserId,
+    setIdbHydrated,
+  });
 
-  // Hydrate live data & active session from Supabase when online & configured
-  useEffect(() => {
-    if (!isSupabaseConfigured || !offlineSync.isOnline || !supabase) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (cancelled) return;
-        setAuthSession(data.session);
-        const remoteUserId = data.session?.user.id ?? null;
-        if (!remoteUserId) return;
-        if (remoteUserId !== currentUserId && !cancelled) {
-          setCurrentUserId(remoteUserId);
-          saveSessionUserId(remoteUserId);
-          void saveSessionToIDB(remoteUserId);
-          return;
-        }
-      } catch {
-        // Keep the IndexedDB cache when the remote session is not ready.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUserId, offlineSync.isOnline, setAuthSession]);
+  useSupabaseSessionSync({
+    currentUserId,
+    isOnline: offlineSync.isOnline,
+    setAuthSession,
+    setCurrentUserId,
+    signOut,
+    setMobileMenuOpen,
+  });
 
-  // Keep the auth slice aligned with Supabase sessions and remote sign-outs.
-  useEffect(() => {
-    if (!supabase || typeof supabase.auth.onAuthStateChange !== 'function') return;
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      // Do not discard a cached offline session during initial startup.
-      if (event === 'INITIAL_SESSION' && !session) return;
-      if (event === 'SIGNED_OUT') {
-        signOut();
-        saveSessionUserId(null);
-        void saveSessionToIDB(null);
-        setMobileMenuOpen(false);
-        return;
-      }
-      setAuthSession(session);
-    });
-    return () => data.subscription?.unsubscribe();
-  }, [setAuthSession, signOut, setMobileMenuOpen]);
-
-  // Turn every local snapshot difference into a complete CRUD queue entry.
-  useEffect(() => {
-    if (!idbHydrated) return;
-    const previous = previousDbRef.current;
-    previousDbRef.current = db;
-    if (!previous || suppressQueueRef.current) {
-      suppressQueueRef.current = false;
-      return;
-    }
-    const changes = diffDatabases(previous, db, currentUserId);
-    if (changes.length > 0) void offlineSync.enqueueChanges(changes);
-    // The queue function is intentionally read from the current hook render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, idbHydrated, currentUserId]);
+  useOfflineChanges({
+    db,
+    currentUserId,
+    idbHydrated,
+    previousDbRef,
+    suppressQueueRef,
+    offlineSync,
+  });
 
   // Once the offline journal has drained, invalidate and reconcile the cached snapshot.
   useEffect(() => {
@@ -581,20 +545,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     void queryClient.invalidateQueries({ queryKey: erpQueryKeys.database(currentUserId) });
   }, [currentUserId, offlineSync.isOnline, offlineSync.pendingCount, queryClient]);
 
-  // Persist DB changes durably into IndexedDB (guarded until initial hydration completes)
-  useEffect(() => {
-    if (!idbHydrated) return;
-    let cancelled = false;
-    saveDatabaseToIDB(db).then((meta) => {
-      if (!cancelled) {
-        offlineSync.setLastSavedAt(meta.lastSavedAt);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, idbHydrated]);
+  useOfflineDatabaseSave({ db, idbHydrated, offlineSync });
 
   // Live 1-second clock for 5-day trial countdown & bay timers
   useEffect(() => {
@@ -1801,13 +1752,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   if (isResetPasswordRoute) {
     return (
       <MotionConfig reducedMotion="user">
-        <ResetPasswordView
-          supabaseConfigured={isSupabaseConfigured}
-          initialError={initialAuthError}
-          onReset={handleResetPassword}
-          onRequestReset={handleForgotPassword}
-          onBack={() => void handleAuthBack()}
-        />
+        <Suspense fallback={<AppChunkFallback />}>
+          <ResetPasswordView
+            supabaseConfigured={isSupabaseConfigured}
+            initialError={initialAuthError}
+            onReset={handleResetPassword}
+            onRequestReset={handleForgotPassword}
+            onBack={() => void handleAuthBack()}
+          />
+        </Suspense>
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
@@ -1816,13 +1769,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   if (isEmailVerificationRoute) {
     return (
       <MotionConfig reducedMotion="user">
-        <EmailVerificationView
-          supabaseConfigured={isSupabaseConfigured}
-          initialError={initialAuthError}
-          onVerified={handleEmailVerified}
-          onResend={handleResendVerification}
-          onBack={() => void handleAuthBack()}
-        />
+        <Suspense fallback={<AppChunkFallback />}>
+          <EmailVerificationView
+            supabaseConfigured={isSupabaseConfigured}
+            initialError={initialAuthError}
+            onVerified={handleEmailVerified}
+            onResend={handleResendVerification}
+            onBack={() => void handleAuthBack()}
+          />
+        </Suspense>
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
@@ -1960,18 +1915,20 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   if (inviteToken) {
     return (
       <MotionConfig reducedMotion="user">
-        <ManagerInviteView
-          token={inviteToken}
-          db={db}
-          currentUser={currentUser}
-          supabaseConfigured={isSupabaseConfigured}
-          initialError={initialAuthError}
-          onRequestMagicLink={handleRequestInviteMagicLink}
-          onAcceptRemote={handleAcceptRemoteInvite}
-          onAcceptLocal={handleAcceptLocalInvite}
-          onBack={() => navigate('/')}
-        />
-      <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
+        <Suspense fallback={<AppChunkFallback />}>
+          <ManagerInviteView
+            token={inviteToken}
+            db={db}
+            currentUser={currentUser}
+            supabaseConfigured={isSupabaseConfigured}
+            initialError={initialAuthError}
+            onRequestMagicLink={handleRequestInviteMagicLink}
+            onAcceptRemote={handleAcceptRemoteInvite}
+            onAcceptLocal={handleAcceptLocalInvite}
+            onBack={() => navigate('/')}
+          />
+        </Suspense>
+        <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
   }
@@ -1981,10 +1938,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   if (legalSection) {
     return (
       <MotionConfig reducedMotion="user">
-        <LegalView
-          initialSection={legalSection}
-          onBack={() => navigate('/')}
-        />
+        <Suspense fallback={<AppChunkFallback />}>
+          <LegalView
+            initialSection={legalSection}
+            onBack={() => navigate('/')}
+          />
+        </Suspense>
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
@@ -1995,7 +1954,9 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   if (!currentUser && location.route.name === 'home') {
     return (
       <MotionConfig reducedMotion="user">
-        <LandingPage />
+        <Suspense fallback={<AppChunkFallback />}>
+          <LandingPage />
+        </Suspense>
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
@@ -2003,17 +1964,19 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const renderAuthFallback = () => (
     <MotionConfig reducedMotion="user">
-      <AuthScreen
-        users={db.users}
-        initialMode={location.route.name === 'login' ? 'login' : 'register'}
-        initialError={initialAuthError}
-        onLogin={handleLogin}
-        onQuickLogin={handleQuickLogin}
-        onRegister={handleRegister}
-        onForgotPassword={handleForgotPassword}
-        onResendVerification={handleResendVerification}
-        allowDemo={import.meta.env.DEV && !isSupabaseConfigured}
-      />
+      <Suspense fallback={<AppChunkFallback />}>
+        <AuthScreen
+          users={db.users}
+          initialMode={location.route.name === 'login' ? 'login' : 'register'}
+          initialError={initialAuthError}
+          onLogin={handleLogin}
+          onQuickLogin={handleQuickLogin}
+          onRegister={handleRegister}
+          onForgotPassword={handleForgotPassword}
+          onResendVerification={handleResendVerification}
+          allowDemo={import.meta.env.DEV && !isSupabaseConfigured}
+        />
+      </Suspense>
       <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
     </MotionConfig>
   );
@@ -2110,10 +2073,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const renderWebmasterFallback = () => (
     <MotionConfig reducedMotion="user">
-      <WebmasterGate
-        onLogin={handleWebmasterLogin}
-        onBackToClient={() => navigate('/')}
-      />
+      <Suspense fallback={<AppChunkFallback />}>
+        <WebmasterGate
+          onLogin={handleWebmasterLogin}
+          onBackToClient={() => navigate('/')}
+        />
+      </Suspense>
       <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
     </MotionConfig>
   );
@@ -2183,27 +2148,28 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           </header>
 
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-            <SuperAdminWorkspace
-              initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
-              onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
-              users={db.users}
-              stations={db.stations}
-              requests={db.subscriptionRequests}
-              supportTickets={db.supportTickets}
-              paymentIntents={db.paymentIntents}
-              managerInvites={db.managerInvites}
-              nowMs={nowMs}
-              auditEntries={db.auditEntries}
-              currentUser={currentUser}
-              cashOnly={CASH_ONLY_PAYMENTS}
-              onRejectRequest={handleRejectSubscriptionRequest}
-              onIssueReference={handleIssueCashReference}
-              onTransmitReference={handleTransmitCashReference}
-              onRevokeReference={handleRevokeCashReference}
-              onUpdatePassword={handleWebmasterPasswordChange}
-              messages={subscriptionMessages}
-              cashReferences={cashReferences}
-              onUpdateUserStatus={(userId, status: AccountStatus) => {
+            <Suspense fallback={<AppChunkFallback />}>
+              <SuperAdminWorkspace
+                initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
+                onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
+                users={db.users}
+                stations={db.stations}
+                requests={db.subscriptionRequests}
+                supportTickets={db.supportTickets}
+                paymentIntents={db.paymentIntents}
+                managerInvites={db.managerInvites}
+                nowMs={nowMs}
+                auditEntries={db.auditEntries}
+                currentUser={currentUser}
+                cashOnly={CASH_ONLY_PAYMENTS}
+                onRejectRequest={handleRejectSubscriptionRequest}
+                onIssueReference={handleIssueCashReference}
+                onTransmitReference={handleTransmitCashReference}
+                onRevokeReference={handleRevokeCashReference}
+                onUpdatePassword={handleWebmasterPasswordChange}
+                messages={subscriptionMessages}
+                cashReferences={cashReferences}
+                onUpdateUserStatus={(userId, status: AccountStatus) => {
                 if (isSupabaseConfigured) {
                   void updateProfileStatusSupabase(userId, status);
                 }
@@ -2217,7 +2183,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                   status === 'active' ? 'success' : 'warning'
                 );
               }}
-              onExtendTrial={(userId, days) => {
+                onExtendTrial={(userId, days) => {
                 updateAuth((auth) => ({
                   ...auth,
                   users: auth.users.map((u) => {
@@ -2234,7 +2200,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                 }));
                 fireToast(`Essai prolongé de +${days} jours`, 'Le chronomètre a été mis à jour.', 'success');
               }}
-              onReplySupport={(ticketId, body) => {
+                onReplySupport={(ticketId, body) => {
                 if (containsCashReferenceCode(body)) {
                   fireToast('Message refusé', 'Un code de validation ne peut pas être envoyé dans le chat.', 'warning');
                   return;
@@ -2269,7 +2235,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                 }));
                 fireToast('Réponse envoyée', 'Le propriétaire de la station la verra immédiatement.', 'success');
               }}
-              onUpdateSupportStatus={(ticketId, status: SupportStatus) => {
+                onUpdateSupportStatus={(ticketId, status: SupportStatus) => {
                 updateSaas((saas) => ({
                   ...saas,
                   supportTickets: saas.supportTickets.map((t) =>
@@ -2277,8 +2243,9 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                   ),
                 }));
                 fireToast('Statut support mis à jour', status === 'resolved' ? 'Ticket marqué résolu.' : 'Ticket mis à jour.', 'info');
-              }}
-            />
+                }}
+              />
+            </Suspense>
           </main>
         </div>
 
@@ -3399,6 +3366,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
             emptyMessage={activeTab === 'audit' ? 'Les actions des tickets et de la station apparaîtront ici.' : 'Les données apparaîtront après vos premières opérations.'}
           >
             {() => (
+            <Suspense fallback={<AppChunkFallback />}>
           <PageStage stageKey={`${activeTab}-${stationId}`}>
           {activeTab === 'dashboard' && activeStation && (
             <DashboardView
@@ -4098,6 +4066,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
             />
           )}
             </PageStage>
+              </Suspense>
             )}
           </QueryBoundary>
           </AnimatePresence>
@@ -4135,23 +4104,27 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         onOpenMenu={() => setMobileMenuOpen(true)}
       />
 
-      <CashSubscriptionModal
-        plan={cashPlan}
-        user={currentUser}
-        onClose={() => setCashPlan(null)}
-        onConfirm={handleConfirmCashSubscription}
-      />
-
-      <NewTicketModal
-        open={newTicketOpen}
-        bays={stationBays}
-        washers={stationWashers}
-        station={activeStation ?? undefined}
-        initialPlateNumber={newTicketInitialPlate}
-        onClose={() => { setNewTicketOpen(false); setNewTicketInitialPlate(''); }}
-        onCreate={handleCreateTicket}
-      />
-
+      <Suspense fallback={null}>
+      {cashPlan && (
+        <CashSubscriptionModal
+          plan={cashPlan}
+          user={currentUser}
+          onClose={() => setCashPlan(null)}
+          onConfirm={handleConfirmCashSubscription}
+        />
+      )}
+      {newTicketOpen && (
+        <NewTicketModal
+          open={newTicketOpen}
+          bays={stationBays}
+          washers={stationWashers}
+          station={activeStation ?? undefined}
+          initialPlateNumber={newTicketInitialPlate}
+          onClose={() => { setNewTicketOpen(false); setNewTicketInitialPlate(''); }}
+          onCreate={handleCreateTicket}
+        />
+      )}
+      {scannerOpen && (
         <TicketScannerModal
         open={scannerOpen}
         tickets={stationTickets}
@@ -4162,6 +4135,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         onPay={(ticket) => { handleMarkTicketPaid(ticket.id); setScannerOpen(false); }}
         onNewTicket={(plate) => { setNewTicketInitialPlate(plate); setScannerOpen(false); setNewTicketOpen(true); }}
       />
+      )}
 
       {auditTicket && (
         <TicketAuditModal
@@ -4172,6 +4146,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           onDiscount={(amount, reason) => handleDiscountTicket(auditTicket.id, amount, reason)}
         />
       )}
+      </Suspense>
 
       <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
     </div>
@@ -4182,11 +4157,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const renderOnboardingFallback = () => {
     return (
       <MotionConfig reducedMotion="user">
-        <OnboardingWizard
-          user={currentUser}
-          onComplete={handleCompleteOnboarding}
-          onLogout={handleLogout}
-        />
+        <Suspense fallback={<AppChunkFallback />}>
+          <OnboardingWizard
+            user={currentUser}
+            onComplete={handleCompleteOnboarding}
+            onLogout={handleLogout}
+          />
+        </Suspense>
         <PowerUpToast event={toast} onDismiss={() => setToast(null)} />
       </MotionConfig>
     );
