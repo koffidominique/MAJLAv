@@ -35,7 +35,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-violet-700"><ShieldCheck className="h-4 w-4" />Sécurité & administration</div>
@@ -72,10 +72,10 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
           </div>
         </Panel>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Panel>
             <PanelHeader title="Matrice des permissions" description="Droits de référence du modèle de rôles." />
-            <div className="overflow-x-auto">
+            <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Matrice des permissions">
               <table className="w-full min-w-[330px] text-left text-[11px]">
                 <thead><tr className="border-b border-slate-100 bg-slate-50 text-slate-500"><th className="px-4 py-3">Permission</th><th className="px-3 py-3 text-center">Owner</th><th className="px-3 py-3 text-center">Gérant</th><th className="px-3 py-3 text-center">Caissier</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">

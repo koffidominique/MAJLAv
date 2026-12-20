@@ -159,7 +159,7 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-sky-700">
@@ -249,12 +249,12 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
         <span>Les entrées sont horodatées et attribuées à leur auteur. Aucune modification ou suppression n’est proposée dans cette vue.</span>
       </div>
 
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <section className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
           <h2 className="font-display text-sm font-extrabold text-slate-900">Actions enregistrées</h2>
           <span className="text-xs font-semibold text-slate-500">{filteredEntries.length} résultat(s)</span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Actions enregistrées">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500">

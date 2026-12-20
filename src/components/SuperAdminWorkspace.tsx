@@ -84,7 +84,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-sky-700"><ShieldCheck className="h-4 w-4" />Administration centrale · LavePro CI</div>
@@ -94,7 +94,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
         {currentUser && <Badge tone="violet">{currentUser.fullName} · Webmaster</Badge>}
       </div>
 
-      <nav aria-label="Navigation Superadmin" className="flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      <nav aria-label="Navigation Superadmin" className="flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         {navItems.map((item) => (
           <button
             key={item.id}
@@ -137,7 +137,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
       )}
 
       {tab === 'payments' && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <SuperAdminPaymentOverview
             paymentIntents={paymentIntents}
             cashReferences={cashReferences}
@@ -157,7 +157,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
       )}
 
       {tab === 'support' && (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Panel className="p-4">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
               <label className="relative block">

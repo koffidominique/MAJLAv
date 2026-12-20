@@ -160,7 +160,7 @@ export function SuperAdminView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div hidden={embedded} className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 mb-1">
@@ -455,7 +455,7 @@ export function SuperAdminView({
 
       {/* TAB 2: CLIENT ACCOUNTS */}
       {tab === 'accounts' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="min-w-0 bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <Users className="h-4 w-4 text-slate-500" />
             <h2 className="font-display text-base font-bold text-slate-900">
@@ -540,8 +540,8 @@ export function SuperAdminView({
             })}
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="webmaster-table-scroll hidden md:block" tabIndex={0} role="region" aria-label="Gestion des comptes clients">
+            <table className="w-full min-w-[850px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
                   <th className="py-3 px-4">Propriétaire & stations</th>
@@ -646,8 +646,8 @@ export function SuperAdminView({
 
       {/* TAB 4: SUPPORT */}
       {tab === 'support' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="min-w-0 lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 text-xs font-semibold text-slate-600">
               Demandes clients ({supportTickets.length})
             </div>
@@ -689,7 +689,7 @@ export function SuperAdminView({
             </div>
           </div>
 
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl flex flex-col min-h-[380px]">
+          <div className="min-w-0 lg:col-span-8 bg-white border border-slate-200 rounded-xl flex flex-col min-h-[380px]">
             {selectedTicket ? (
               <>
                 <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">

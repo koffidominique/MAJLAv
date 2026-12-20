@@ -42,7 +42,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
   const activeReferences = cashReferences.filter((reference) => !reference.usedAt && !reference.revokedAt && new Date(reference.expiresAt).getTime() > nowMs);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Panel className="p-4"><p className="text-xs text-slate-500">Encaissé vérifié</p><p className="mt-2 font-display text-xl font-extrabold text-emerald-700">{formatFCFA(collected)}</p><p className="mt-1 text-[11px] text-slate-400">{successful.length} paiement(s) réussi(s)</p></Panel>
         <Panel className="p-4"><p className="text-xs text-slate-500">Paiements en attente</p><p className="mt-2 font-display text-xl font-extrabold text-amber-700">{paymentIntents.filter((intent) => intent.status === 'pending').length}</p><p className="mt-1 text-[11px] text-slate-400">À contrôler avec le provider</p></Panel>
@@ -55,7 +55,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
           <label className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Client, référence, transaction ou provider…" className="min-h-[44px] w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-sky-600" /></label>
           <select value={status} onChange={(event) => setStatus(event.target.value as 'all' | PaymentIntent['status'])} className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-sky-600"><option value="all">Tous les statuts</option>{(Object.keys(INTENT_STATUS_LABELS) as Array<PaymentIntent['status']>).map((value) => <option key={value} value={value}>{INTENT_STATUS_LABELS[value]}</option>)}</select>
         </div>
-        <div className="overflow-x-auto">
+        <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Paiements et transactions">
           <table className="w-full min-w-[850px] text-left text-sm">
             <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Date</th><th className="px-4 py-3">Client</th><th className="px-4 py-3">Référence</th><th className="px-4 py-3">Moyen</th><th className="px-4 py-3">Montant</th><th className="px-5 py-3">Statut</th></tr></thead>
             <tbody className="divide-y divide-slate-100">

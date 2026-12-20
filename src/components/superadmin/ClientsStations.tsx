@@ -105,7 +105,7 @@ export function SuperAdminClientsStations({
   const trial = selected ? formatTrialCountdown(selected.trialEndsAt, nowMs) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-sky-700"><Users className="h-4 w-4" />Annuaire réseau</div>
@@ -171,7 +171,7 @@ export function SuperAdminClientsStations({
         </Panel>
 
         {selected ? (
-          <div className="space-y-5 xl:sticky xl:top-4">
+          <div className="min-w-0 space-y-5 xl:sticky xl:top-4">
             <Panel>
               <PanelHeader title="Fiche du profil" description={selected.email} action={<StatusBadge status={selected.status} />} />
               <div className="space-y-4 p-5">

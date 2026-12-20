@@ -906,6 +906,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const handleCompleteOnboarding = async (data: OnboardingSubmission) => {
     if (!currentUser) return { ok: false, error: 'Session expirée.' };
+    if (currentUser.role === 'owner' && currentUser.plan === 'free_trial' && data.payment) {
+      return {
+        ok: false,
+        error: 'Le plan gratuit est obligatoire pendant l’onboarding. Vous pourrez choisir un plan payant depuis Abonnement après la configuration.',
+      };
+    }
     const nowIso = new Date().toISOString();
 
     const starterTasks: Array<{
@@ -2070,13 +2076,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     const currentUser = sessionUser!;
     return (
       <MotionConfig reducedMotion="user">
-        <div className="min-h-screen canvas-futuristic flex" data-theme={theme}>
-          <aside className="hidden md:flex w-64 flex-col sidebar-obsidian text-white shrink-0">
+        <div className="webmaster-shell flex min-h-0 w-full min-w-0 overflow-hidden canvas-futuristic" data-theme={theme}>
+          <aside className="hidden md:flex w-64 min-h-0 flex-col sidebar-obsidian text-white shrink-0">
           <div className="px-6 py-5 border-b border-white/10">
             <span className="font-display text-lg font-extrabold tracking-tight">LavePro CI</span>
             <p className="text-xs text-sky-300 mt-0.5">Espace Webmaster</p>
           </div>
-          <nav className="flex-1 p-4 space-y-1">
+          <nav className="min-h-0 flex-1 overflow-y-auto p-4 space-y-1">
             <div className="flex items-center gap-2.5 rounded-lg bg-white/10 px-3.5 py-2.5 text-sm font-semibold text-white">
               <ShieldCheck className="h-4 w-4 text-amber-300" />
               <span>Administration réseau</span>
@@ -2106,8 +2112,8 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           </div>
         </aside>
 
-        <div className="flex-1 flex flex-col min-w-0">
-          <header className="md:hidden flex items-center justify-between px-4 py-3 bg-slate-900 text-white">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="md:hidden flex shrink-0 items-center justify-between px-4 py-3 bg-slate-900 text-white">
             <span className="font-display text-base font-extrabold">LavePro CI · Admin</span>
             <button
               type="button"
@@ -2119,7 +2125,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
             </button>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
             <SuperAdminWorkspace
               initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
               onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}

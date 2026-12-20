@@ -30,7 +30,7 @@ export const PLAN_LABELS: Record<PlanId, string> = {
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}>
+    <section className={`min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}>
       {children}
     </section>
   );
