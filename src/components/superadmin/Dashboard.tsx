@@ -108,7 +108,7 @@ export function SuperAdminDashboard({
   const providers = [...providerTotals.entries()].sort((a, b) => b[1] - a[1]);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-sky-700">
@@ -227,7 +227,7 @@ export function SuperAdminDashboard({
 
       <Panel>
         <PanelHeader title="Dernières demandes d’abonnement" description="Suivi des demandes reçues sur la plateforme." />
-        <div className="overflow-x-auto">
+        <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Dernières demandes d’abonnement">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Client</th><th className="px-4 py-3">Offre</th><th className="px-4 py-3">Montant</th><th className="px-4 py-3">Statut</th><th className="px-5 py-3">Reçue</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
