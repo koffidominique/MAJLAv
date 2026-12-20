@@ -1,13 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
 import type {
   PowerUpEvent,
-  CashSubscriptionReference,
-  SubscriptionMessage,
 } from './types';
 import { CASH_ONLY_PAYMENTS, PLANS } from './constants';
-import { loadSessionUserId, SESSION_KEY } from './store/erpStore';
+import { loadSessionUserId } from './store/erpStore';
 import { saveSessionToIDB } from './store/offlineDb';
 import { isUuid } from './store/entityMapper';
 import { useDatabaseSyncBridge } from './hooks/useDatabaseSyncBridge';
@@ -28,13 +26,17 @@ import { useSupportActions } from './hooks/useSupportActions';
 import { useWebmasterAdminActions } from './hooks/useWebmasterAdminActions';
 import { isSupabaseConfigured } from './lib/supabase';
 import {
-  fetchCashSubscriptionReferences,
-  fetchSubscriptionMessages,
 } from './store/cashSubscriptionRepository';
 import { generateId } from './utils/format';
-import { fetchSupabaseTicketPage, signOutFromSupabase } from './store/supabaseRepository';
+import { signOutFromSupabase } from './store/supabaseRepository';
 import { usePermissions } from './hooks/usePermissions';
 import { useServerQuery } from './hooks/useServerQuery';
+import { useLiveClock } from './hooks/useLiveClock';
+import { useAutoDismissToast } from './hooks/useAutoDismissToast';
+import { useSessionStorageListener } from './hooks/useSessionStorageListener';
+import { useSubscriptionWorkflowQueries } from './hooks/useSubscriptionWorkflowQueries';
+import { useTicketServerPaging } from './hooks/useTicketServerPaging';
+import { useOwnerNotifications } from './hooks/useOwnerNotifications';
 import { erpQueryKeys } from './lib/queryKeys';
 import { type SuperAdminTab } from './components/SuperAdminWorkspace';
 import { PowerUpToast } from './components/PowerUpToast';
@@ -205,116 +207,36 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   });
 
   // Live 1-second clock for 5-day trial countdown & bay timers
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  useLiveClock(setNowMs);
 
   // Auto-dismiss power-up toast
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3600);
-    return () => window.clearTimeout(t);
-  }, [toast]);
+  useAutoDismissToast(toast, setToast);
 
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== SESSION_KEY || event.newValue !== null) return;
-      signOut();
-      void saveSessionToIDB(null);
-      setMobileMenuOpen(false);
-      if (isSupabaseConfigured) void signOutFromSupabase().catch(() => undefined);
-      navigate('/login', { replace: true });
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [navigate, signOut, setMobileMenuOpen]);
+  useSessionStorageListener({ signOut, setMobileMenuOpen, navigate });
 
   const sessionUser = selectAuthProfile(appState);
   const currentUser = sessionUser;
-  const cashWorkflowQueriesEnabled = isSupabaseConfigured && offlineSync.isOnline && Boolean(currentUserId);
-  const canReadCashMessages = currentUser?.role === 'owner' || currentUser?.role === 'super_admin';
-  const subscriptionMessagesQuery = useServerQuery<SubscriptionMessage[]>({
-    queryKey: ['cash-subscription-messages', currentUserId],
-    queryFn: fetchSubscriptionMessages,
-    enabled: cashWorkflowQueriesEnabled && canReadCashMessages,
+  const { subscriptionMessages, cashReferences } = useSubscriptionWorkflowQueries({
+    currentUserId,
+    currentUser,
+    isOnline: offlineSync.isOnline,
+    subscriptionRequests: db.subscriptionRequests,
+    setSelectedOffer,
   });
-  const cashReferencesQuery = useServerQuery<CashSubscriptionReference[]>({
-    queryKey: ['cash-subscription-references', currentUserId],
-    queryFn: fetchCashSubscriptionReferences,
-    enabled: cashWorkflowQueriesEnabled && currentUser?.role === 'super_admin',
-  });
-  const subscriptionMessages = subscriptionMessagesQuery.data ?? [];
-  const cashReferences = cashReferencesQuery.data ?? [];
-
-  // Realtime request changes should also refresh the durable workflow inbox/reference list.
-  useEffect(() => {
-    if (!cashWorkflowQueriesEnabled || !currentUserId) return;
-    if (canReadCashMessages) {
-      void queryClient.invalidateQueries({ queryKey: ['cash-subscription-messages', currentUserId] });
-    }
-    if (currentUser?.role === 'super_admin') {
-      void queryClient.invalidateQueries({ queryKey: ['cash-subscription-references', currentUserId] });
-    }
-  }, [cashWorkflowQueriesEnabled, canReadCashMessages, currentUserId, currentUser?.role, db.subscriptionRequests, queryClient]);
-
-  useEffect(() => {
-    if (currentUser?.plan === 'pro') setSelectedOffer('starter');
-    if (currentUser?.plan === 'starter') setSelectedOffer('pro');
-  }, [currentUser?.plan]);
   const userStations = selectUserStations(appState, currentUser);
   const activeStation = selectActiveStationForUser(appState, currentUser, selectedStationId);
-  const serverTicketsMode =
-    isSupabaseConfigured &&
-    offlineSync.isOnline &&
-    activeTab === 'tickets' &&
-    Boolean(activeStation && isUuid(activeStation.id)) &&
-    Boolean(currentUser);
-
-  const ticketStationId = serverTicketsMode && activeStation ? activeStation.id : undefined;
-  const ticketServerQuery = useServerQuery({
-    queryKey: [...erpQueryKeys.tickets(ticketStationId, ticketQuery), ticketRefreshKey],
-    queryFn: () => {
-      if (!ticketStationId) return Promise.reject(new Error('Station requise.'));
-      return fetchSupabaseTicketPage({ ...ticketQuery, stationId: ticketStationId });
-    },
-    enabled: serverTicketsMode && Boolean(ticketStationId),
-  });
-
-  useEffect(() => {
-    if (!serverTicketsMode || !activeStation) {
-      setTicketPage(null);
-      setTicketError(null);
-      setTicketLoading(false);
-      return;
-    }
-    setTicketLoading(ticketServerQuery.isFetching);
-    setTicketError(ticketServerQuery.errorMessage);
-    if (ticketServerQuery.data) {
-      const page = ticketServerQuery.data;
-      setTicketPage(page);
-      replaceDatabaseWithoutQueue((previous) => ({
-        ...previous,
-        tickets: [
-          ...page.tickets.filter((ticket) => !previous.tickets.some((local) => local.id === ticket.id)),
-          ...previous.tickets,
-        ],
-      }));
-    } else if (ticketServerQuery.state === 'empty') {
-      setTicketPage(null);
-    }
-  }, [
-    serverTicketsMode,
-    activeStation?.id,
-    ticketServerQuery.data,
-    ticketServerQuery.errorMessage,
-    ticketServerQuery.isFetching,
-    ticketServerQuery.state,
-    replaceDatabaseWithoutQueue,
+  const { serverTicketsMode } = useTicketServerPaging({
+    activeTab,
+    activeStation,
+    currentUser,
+    isOnline: offlineSync.isOnline,
+    ticketQuery,
+    ticketRefreshKey,
     setTicketPage,
     setTicketError,
     setTicketLoading,
-  ]);
+    replaceDatabaseWithoutQueue,
+  });
 
   // Shared ERP selectors stay in the component scope so existing handlers keep
   // the same dependencies; only the private JSX is rendered by the guards.
@@ -335,7 +257,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const stationInvites = selectStationManagerInvites(appState, stationId);
   const userPaymentIntents = selectUserPaymentIntents(appState, currentUser?.id ?? '');
   const canCollectPayment = permissions.canCollectPayment;
-  const notifications = currentUser && activeStation ? buildNotifications(db, activeStation, currentUser, new Date(nowMs)) : [];
+  const notifications = useOwnerNotifications({ db, activeStation, currentUser, nowMs });
   const auditTicket = auditTicketId ? db.tickets.find((ticket) => ticket.id === auditTicketId) ?? null : null;
   const receiptTicket = appState.ui.modal === 'receipt'
     ? db.tickets.find((ticket) => ticket.id === appState.ui.modalTicketId) ?? null

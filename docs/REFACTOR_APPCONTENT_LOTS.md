@@ -12,7 +12,7 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 |-----|---------|--------|
 | 1 | Préparation et référence fonctionnelle (ce document, baseline, cartographie) | ✅ fait |
 | 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ✅ fait |
-| 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ⬜ |
+| 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ✅ fait |
 | 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ⬜ |
 | 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ⬜ |
 | 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ⬜ |
@@ -83,12 +83,16 @@ Mesuré le 2026-12-20 sur `arena/94398dd7-majlav` (base `098ba09`, merge de la P
 ce dernier est la synchronisation des **notifications push**, à ne pas confondre avec la valeur
 dérivée `notifications` de l'écran owner).
 
-### 3.3 Ordre d'appel des hooks dans `AppContent` (à préserver lot 3)
+### 3.3 Ordre d'appel des hooks dans `AppContent` (à préserver)
 
-`useAppStore` ×6 → `useAppActions` → `erpQueryKeys` → `useOfflineSync` → `useIdbHydration` →
-`useDatabaseSyncBridge` → (Lot 3 : horloge, toast, listener storage/session, requêtes
-d'abonnement, pagination tickets) → `usePermissions` → 16 hooks d'actions (ordre ci-dessus) →
-`useServerQuery` pour le plan. Aucun hook n'est ajouté/supprimé conditionnellement.
+`useAppStore` ×6 → `useAppActions` → `useOfflineSync` → `useIdbHydration` →
+`useDatabaseSyncBridge` → **Lot 3** : `useLiveClock` → `useAutoDismissToast` →
+`useSessionStorageListener` → `useSubscriptionWorkflowQueries` → `useTicketServerPaging` →
+sélecteurs (`plan`, stations…) → `usePermissions` → `useOwnerNotifications` → 16 hooks
+d'actions (auth 410 · onboarding · caisse · settings · équipe · invitations · abonnement ·
+ticket · bay · fidélité · tâche · inventaire · flotte · support · webmaster-admin). Aucun
+hook n'est ajouté/supprimé conditionnellement. `AppContent` ne contient plus aucun
+`useEffect` : ils vivent dans les hooks techniques ci-dessus.
 
 ## 4. Procédure de vérification (chaque lot)
 
@@ -128,6 +132,19 @@ Points de vigilance :
     imports inutilisés purgés ; `package-lock.json` inchangé.
   - Les lazy des vues/modales se déplacent dans les composants qui les rendent (chunks
     identiques, `React.lazy` conservé).
+- **Lot 3** (2026-12-20) : ✅ extraction des hooks techniques.
+  - Nouveaux hooks : `useLiveClock`, `useAutoDismissToast`, `useSessionStorageListener`,
+    `useSubscriptionWorkflowQueries` (messages + références, invalidation Realtime, offre
+    par défaut selon le plan), `useTicketServerPaging` (mode serveur + requête de page +
+    fusion sans file), `useOwnerNotifications` (dérivé `buildNotifications` — distinct du
+    hook push existant `useNotifications.ts`).
+  - Seuls renommages de paramètres par rapport aux corps d'origine (vérifiés
+    textuellement) : `offlineSync.isOnline` → `isOnline` (2 hooks) et
+    `db.subscriptionRequests` → `subscriptionRequests` (dans la liste de dépendances de
+    l'effet d'invalidation). Ordre des effets d'origine préservé.
+  - `App.tsx` : 1 009 → **931 lignes**, plus aucun `useEffect` dans `AppContent`.
+  - Vérifications : tsc 0 ; 77/77 tests ; build OK ; corps extraits comparés
+    identiques (avec les 3 renommages documentés) ; imports purgés.
 - **Lot 3** : _(à faire)_
 - **Lot 4** : _(à faire)_
 - **Lot 5** : _(à faire)_
