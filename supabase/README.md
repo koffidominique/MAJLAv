@@ -73,15 +73,20 @@ pour une réactivation ultérieure.
 ### Workflow d’abonnement espèces — provider uniquement
 
 Les migrations `20261219210000_cash_subscription_workflow.sql`,
-`20261219210100_cash_webhook_guard.sql` et
-`20261219230000_cash_reference_security.sql` forment la chaîne à appliquer dans
+`20261219210100_cash_webhook_guard.sql`,
+`20261219230000_cash_reference_security.sql` et
+`20261219235900_owner_superadmin_cash_chat.sql` forment la chaîne à appliquer dans
 cet ordre après relecture. **Ne jamais exécuter la première migration seule** :
 elle conserve volontairement le schéma plaintext legacy nécessaire à la
-conversion. La dernière migration a été appliquée à `erplavauto`
-(`znmhpeejclxutbicndgo`) après relecture ; ne pas la rejouer. Le cycle suivant est alors :
+conversion. La migration de sécurité a été appliquée à `erplavauto`
+(`znmhpeejclxutbicndgo`) après relecture ; ne pas la rejouer. La migration du
+chat Owner ↔ Super admin `20261219235900_owner_superadmin_cash_chat` a également
+été appliquée à `erplavauto` (`znmhpeejclxutbicndgo`, version distante
+`20261220071124`) ; ne pas la rejouer. Le cycle suivant est alors :
 
 1. le owner crée une demande `pending` via `request_cash_subscription` ;
-2. un message durable est créé dans la même transaction pour le webmaster ;
+2. la même transaction crée un chat privé Owner ↔ Super admin dans Support et
+   un message technique sans code pour le webmaster ;
 3. le webmaster confirme l’encaissement et appelle l’opération `issue` de
    `cash-reference-transmission` : la référence protégée est émise, mais aucun
    code clair n’est renvoyé à React ;
@@ -99,6 +104,17 @@ dans les messages, notifications ou entrées d’audit. La clé
 la migration lit la vue `vault.decrypted_secrets` et refuse de fonctionner sans
 clé valide. Les messages sont lisibles par leur owner ou par un webmaster actif,
 et les tables de références sont réservées à `service_role`.
+
+Le chat cash réutilise `support_tickets`/`support_messages`, avec une colonne
+`subscription_request_id` et un index unique : il y a un seul fil par demande.
+Le message initial ne contient ni code, ni référence de paiement, ni coordonnées.
+Le trigger `trg_support_message_cash_guard` refuse aussi tout code de validation
+dans un message support et lie l’expéditeur au compte authentifié. Les policies
+RLS réservent ces fils cash à l’owner concerné et au super admin : les gérants et
+cashiers ne héritent pas de l’accès au support d’équipe. L’owner peut répondre,
+mais ne peut ni modifier ni supprimer le fil ; seul le super admin peut changer
+son statut. La migration backfill les demandes cash existantes sans rejouer les
+migrations historiques.
 
 Les adaptateurs provider utilisent les secrets serveur `SMS_WEBHOOK_URL`,
 `SMS_API_KEY`, `SMS_FROM`, `WHATSAPP_WEBHOOK_URL`/`WHATSAPP_API_KEY` (ou les

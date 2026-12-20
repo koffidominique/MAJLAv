@@ -380,7 +380,7 @@ export function SuperAdminView({
                         <details className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs">
                           <summary className="cursor-pointer font-bold text-sky-800">
                             <MessageSquareText className="mr-1 inline h-4 w-4" />
-                            Message envoyé au webmaster avec les identifiants du owner
+                            Message technique de la demande · chat privé Owner ↔ Super admin dans Support
                           </summary>
                           <div className="mt-2 space-y-2">
                             {requestMessages.filter((message) => message.kind === 'cash_subscription_request').map((message) => (
@@ -665,6 +665,9 @@ export function SuperAdminView({
                   <p className="mt-0.5 text-xs text-slate-500">
                     {t.ownerName} · {t.stationName}
                   </p>
+                  {t.subscriptionRequestId && (
+                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat cash privé · Owner ↔ Super admin</p>
+                  )}
                   <p
                     className={`mt-1 text-[11px] font-semibold ${
                       t.status === 'resolved'
@@ -697,6 +700,9 @@ export function SuperAdminView({
                     <p className="text-xs text-slate-500">
                       {selectedTicket.ownerName} · {selectedTicket.stationName}
                     </p>
+                    {selectedTicket.subscriptionRequestId && (
+                      <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat privé Owner ↔ Super admin · demande cash liée</p>
+                    )}
                   </div>
                   <select
                     value={selectedTicket.status}
@@ -737,7 +743,7 @@ export function SuperAdminView({
                     type="text"
                     value={replyBody}
                     onChange={(e) => setReplyBody(e.target.value)}
-                    placeholder="Répondre au propriétaire de la station..."
+                    placeholder={selectedTicket.subscriptionRequestId ? 'Réponse dans le chat privé...' : 'Répondre au propriétaire de la station...'}
                     className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-600"
                   />
                   <button

@@ -10,6 +10,7 @@ const ADMIN = '22222222-2222-4222-8222-222222222222';
 const OWNER_RATE = '33333333-3333-4333-8333-333333333333';
 const OWNER_EXPIRY = '44444444-4444-4444-8444-444444444444';
 const STATION = '55555555-5555-4555-8555-555555555555';
+const MANAGER = '66666666-6666-4666-8666-666666666666';
 
 const baseSchema = `
 create schema auth;
@@ -51,6 +52,17 @@ create table public.notifications (
   kind text not null default 'info', data jsonb not null default '{}'::jsonb, read_at timestamptz,
   created_at timestamptz not null default now(), constraint notifications_recipient_check check (station_id is not null or user_id is not null)
 );
+create table public.support_tickets (
+  id uuid primary key default gen_random_uuid(), user_id uuid not null references public.profiles(id) on delete cascade,
+  subject text not null, priority text not null default 'normal', status text not null default 'open',
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), local_id text unique
+);
+create table public.support_messages (
+  id uuid primary key default gen_random_uuid(), ticket_id uuid not null references public.support_tickets(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), local_id text unique
+);
 create table public.audit_entries (
   id uuid primary key default gen_random_uuid(), local_id text unique,
   station_id uuid not null references public.stations(id) on delete cascade, ticket_id uuid,
@@ -81,6 +93,26 @@ create trigger trg_p2_touch before update on public.audit_entries
   for each row execute function public.p2_touch_updated_at();
 create or replace function public.is_super_admin() returns boolean language sql stable security definer set search_path=public,pg_catalog,pg_temp as $$
   select auth.uid() is not null and exists (select 1 from public.profiles p where p.id=auth.uid() and p.role='super_admin')
+$$;
+create or replace function public.can_access_support_ticket(ticket_user_id uuid)
+returns boolean language sql stable security definer set search_path=public,pg_catalog,pg_temp as $$
+  select exists (
+    select 1 from public.profiles current_profile
+    where current_profile.id = auth.uid()
+      and (
+        current_profile.role = 'super_admin'
+        or current_profile.id = ticket_user_id
+        or current_profile.owner_id = ticket_user_id
+        or (current_profile.owner_id is not null and exists (
+          select 1 from public.profiles ticket_profile
+          where ticket_profile.id = ticket_user_id and ticket_profile.owner_id = current_profile.owner_id
+        ))
+        or exists (
+          select 1 from public.profiles ticket_profile
+          where ticket_profile.id = ticket_user_id and ticket_profile.owner_id = current_profile.id
+        )
+      )
+  );
 $$;
 create or replace function public.protect_profile_security_fields() returns trigger language plpgsql as $$ begin return new; end $$;
 create trigger trg_protect_profile before update on public.profiles for each row execute function public.protect_profile_security_fields();
@@ -304,6 +336,125 @@ test('PostgreSQL cash workflow : migration, protection, expiration et activation
 
     assert.equal(/Math\.random\s*\(/.test(migration), false);
     assert.match(migration, /v_value < 250/);
+  } finally {
+    await db.close();
+  }
+});
+
+test('PostgreSQL cash chat : fil Owner/Super admin unique et code refusé', async () => {
+  const db = new PGlite({ extensions: { pgcrypto } });
+  await db.waitReady;
+  try {
+    await db.exec(baseSchema);
+    await db.exec(readFileSync('supabase/migrations/20261219210000_cash_subscription_workflow.sql', 'utf8'));
+    await db.exec(readFileSync('supabase/migrations/20261219230000_cash_reference_security.sql', 'utf8'));
+    const chatMigration = readFileSync('supabase/migrations/20261219235900_owner_superadmin_cash_chat.sql', 'utf8');
+    await db.exec(chatMigration);
+    await db.exec(`
+      insert into auth.users(id,email) values
+        ('${OWNER}','chat-owner@example.ci'), ('${ADMIN}','chat-admin@example.ci'),
+        ('${MANAGER}','chat-manager@example.ci');
+      insert into public.profiles(id,full_name,email,role,plan,status,phone) values
+        ('${OWNER}','Owner Chat','chat-owner@example.ci','owner','free_trial','active','0700000000'),
+        ('${ADMIN}','Admin Chat','chat-admin@example.ci','super_admin','pro','active','');
+      insert into public.profiles(id,full_name,email,role,plan,status,phone,owner_id) values
+        ('${MANAGER}','Manager Chat','chat-manager@example.ci','cashier','free_trial','active','', '${OWNER}');
+      insert into public.stations(id,owner_id,name,commune) values
+        ('${STATION}','${OWNER}','Station Chat','Cocody');
+    `);
+
+    await asUser(db, OWNER);
+    const requested = await scalar(db, `select public.request_cash_subscription('pro','req-chat-1') as result`);
+    const requestId = requested.request.id;
+    const chat = (await db.query(`
+      select t.id,t.user_id,t.subscription_request_id,m.sender_id,m.body
+      from public.support_tickets t
+      join public.support_messages m on m.ticket_id=t.id
+      where t.subscription_request_id=$1
+    `, [requestId])).rows[0];
+    assert.equal(chat.user_id, OWNER);
+    assert.equal(chat.subscription_request_id, requestId);
+    assert.equal(chat.sender_id, OWNER);
+    assert.equal(chat.body.includes('0700000000'), false);
+    assert.equal(chat.body.includes('0123456789'), false);
+    assert.equal(await scalar(db, `select public.cash_support_text_has_sensitive_code('Code 0482 917365') as result`), true);
+    assert.equal(await scalar(db, `select public.cash_support_text_has_sensitive_code('Code 0482-917365') as result`), true);
+    assert.equal(await scalar(db, `select public.cash_support_text_has_sensitive_code('Téléphone 07 00 00 00 00') as result`), false);
+    assert.equal(await scalar(db, `select count(*)::int from public.support_tickets where subscription_request_id=$1`, [requestId]), 1);
+    assert.equal(await scalar(db, `select count(*)::int from public.support_messages where ticket_id=$1`, [chat.id]), 1);
+
+    // The factory and migration are idempotent; retries cannot duplicate the
+    // private conversation or its initial message.
+    await asUser(db, null);
+    await scalar(db, `select public.create_owner_superadmin_cash_chat($1) as result`, [requestId]);
+    await db.exec(chatMigration);
+    assert.equal(await scalar(db, `select count(*)::int from public.support_tickets where subscription_request_id=$1`, [requestId]), 1);
+    assert.equal(await scalar(db, `select count(*)::int from public.support_messages where ticket_id=$1`, [chat.id]), 1);
+
+    // Reproduce the authenticated role and enable the real RLS boundary. The
+    // initial rows were created by the database owner, as in the RPC trigger.
+    await asUser(db, null);
+    await db.exec(`
+      grant usage on schema public to authenticated;
+      grant select, insert, update, delete on public.support_tickets, public.support_messages to authenticated;
+      grant execute on function public.can_access_support_ticket(uuid),
+        public.can_access_cash_support_ticket(uuid, uuid), public.is_super_admin() to authenticated;
+      alter table public.support_tickets enable row level security;
+      alter table public.support_messages enable row level security;
+    `);
+
+    await asUser(db, ADMIN);
+    await db.exec('set role authenticated');
+    await db.query(`insert into public.support_messages(ticket_id,sender_id,body,local_id)
+      values ($1,$2,'Bonjour, je vous réponds dans ce chat.','chat-admin-reply')`, [chat.id, ADMIN]);
+    await db.exec('reset role');
+    await asUser(db, OWNER);
+    await db.exec('set role authenticated');
+    await db.query(`insert into public.support_messages(ticket_id,sender_id,body,local_id)
+      values ($1,$2,'Merci, je réponds dans le même fil.','chat-owner-reply')`, [chat.id, OWNER]);
+    assert.deepEqual(
+      (await db.query(`select sender_id from public.support_messages where ticket_id=$1 order by created_at`, [chat.id])).rows.map((row) => row.sender_id),
+      [OWNER, ADMIN, OWNER],
+    );
+
+    // The owner can append, but cannot rewrite the thread or remove messages.
+    await db.query(`update public.support_tickets set status='resolved' where id=$1`, [chat.id]);
+    await db.query(`delete from public.support_messages where ticket_id=$1`, [chat.id]);
+    await assert.rejects(
+      db.query(`insert into public.support_messages(ticket_id,sender_id,body,local_id)
+        values ($1,$2,'Code 0123456789','chat-code-attempt')`, [chat.id, OWNER]),
+      /code de validation/,
+    );
+    await assert.rejects(
+      db.query(`insert into public.support_tickets(user_id,subject,priority,status,local_id)
+        values ($1,'Code 0123456789','normal','open','chat-subject-code')`, [OWNER]),
+      /code de validation/,
+    );
+
+    // A cashier attached to the same owner has no access to this private chat.
+    await db.exec('reset role');
+    await asUser(db, MANAGER);
+    await db.exec('set role authenticated');
+    assert.equal((await db.query(`select id from public.support_messages where ticket_id=$1`, [chat.id])).rows.length, 0);
+    await assert.rejects(
+      db.query(`insert into public.support_messages(ticket_id,sender_id,body,local_id)
+        values ($1,$2,'Je ne dois pas voir ce fil','chat-manager-attempt')`, [chat.id, MANAGER]),
+    );
+
+    // The super admin can moderate the ticket status and append a reply.
+    await db.exec('reset role');
+    await asUser(db, ADMIN);
+    await db.exec('set role authenticated');
+    await db.query(`update public.support_tickets set status='in_progress' where id=$1`, [chat.id]);
+    await db.exec('reset role');
+    await asUser(db, null);
+    assert.equal(await scalar(db, `select count(*)::int from public.support_messages where ticket_id=$1`, [chat.id]), 3);
+    assert.equal(await scalar(db, `select status from public.support_tickets where id=$1`, [chat.id]), 'in_progress');
+
+    const durableBody = await scalar(db, `select body from public.subscription_admin_messages
+      where request_id=$1 and kind='cash_subscription_request'`, [requestId]);
+    assert.equal(durableBody.includes('0700000000'), false);
+    assert.equal(durableBody.includes('CSH-'), false);
   } finally {
     await db.close();
   }

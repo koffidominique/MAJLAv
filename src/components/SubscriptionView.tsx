@@ -391,6 +391,9 @@ export function SubscriptionView({
             <MessageSquareText className="h-5 w-5 text-sky-700" />
             <h2 id="cash-messages-title" className="font-display text-base font-bold text-slate-900">Messages du webmaster</h2>
           </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Pour répondre, utilisez le chat privé Owner ↔ Super admin dans Support. Aucun code de validation n’y est stocké.
+          </p>
           <div className="mt-3 space-y-2">
             {messages.filter((message) => message.kind !== 'cash_subscription_request').slice(0, 5).map((message) => (
               <div key={message.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">

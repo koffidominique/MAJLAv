@@ -263,11 +263,17 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
   const messagesByTicket = new Map<string, SupportTicket['messages']>();
   for (const m of msgRes.data ?? []) {
     const sender = users.find((u) => u.id === m.sender_id);
+    const ticket = (supRes.data ?? []).find((item) => item.id === m.ticket_id);
+    // Cash threads have exactly two roles. An owner may not be allowed to read
+    // the super admin profile, so infer the other participant without exposing
+    // that profile's private contact fields.
+    const inferredAdmin = Boolean(ticket?.subscription_request_id) && m.sender_id !== ticket?.user_id;
     const list = messagesByTicket.get(m.ticket_id) ?? [];
     list.push({
       id: m.id,
-      senderRole: sender?.role === 'super_admin' ? 'super_admin' : 'owner',
-      senderName: sender?.fullName ?? 'Utilisateur',
+      localId: m.local_id ?? undefined,
+      senderRole: sender?.role === 'super_admin' || inferredAdmin ? 'super_admin' : 'owner',
+      senderName: sender?.fullName ?? (inferredAdmin ? 'Super admin' : 'Utilisateur'),
       body: m.body,
       createdAt: m.created_at,
       updatedAt: m.updated_at ?? undefined,
@@ -279,7 +285,9 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
 
   const supportTickets: SupportTicket[] = (supRes.data ?? []).map((t) => ({
     id: t.id,
+    localId: t.local_id ?? undefined,
     userId: t.user_id,
+    subscriptionRequestId: t.subscription_request_id ?? undefined,
     ownerName: users.find((u) => u.id === t.user_id)?.fullName ?? 'Client',
     stationName: stations.find((s) => s.ownerId === t.user_id)?.name ?? 'Station',
     subject: t.subject,

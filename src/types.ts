@@ -443,6 +443,8 @@ export interface SupportTicket {
   id: string;
   localId?: string;
   userId: string;
+  /** Links a private Owner ↔ Super admin cash chat to its subscription request. */
+  subscriptionRequestId?: string;
   ownerName: string;
   stationName: string;
   subject: string;

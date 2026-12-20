@@ -91,7 +91,7 @@ export function CashSubscriptionModal({ plan, user, onClose, onConfirm }: Props)
                 {PLANS[plan].name} · {formatFCFA(PLANS[plan].priceMonthly)}/mois
               </p>
               <p className="mt-2 text-xs leading-relaxed text-emerald-900">
-                En confirmant, vous envoyez votre demande au webmaster avec les identifiants de votre compte.
+                En confirmant, vous ouvrez un chat privé avec le super admin dans Support.
                 Le plan ne sera actif qu’après réception de la référence à 10 chiffres et sa saisie dans Abonnement.
               </p>
             </div>
@@ -105,7 +105,7 @@ export function CashSubscriptionModal({ plan, user, onClose, onConfirm }: Props)
 
             <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
               <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-              <p>Aucun Checkout Wave n’est utilisé. La validation reste côté serveur et le paiement en espèces est encaissé au comptoir.</p>
+              <p>Aucun Checkout Wave n’est utilisé. La validation reste côté serveur et aucun code de validation n’est stocké dans le chat.</p>
             </div>
 
             {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}

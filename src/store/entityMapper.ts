@@ -169,6 +169,7 @@ const FIELD_MAP: Record<SyncEntity, Record<string, string>> = {
   },
   support: {
     userId: 'user_id',
+    subscriptionRequestId: 'subscription_request_id',
     subject: 'subject',
     priority: 'priority',
     status: 'status',

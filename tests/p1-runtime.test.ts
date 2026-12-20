@@ -3,6 +3,8 @@ import { strict as assert } from 'node:assert';
 import { indexedDB } from 'fake-indexeddb';
 import {
   enqueueSyncMutation,
+  enqueueSyncMutations,
+  discardSyncMutation,
   getPendingSyncMutations,
   hydrateOfflineDatabase,
   saveDatabaseToIDB,
@@ -10,6 +12,7 @@ import {
 } from '../src/store/offlineDb.ts';
 import { INITIAL_DB } from '../src/store/seedData.ts';
 import { applyRealtimeChange } from '../src/store/realtime.ts';
+import { diffDatabases } from '../src/store/databaseDiff.ts';
 import {
   fcfAmountSchema,
   FCFA_MESSAGE,
@@ -180,6 +183,52 @@ test('P1 runtime: IndexedDB et file persistée', async (t) => {
     assert.equal(cancelled, null);
     assert.equal((await getPendingSyncMutations()).some((entry) => entry.entityId === entityId), false);
   });
+
+  await t.test('les messages Support sont persistés avec leur propre mutation de replay', async () => {
+    const ticketId = 'sup_p1_persist';
+    const messageId = 'msg_p1_persist';
+    const ticket = {
+      id: ticketId,
+      localId: ticketId,
+      userId: 'usr_test',
+      ownerName: 'Test',
+      stationName: 'Station',
+      subject: 'Sujet non sensible',
+      priority: 'normal',
+      status: 'open',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      messages: [{
+        id: messageId,
+        localId: messageId,
+        ticketId,
+        senderId: 'usr_test',
+        senderRole: 'owner',
+        senderName: 'Test',
+        body: 'Message persistant',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+    } as ERPDatabase['supportTickets'][number];
+    const changes = diffDatabases(
+      emptyDatabase(),
+      { ...emptyDatabase(), supportTickets: [ticket] },
+      'usr_test',
+    );
+    await enqueueSyncMutations(changes);
+    const queued = (await getPendingSyncMutations()).filter((item) =>
+      item.entityId === ticketId || item.entityId === messageId);
+    try {
+      const support = queued.find((item) => item.entityId === ticketId);
+      const message = queued.find((item) => item.entityId === messageId);
+      assert.equal(support?.entity, 'support');
+      assert.equal(message?.entity, 'supportMessage');
+      assert.equal(message?.localId, messageId);
+      assert.equal(message?.payload.localId, messageId);
+      assert.equal(message?.payload.ticketId, ticketId);
+    } finally {
+      for (const item of queued) await discardSyncMutation(item.id);
+    }
+  });
 });
 
 test('P1 runtime: Realtime incrémental', async (t) => {
@@ -233,6 +282,70 @@ test('P1 runtime: Realtime incrémental', async (t) => {
       row: { id: 'msg_test', ticket_id: 'sup_test', sender_id: 'usr_test', body: 'Bonjour', created_at: '2026-01-01T00:00:00.000Z' },
     }, [], {});
     assert.equal(next.supportTickets[0]?.messages[0]?.body, 'Bonjour');
+  });
+
+  await t.test('un chat cash identifie le super admin sans exposer son profil', () => {
+    const db = {
+      ...emptyDatabase(),
+      users: [user('owner')],
+      supportTickets: [{
+        id: 'sup_cash', userId: 'usr_owner', subscriptionRequestId: 'req_cash',
+        ownerName: 'Owner', stationName: 'Station', subject: 'Souscription espèces',
+        priority: 'normal', status: 'open', messages: [],
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+    } as ERPDatabase;
+    const next = applyRealtimeChange(db, {
+      table: 'support_messages', eventType: 'INSERT',
+      row: { id: 'msg_admin', ticket_id: 'sup_cash', sender_id: 'usr_super_admin', body: 'Réponse privée', created_at: '2026-01-01T00:00:00.000Z' },
+    }, [], {});
+    assert.equal(next.supportTickets[0]?.messages[0]?.senderRole, 'super_admin');
+    assert.equal(next.supportTickets[0]?.messages[0]?.senderName, 'Super admin');
+  });
+
+  await t.test('un message replayé conserve son identité locale pendant Realtime', () => {
+    const remoteTicketId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const remoteMessageId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const db = {
+      ...emptyDatabase(),
+      users: [user('owner')],
+      supportTickets: [{
+        id: 'sup_local', localId: 'sup_local', userId: 'usr_owner', subscriptionRequestId: 'req_cash',
+        ownerName: 'Owner', stationName: 'Station', subject: 'Souscription espèces',
+        priority: 'normal', status: 'open',
+        messages: [{
+          id: 'msg_local', localId: 'msg_local', ticketId: 'sup_local', senderId: 'usr_owner',
+          senderRole: 'owner', senderName: 'Owner', body: 'Brouillon',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        }],
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+    } as ERPDatabase;
+    const mappings = { sup_local: remoteTicketId, msg_local: remoteMessageId };
+    const inserted = applyRealtimeChange(db, {
+      table: 'support_messages', eventType: 'INSERT',
+      row: {
+        id: remoteMessageId, local_id: 'msg_local', ticket_id: remoteTicketId,
+        sender_id: 'usr_owner', body: 'Message persisté',
+        created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+      },
+    }, [], mappings);
+    const reconciled = inserted.supportTickets[0]?.messages[0];
+    assert.equal(inserted.supportTickets[0]?.messages.length, 1);
+    assert.equal(reconciled?.id, remoteMessageId);
+    assert.equal(reconciled?.ticketId, 'sup_local');
+    assert.equal(reconciled?.localId, 'msg_local');
+
+    const updated = applyRealtimeChange(inserted, {
+      table: 'support_messages', eventType: 'UPDATE',
+      row: { id: remoteMessageId, body: 'Message corrigé', updated_at: '2026-01-01T00:01:00.000Z' },
+    }, [], mappings);
+    const partial = updated.supportTickets[0]?.messages[0];
+    assert.equal(partial?.body, 'Message corrigé');
+    assert.equal(partial?.senderId, 'usr_owner');
+    assert.equal(partial?.senderRole, 'owner');
+    assert.equal(partial?.localId, 'msg_local');
+    assert.equal(partial?.ticketId, 'sup_local');
   });
 });
 

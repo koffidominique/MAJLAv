@@ -96,7 +96,7 @@ import {
   revokeCashSubscriptionReference,
   reviewNonCashSubscriptionRequest,
 } from './store/cashSubscriptionRepository';
-import { isCashSubscriptionRequest, normalizeCashReference, type PaidPlan } from './lib/cashSubscriptionUtils';
+import { containsCashReferenceCode, isCashSubscriptionRequest, normalizeCashReference, type PaidPlan } from './lib/cashSubscriptionUtils';
 import { generateId, sanitizeText } from './utils/format';
 import {
   calculateCashReport,
@@ -1639,7 +1639,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       }));
       fireToast(
         'Demande enregistrée hors ligne',
-        'Elle sera envoyée au webmaster au retour de connexion. Le plan reste en attente.',
+        'Le chat privé avec le super admin sera créé au retour de connexion. Le plan reste en attente.',
         'info'
       );
       return;
@@ -1651,8 +1651,8 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       // The RPC committed the request. Realtime/manual sync will reconcile if the read fails.
     }
     fireToast(
-      result.duplicate ? 'Demande déjà envoyée' : 'Demande envoyée au webmaster',
-      `Référence de suivi ${result.paymentReference}. Le plan reste en attente de validation.`,
+      result.duplicate ? 'Demande déjà envoyée' : 'Demande envoyée et chat privé créé',
+      `Référence de suivi ${result.paymentReference}. Échangez avec le super admin dans Support ; le plan reste en attente.`,
       'success'
     );
   };
@@ -2172,7 +2172,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                 fireToast(`Essai prolongé de +${days} jours`, 'Le chronomètre a été mis à jour.', 'success');
               }}
               onReplySupport={(ticketId, body) => {
+                if (containsCashReferenceCode(body)) {
+                  fireToast('Message refusé', 'Un code de validation ne peut pas être envoyé dans le chat.', 'warning');
+                  return;
+                }
                 const nowIso = new Date().toISOString();
+                const messageId = generateId('msg');
                 updateSaas((saas) => ({
                   ...saas,
                   supportTickets: saas.supportTickets.map((t) =>
@@ -2184,11 +2189,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                           messages: [
                             ...t.messages,
                             {
-                              id: generateId('msg'),
+                              id: messageId,
+                              localId: messageId,
+                              ticketId,
+                              senderId: currentUser.id,
                               senderRole: 'super_admin',
                               senderName: currentUser.fullName,
                               body: sanitizeText(body, 1000),
                               createdAt: nowIso,
+                              updatedAt: nowIso,
                             },
                           ],
                         }
@@ -2512,7 +2521,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const handleDeleteSupportTicket = (ticketId: string) => {
     const ticket = db.supportTickets.find((item) => item.id === ticketId);
-    if (!ticket || !window.confirm(`Supprimer la conversation « ${ticket.subject} » ?`)) return;
+    if (!ticket) return;
+    if (ticket.subscriptionRequestId) {
+      fireToast('Conversation protégée', 'Le chat cash Owner ↔ Super admin ne peut pas être supprimé.', 'warning');
+      return;
+    }
+    if (!window.confirm(`Supprimer la conversation « ${ticket.subject} » ?`)) return;
     updateSaas((saas) => ({
       ...saas,
       supportTickets: saas.supportTickets.filter((item) => item.id !== ticketId),
@@ -2521,6 +2535,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   };
 
   const handleDeleteSupportMessage = (ticketId: string, messageId: string) => {
+    const ticket = db.supportTickets.find((item) => item.id === ticketId);
+    if (ticket?.subscriptionRequestId) {
+      fireToast('Message protégé', 'Les messages du chat cash ne peuvent pas être supprimés.', 'warning');
+      return;
+    }
     if (!window.confirm('Supprimer ce message ?')) return;
     updateSaas((saas) => ({
       ...saas,
@@ -3774,12 +3793,19 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
             <SupportView
               tickets={userSupport}
               onCreateTicket={(subject, priority: SupportPriority, body) => {
+                if (containsCashReferenceCode(subject) || containsCashReferenceCode(body)) {
+                  fireToast('Message refusé', 'Un code de validation ne peut pas être envoyé dans le chat.', 'warning');
+                  return;
+                }
                 const nowIso = new Date().toISOString();
+                const ticketId = generateId('sup');
+                const messageId = generateId('msg');
                 updateSaas((saas) => ({
                   ...saas,
                   supportTickets: [
                     {
-                      id: generateId('sup'),
+                      id: ticketId,
+                      localId: ticketId,
                       userId: currentUser.id,
                       ownerName: currentUser.fullName,
                       stationName: activeStation?.name ?? 'Station',
@@ -3790,36 +3816,51 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                       updatedAt: nowIso,
                       messages: [
                         {
-                          id: generateId('msg'),
+                          id: messageId,
+                          localId: messageId,
+                          ticketId,
+                          senderId: currentUser.id,
                           senderRole: 'owner',
                           senderName: currentUser.fullName,
                           body: sanitizeText(body, 1000),
                           createdAt: nowIso,
+                          updatedAt: nowIso,
                         },
                       ],
                     },
                     ...saas.supportTickets,
                   ],
                 }));
-                fireToast('Ticket support ouvert', 'Notre équipe a bien reçu votre message.', 'success');
+                fireToast('Chat support ouvert', 'Votre message a été envoyé au super admin.', 'success');
               }}
               onReplyTicket={(ticketId, body) => {
+                if (containsCashReferenceCode(body)) {
+                  fireToast('Message refusé', 'Un code de validation ne peut pas être envoyé dans le chat.', 'warning');
+                  return;
+                }
                 const nowIso = new Date().toISOString();
+                const messageId = generateId('msg');
                 updateSaas((saas) => ({
                   ...saas,
                   supportTickets: saas.supportTickets.map((t) =>
                     t.id === ticketId
                       ? {
                           ...t,
-                          updatedAt: nowIso,
+                          // The cash thread is append-only for its owner. Do
+                          // not emit a forbidden ticket metadata update.
+                          updatedAt: t.subscriptionRequestId ? t.updatedAt : nowIso,
                           messages: [
                             ...t.messages,
                             {
-                              id: generateId('msg'),
+                              id: messageId,
+                              localId: messageId,
+                              ticketId,
+                              senderId: currentUser.id,
                               senderRole: 'owner',
                               senderName: currentUser.fullName,
                               body: sanitizeText(body, 1000),
                               createdAt: nowIso,
+                              updatedAt: nowIso,
                             },
                           ],
                         }
