@@ -11,7 +11,7 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 | Lot | Contenu | Statut |
 |-----|---------|--------|
 | 1 | Préparation et référence fonctionnelle (ce document, baseline, cartographie) | ✅ fait |
-| 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ⬜ |
+| 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ✅ fait |
 | 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ⬜ |
 | 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ⬜ |
 | 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ⬜ |
@@ -45,7 +45,9 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 Mesuré le 2026-12-20 sur `arena/94398dd7-majlav` (base `098ba09`, merge de la PR #1) :
 
 - `npm run lint` (`tsc --noEmit`) : **0 erreur**
-- `npm run test:*` (14 suites) : **79 tests, 0 échec**
+- `npm run test:*` (14 suites) : **77 tests, 0 échec** (la mention « 79 » initiale était une
+  erreur d'addition : la somme des décomptes par suite du baseline vaut 77, revérifiée par
+  `git stash` + rejeu sur le commit de référence)
 - `npm run build` : **OK**
 - `src/App.tsx` : **1 619 lignes**
 - Arbre de travail propre.
@@ -110,9 +112,22 @@ Points de vigilance :
 
 ## 5. Journal d'avancement
 
-- **Lot 1** (2026-12-20) : baseline verte (tsc 0, 79/79, build OK, App.tsx 1 619 lignes),
+- **Lot 1** (2026-12-20) : baseline verte (tsc 0, 77/77, build OK, App.tsx 1 619 lignes),
   cartographie des sections et des dépendances, présent document.
-- **Lot 2** : _(à faire)_
+- **Lot 2** (2026-12-20) : ✅ extraction de l'interface.
+  - Nouveaux fichiers : `src/components/OwnerNavigation.tsx` (242 l., exporte
+    `OWNER_NAV_ITEMS` + variante desktop/mobile), `OwnerLayout.tsx` (232 l., chrome owner
+    complet avec slots `children` et `overlays`), `OwnerPageRenderer.tsx` (551 l., 18 vues
+    lazy + `QueryBoundary`/`PageStage`, props typées par domaine via
+    `ReturnType<typeof useXActions>`), `WebmasterLayout.tsx` (90 l.), `AppModals.tsx`
+    (124 l., 4 modales lazy + `PowerUpToast`), `AppChunkFallback.tsx` (7 l., partagé).
+  - `src/App.tsx` : **1 619 → 1 009 lignes** ; gardes et early returns inchangés ;
+    `renderOwnerShell`/`renderWebmasterShell` restent des fonctions de rendu sans hooks.
+  - Vérifications : tsc 0 erreur ; 77/77 tests ; build OK ; **16/16 blocs JSX comparés
+    textuellement à l'original (`git show HEAD:src/App.tsx`) — recopies identiques** ;
+    imports inutilisés purgés ; `package-lock.json` inchangé.
+  - Les lazy des vues/modales se déplacent dans les composants qui les rendent (chunks
+    identiques, `React.lazy` conservé).
 - **Lot 3** : _(à faire)_
 - **Lot 4** : _(à faire)_
 - **Lot 5** : _(à faire)_
