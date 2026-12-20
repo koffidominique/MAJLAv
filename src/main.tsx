@@ -28,8 +28,12 @@ if (shouldAwaitSupabaseAuth) {
 // Register offline-first Service Worker for station usage without internet
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Service worker registration may be restricted in some preview frames
-    });
+    // Do not let the browser's HTTP cache hide a new worker after deployment.
+    // Updating on load also lets an already-open PWA pick up the new shell.
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then((registration) => registration.update())
+      .catch(() => {
+        // Service worker registration may be restricted in some preview frames.
+      });
   });
 }
