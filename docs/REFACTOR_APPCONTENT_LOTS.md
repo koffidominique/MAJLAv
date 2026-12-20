@@ -15,7 +15,7 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 | 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ✅ fait |
 | 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ✅ fait |
 | 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ✅ fait |
-| 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ⬜ |
+| 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ✅ fait |
 
 ## 2. Règles en vigueur (non négociables)
 
@@ -132,6 +132,20 @@ Points de vigilance :
     imports inutilisés purgés ; `package-lock.json` inchangé.
   - Les lazy des vues/modales se déplacent dans les composants qui les rendent (chunks
     identiques, `React.lazy` conservé).
+- **Lot 6** (2026-12-20) : ✅ vérification et stabilisation finale.
+  - `npx tsc --noEmit` : 0 erreur ; 14 suites : **77 pass / 0 fail** ; `npm run build` : OK
+    (63 chunks — chargement paresseux intact).
+  - Aucun hook dans `renderOwnerShell` / `renderWebmasterShell` / les fonctions de repli ;
+    aucun hook conditionnel dans `AppContent` (vérification scriptée).
+  - Périmètre global (baseline `098ba09` → `HEAD`) : **exactement 15 fichiers** — 1 doc,
+    `App.tsx`, 7 composants créés, 6 hooks techniques créés. `src/store/`, `src/router/`,
+    `usePermissions`, `useDatabaseSyncBridge` et les 16 hooks métier : **aucune
+    modification** (règles 2, 3, 4 respectées par construction).
+  - Recettes de paiement/caisse/permissions/hors ligne : couvertes par les suites
+    `cash`, `financial:rpc`, `financial:calc`, `financial:postgres`, `cash:postgres`,
+    `validation`, `offline`, `routing` (77/77).
+  - Bilan : `src/App.tsx` **1 619 → 893 lignes (−45 %)**, sans changement fonctionnel.
+
 - **Lot 5** (2026-12-20) : ✅ `AppContent` est un coordinateur léger.
   - Nouveau fichier `src/components/PublicFallbacks.tsx` (230 l.) : `FallbackFrame`
     (MotionConfig + Suspense + PowerUpToast, chrome commun) + 8 écrans de repli :
