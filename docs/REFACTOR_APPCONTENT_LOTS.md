@@ -13,7 +13,7 @@ modification fonctionnelle**, dans l'ordre des lots défini par le mainteneur :
 | 1 | Préparation et référence fonctionnelle (ce document, baseline, cartographie) | ✅ fait |
 | 2 | Extraction de l'interface : `OwnerLayout`, `WebmasterLayout`, `OwnerNavigation`, `OwnerPageRenderer`, `AppModals` (pages et props inchangées) | ✅ fait |
 | 3 | Extraction des hooks techniques (horloge, toast, session/storage, requêtes d'abonnement, pagination serveur des tickets, notifications) | ✅ fait |
-| 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ⬜ |
+| 4 | Extraction des actions métier par domaine (authentification, tickets, caisse, finances, stations, équipe, flotte, abonnements, administration) — déjà largement réalisée en Phase 1 | ✅ fait |
 | 5 | `AppContent` devient un coordinateur léger (hooks, gardes, layouts) | ⬜ |
 | 6 | Vérification et stabilisation finale (TypeScript, build, routage, paiements, caisse, permissions, synchronisation hors ligne, parcours utilisateurs) | ⬜ |
 
@@ -132,6 +132,33 @@ Points de vigilance :
     imports inutilisés purgés ; `package-lock.json` inchangé.
   - Les lazy des vues/modales se déplacent dans les composants qui les rendent (chunks
     identiques, `React.lazy` conservé).
+- **Lot 4** (2026-12-20) : ✅ audit de couverture des actions métier — aucune extraction
+  supplémentaire nécessaire. `grep "const handle"` dans `App.tsx` : **0 handler défini localement** ;
+  aucun appel `.rpc(` / `supabase.*` ni `appActions.update*()` exécuté dans le composant (les
+  `update*` ne sont que des alias passés en dépendances aux hooks). Couverture par domaine :
+  | Domaine | Hook | Handlers |
+  |---|---|---|
+  | Authentification | `useAuthActions` | 10 |
+  | Onboarding | `useOnboardingAction` | 1 |
+  | Caisse journalière | `useCashRegisterActions` | 4 |
+  | Stations / tarifs / profil | `useStationSettingsActions` | 7 |
+  | Équipe & gérant | `useTeamActions` | 6 |
+  | Invitations gérant | `useManagerInviteActions` | 5 |
+  | Abonnements & Wave/cash | `useSubscriptionWorkflowActions` | 11 |
+  | Tickets | `useTicketActions` | 11 |
+  | Baies | `useBayActions` | 3 |
+  | Fidélité | `useLoyaltyActions` | 4 |
+  | Tâches | `useTaskActions` | 4 |
+  | Inventaire / stocks | `useInventoryActions` | 3 |
+  | Flotte & facturation | `useFleetActions` | 3 |
+  | Support | `useSupportActions` | 6 (dont réponses webmaster) |
+  | Administration webmaster | `useWebmasterAdminActions` | 2 (+ mdp webmaster via settings) |
+  | Synchronisation | `useDatabaseSyncBridge` | 5 |
+  Restent dans `AppContent` uniquement : sélecteurs du store, alias d'actions
+  (`updateFinance = appActions.updateFinance`, …), dérivés d'affichage (`auditTicket`,
+  `receiptTicket`, `plan`, `canCollectPayment`), `fireToast` (UI), `setActiveTab`
+  (navigation) et `retryScreen` (retry de requête écran) — ni règle métier, ni transaction.
+
 - **Lot 3** (2026-12-20) : ✅ extraction des hooks techniques.
   - Nouveaux hooks : `useLiveClock`, `useAutoDismissToast`, `useSessionStorageListener`,
     `useSubscriptionWorkflowQueries` (messages + références, invalidation Realtime, offre
