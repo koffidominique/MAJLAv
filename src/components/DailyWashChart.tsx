@@ -14,6 +14,7 @@ import {
 import { TrendingUp, BarChart3, Activity } from 'lucide-react';
 import type { WashTicket } from '../types';
 import { formatFCFA } from '../utils/format';
+import { ticketNetAmount } from '../lib/p2';
 import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
 
 interface Props {
@@ -53,7 +54,7 @@ export function DailyWashChart({ tickets }: Props) {
       const existing = map.get(key) ?? { vehicules: 0, recette: 0, termines: 0 };
       existing.vehicules += 1;
       if (t.status === 'completed') existing.termines += 1;
-      if (t.paid) existing.recette += t.price;
+      if (t.paid) existing.recette += ticketNetAmount(t);
       map.set(key, existing);
     }
 

@@ -92,6 +92,7 @@ export function NewTicketModal({ open, bays, washers, station, initialPlateNumbe
   };
 
   const createTicket = (values: TicketValues) => {
+    if (formulas.length === 0 || price <= 0) return;
     onCreate({
       plateNumber: normalizePlate(values.plateNumber),
       clientName: values.clientName?.trim() || 'Client comptoir',

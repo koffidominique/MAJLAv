@@ -3,6 +3,7 @@ import { buildAuthCallbackUrl } from '../lib/authCallback';
 import { passwordSchema } from '../lib/validation/schemas';
 import { getEmailAvatarUrl } from '../utils/avatar';
 import { fromSupabaseRow } from './entityMapper';
+import { fetchStationDashboardMetricsRpc } from '../lib/financialRpc';
 import type {
   AccountStatus,
   Bay,
@@ -35,6 +36,45 @@ import type {
  * Utilisée automatiquement dès que VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY
  * sont renseignées dans l'environnement.
  */
+export const fetchStationDashboardMetrics = fetchStationDashboardMetricsRpc;
+
+function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const message = (error.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    message.includes('does not exist') ||
+    message.includes('could not find the table')
+  );
+}
+
+function handleOptionalTableResult<T>(
+  table: string,
+  result: { data: unknown[] | null; error: { code?: string; message?: string } | null },
+  mapper: (row: Record<string, unknown>) => T
+): T[] | undefined {
+  if (result.error) {
+    if (isMissingTableError(result.error)) {
+      return undefined;
+    }
+    console.warn(`[LavePro Supabase] Échec de lecture de ${table} :`, result.error.message ?? result.error.code);
+    return undefined;
+  }
+  return ((result.data ?? []) as Record<string, unknown>[]).map(mapper);
+}
+
+const SNAPSHOT_LIMITS = {
+  tickets: 300,
+  supportMessages: 500,
+  cashSessions: 120,
+  expenses: 500,
+  payrollEntries: 500,
+  paymentIntents: 200,
+  auditEntries: 300,
+} as const;
+
 export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | null> {
   if (!supabase) return null;
 
@@ -66,24 +106,25 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     supabase.from('stations').select('*').order('created_at', { ascending: true }),
     supabase.from('bays').select('*').order('number', { ascending: true }),
     supabase.from('washers').select('*').order('hired_at', { ascending: true }),
-    supabase.from('wash_tickets').select('*').order('created_at', { ascending: false }),
+    // Fenêtre bornée pour le cache local ; l'historique complet passe par fetchSupabaseTicketPage().
+    supabase.from('wash_tickets').select('*').order('created_at', { ascending: false }).limit(SNAPSHOT_LIMITS.tickets),
     supabase.from('inventory_items').select('*').order('name', { ascending: true }),
     supabase.from('fleet_clients').select('*').order('last_visit', { ascending: false }),
     supabase.from('daily_tasks').select('*').order('created_at', { ascending: true }),
     supabase.from('subscription_requests').select('*').order('created_at', { ascending: false }),
     supabase.from('support_tickets').select('*').order('updated_at', { ascending: false }),
-    supabase.from('support_messages').select('*').order('created_at', { ascending: true }),
+    supabase.from('support_messages').select('*').order('created_at', { ascending: true }).limit(SNAPSHOT_LIMITS.supportMessages),
     // P1 tables are optional during a rolling migration. A missing table must
     // not erase a valid offline snapshot.
-    supabase.from('cash_sessions').select('*').order('opened_at', { ascending: false }),
-    supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
-    supabase.from('payroll_entries').select('*').order('created_at', { ascending: false }),
+    supabase.from('cash_sessions').select('*').order('opened_at', { ascending: false }).limit(SNAPSHOT_LIMITS.cashSessions),
+    supabase.from('expenses').select('*').order('expense_date', { ascending: false }).limit(SNAPSHOT_LIMITS.expenses),
+    supabase.from('payroll_entries').select('*').order('created_at', { ascending: false }).limit(SNAPSHOT_LIMITS.payrollEntries),
     supabase.from('manager_invites').select('*').order('created_at', { ascending: false }),
-    supabase.from('payment_intents').select('*').order('started_at', { ascending: false }),
+    supabase.from('payment_intents').select('*').order('started_at', { ascending: false }).limit(SNAPSHOT_LIMITS.paymentIntents),
     // P2 tables are optional during a rolling migration.
     supabase.from('fleet_accounts').select('*').order('created_at', { ascending: false }),
     supabase.from('fleet_invoices').select('*').order('created_at', { ascending: false }),
-    supabase.from('audit_entries').select('*').order('created_at', { ascending: false }),
+    supabase.from('audit_entries').select('*').order('created_at', { ascending: false }).limit(SNAPSHOT_LIMITS.auditEntries),
   ]);
 
   if (profilesRes.error) {
@@ -168,34 +209,7 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     updatedAt: w.updated_at ?? undefined,
   }));
 
-  const tickets: WashTicket[] = (ticketsRes.data ?? []).map((t) => ({
-    id: t.id,
-    ticketNumber: t.ticket_number,
-    stationId: t.station_id,
-    plateNumber: t.plate_number,
-    clientName: t.client_name,
-    clientPhone: t.client_phone,
-    vehicleType: t.vehicle_type,
-    formulaId: t.formula_id,
-    formulaName: t.formula_name,
-    price: t.price,
-    paymentMethod: t.payment_method as PaymentMethod,
-    paid: t.paid,
-    status: t.status,
-    bayId: t.bay_id ?? undefined,
-    washerIds: t.washer_ids ?? [],
-    notes: t.notes ?? undefined,
-    createdAt: t.created_at,
-    startedAt: t.started_at ?? undefined,
-    completedAt: t.completed_at ?? undefined,
-    estimatedMinutes: t.estimated_minutes,
-    originalPrice: t.original_price ?? undefined,
-    discountAmount: t.discount_amount ?? undefined,
-    readyAt: t.ready_at ?? undefined,
-    cancelledAt: t.cancelled_at ?? undefined,
-    cancelReason: t.cancel_reason ?? undefined,
-    updatedAt: t.updated_at ?? undefined,
-  }));
+  const tickets: WashTicket[] = (ticketsRes.data ?? []).map((t) => mapTicketRow(t));
 
   const inventory: InventoryItem[] = (inventoryRes.data ?? []).map((i) => ({
     id: i.id,
@@ -237,33 +251,49 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     updatedAt: t.updated_at ?? undefined,
   }));
 
-  const subscriptionRequests: SubscriptionRequest[] = (subReqRes.data ?? []).map((r) => ({
-    id: r.id,
-    localId: r.local_id ?? undefined,
-    userId: r.user_id,
-    ownerName: users.find((u) => u.id === r.user_id)?.fullName ?? 'Propriétaire',
-    stationName: stations.find((s) => s.ownerId === r.user_id)?.name ?? 'Station',
-    city: users.find((u) => u.id === r.user_id)?.city ?? 'Abidjan',
-    phone: users.find((u) => u.id === r.user_id)?.phone ?? '',
-    currentPlan: r.current_plan as PlanId,
-    requestedPlan: r.requested_plan as PlanId,
-    amount: r.amount,
-    paymentMethod: r.payment_method as PaymentMethod,
-    paymentReference: r.payment_reference,
-    checkoutSessionId: r.checkout_session_id ?? undefined,
-    waveLaunchUrl: r.wave_launch_url ?? undefined,
-    provider: r.provider ?? undefined,
-    status: r.status,
-    adminNote: r.admin_note ?? undefined,
-    createdAt: r.created_at,
-    reviewedAt: r.reviewed_at ?? undefined,
-    updatedAt: r.updated_at ?? undefined,
-  }));
+  // Indexation O(1) pour éviter les boucles O(n²) sur les stations multi-sites.
+  const usersById = new Map<string, UserAccount>(users.map((user) => [user.id, user]));
+  const stationsByOwnerId = new Map<string, Station>();
+  for (const station of stations) {
+    if (!stationsByOwnerId.has(station.ownerId)) {
+      stationsByOwnerId.set(station.ownerId, station);
+    }
+  }
+  const supportRowsById = new Map<string, Record<string, unknown>>(
+    ((supRes.data ?? []) as Record<string, unknown>[]).map((row) => [String(row.id), row])
+  );
+
+  const subscriptionRequests: SubscriptionRequest[] = (subReqRes.data ?? []).map((r) => {
+    const owner = usersById.get(r.user_id);
+    const ownerStation = stationsByOwnerId.get(r.user_id);
+    return {
+      id: r.id,
+      localId: r.local_id ?? undefined,
+      userId: r.user_id,
+      ownerName: owner?.fullName ?? 'Propriétaire',
+      stationName: ownerStation?.name ?? 'Station',
+      city: owner?.city ?? 'Abidjan',
+      phone: owner?.phone ?? '',
+      currentPlan: r.current_plan as PlanId,
+      requestedPlan: r.requested_plan as PlanId,
+      amount: r.amount,
+      paymentMethod: r.payment_method as PaymentMethod,
+      paymentReference: r.payment_reference,
+      checkoutSessionId: r.checkout_session_id ?? undefined,
+      waveLaunchUrl: r.wave_launch_url ?? undefined,
+      provider: r.provider ?? undefined,
+      status: r.status,
+      adminNote: r.admin_note ?? undefined,
+      createdAt: r.created_at,
+      reviewedAt: r.reviewed_at ?? undefined,
+      updatedAt: r.updated_at ?? undefined,
+    };
+  });
 
   const messagesByTicket = new Map<string, SupportTicket['messages']>();
   for (const m of msgRes.data ?? []) {
-    const sender = users.find((u) => u.id === m.sender_id);
-    const ticket = (supRes.data ?? []).find((item) => item.id === m.ticket_id);
+    const sender = usersById.get(m.sender_id);
+    const ticket = supportRowsById.get(String(m.ticket_id));
     // Cash threads have exactly two roles. An owner may not be allowed to read
     // the super admin profile, so infer the other participant without exposing
     // that profile's private contact fields.
@@ -288,8 +318,8 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     localId: t.local_id ?? undefined,
     userId: t.user_id,
     subscriptionRequestId: t.subscription_request_id ?? undefined,
-    ownerName: users.find((u) => u.id === t.user_id)?.fullName ?? 'Client',
-    stationName: stations.find((s) => s.ownerId === t.user_id)?.name ?? 'Station',
+    ownerName: usersById.get(t.user_id)?.fullName ?? 'Client',
+    stationName: stationsByOwnerId.get(t.user_id)?.name ?? 'Station',
     subject: t.subject,
     priority: t.priority,
     status: t.status as SupportStatus,
@@ -298,46 +328,46 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     updatedAt: t.updated_at,
   }));
 
-  const cashSessions = cashRes.error
-    ? undefined
-    : ((cashRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('cashSession', row) as unknown as CashSession
-      );
-  const expenses = expenseRes.error
-    ? undefined
-    : ((expenseRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('expense', row) as unknown as Expense
-      );
-  const payrollEntries = payrollRes.error
-    ? undefined
-    : ((payrollRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('payroll', row) as unknown as PayrollEntry
-      );
-  const managerInvites = inviteRes.error
-    ? undefined
-    : ((inviteRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('managerInvite', row) as unknown as ManagerInvite
-      );
-  const paymentIntents = intentRes.error
-    ? undefined
-    : ((intentRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('paymentIntent', row) as unknown as PaymentIntent
-      );
-  const fleetAccounts = fleetAccountRes.error
-    ? undefined
-    : ((fleetAccountRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('fleetAccount', row) as unknown as FleetAccount
-      );
-  const fleetInvoices = fleetInvoiceRes.error
-    ? undefined
-    : ((fleetInvoiceRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('fleetInvoice', row) as unknown as FleetInvoice
-      );
-  const auditEntries = auditEntryRes.error
-    ? undefined
-    : ((auditEntryRes.data ?? []) as Record<string, unknown>[]).map(
-        (row) => fromSupabaseRow('auditEntry', row) as unknown as AuditEntry
-      );
+  const cashSessions = handleOptionalTableResult(
+    'cash_sessions',
+    cashRes,
+    (row) => fromSupabaseRow('cashSession', row) as unknown as CashSession
+  );
+  const expenses = handleOptionalTableResult(
+    'expenses',
+    expenseRes,
+    (row) => fromSupabaseRow('expense', row) as unknown as Expense
+  );
+  const payrollEntries = handleOptionalTableResult(
+    'payroll_entries',
+    payrollRes,
+    (row) => fromSupabaseRow('payroll', row) as unknown as PayrollEntry
+  );
+  const managerInvites = handleOptionalTableResult(
+    'manager_invites',
+    inviteRes,
+    (row) => fromSupabaseRow('managerInvite', row) as unknown as ManagerInvite
+  );
+  const paymentIntents = handleOptionalTableResult(
+    'payment_intents',
+    intentRes,
+    (row) => fromSupabaseRow('paymentIntent', row) as unknown as PaymentIntent
+  );
+  const fleetAccounts = handleOptionalTableResult(
+    'fleet_accounts',
+    fleetAccountRes,
+    (row) => fromSupabaseRow('fleetAccount', row) as unknown as FleetAccount
+  );
+  const fleetInvoices = handleOptionalTableResult(
+    'fleet_invoices',
+    fleetInvoiceRes,
+    (row) => fromSupabaseRow('fleetInvoice', row) as unknown as FleetInvoice
+  );
+  const auditEntries = handleOptionalTableResult(
+    'audit_entries',
+    auditEntryRes,
+    (row) => fromSupabaseRow('auditEntry', row) as unknown as AuditEntry
+  );
 
   return {
     users,
@@ -672,12 +702,18 @@ export async function updateProfileStatusSupabase(
   status: AccountStatus
 ): Promise<void> {
   if (!supabase) return;
-  await supabase.from('profiles').update({ status }).eq('id', userId);
+  const { error } = await supabase.from('profiles').update({ status }).eq('id', userId);
+  if (error) {
+    throw new Error(`Impossible de mettre à jour le statut du compte : ${error.message}`);
+  }
 }
 
-export async function updateProfilePlanSupabase(userId: string, plan: PlanId): Promise<void> {
-  if (!supabase) return;
-  await supabase.from('profiles').update({ plan }).eq('id', userId);
+/**
+ * @deprecated La modification directe du plan côté client est bloquée.
+ * Utiliser les workflows serveur (RPC d'abonnement / Edge Functions super_admin).
+ */
+export async function updateProfilePlanSupabase(_userId: string, _plan: PlanId): Promise<void> {
+  throw new Error('Modification directe du plan interdite côté client. Utilisez une RPC serveur autorisée.');
 }
 
 export interface TicketQuery {

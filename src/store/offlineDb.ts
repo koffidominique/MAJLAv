@@ -234,6 +234,35 @@ export async function setKv<T>(key: string, value: T): Promise<boolean> {
   }
 }
 
+const MAX_SYNC_RETRIES = 5;
+const FINANCIAL_ENTITIES = new Set<SyncEntity>([
+  'ticket',
+  'cashSession',
+  'expense',
+  'payroll',
+  'fleetInvoice',
+  'paymentIntent',
+]);
+
+class SyncConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SyncConflictError';
+  }
+}
+
+function isRetryablePendingStatus(status: SyncItemStatus): boolean {
+  return (
+    status === 'pending' ||
+    status === 'syncing' ||
+    status === 'processing' ||
+    status === 'retry' ||
+    status === 'conflict' ||
+    status === 'failed' ||
+    status === 'error'
+  );
+}
+
 function normalizeQueueItem(item: SyncQueueItem): SyncQueueItem {
   const payload = item.payload ?? {};
   const entityId =
@@ -245,7 +274,22 @@ function normalizeQueueItem(item: SyncQueueItem): SyncQueueItem {
     (typeof payload.updatedAt === 'string' ? payload.updatedAt : undefined) ??
     item.createdAt ??
     new Date().toISOString();
-  return { ...item, payload, entityId, localId: item.localId ?? entityId, clientUpdatedAt };
+  const stationId =
+    item.stationId ??
+    (typeof payload.stationId === 'string' ? payload.stationId : undefined);
+  const idempotencyKey =
+    item.idempotencyKey ??
+    `${item.entity}:${item.action}:${item.localId ?? entityId}`;
+  return {
+    ...item,
+    payload,
+    entityId,
+    localId: item.localId ?? entityId,
+    stationId,
+    idempotencyKey,
+    maxRetries: item.maxRetries ?? MAX_SYNC_RETRIES,
+    clientUpdatedAt,
+  };
 }
 
 function readFallbackQueue(): SyncQueueItem[] {
@@ -519,6 +563,8 @@ export async function enqueueSyncMutation(
         id: `sq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         entityId,
         localId,
+        idempotencyKey: normalized.idempotencyKey ?? `${normalized.entity}:${normalized.action}:${localId}`,
+        maxRetries: normalized.maxRetries ?? MAX_SYNC_RETRIES,
         createdAt: nowIso,
         retries: 0,
         status: 'pending',
@@ -546,6 +592,8 @@ export async function enqueueSyncMutation(
         id: `sq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         entityId,
         localId,
+        idempotencyKey: normalized.idempotencyKey ?? `${normalized.entity}:${normalized.action}:${localId}`,
+        maxRetries: normalized.maxRetries ?? MAX_SYNC_RETRIES,
         createdAt: nowIso,
         retries: 0,
         status: 'pending',
@@ -572,7 +620,7 @@ export async function getPendingSyncMutations(): Promise<SyncQueueItem[]> {
   const idb = await openOfflineDB();
   if (!idb) {
     return readFallbackQueue()
-      .filter((item) => item.status === 'pending' || item.status === 'syncing' || item.status === 'error')
+      .filter((item) => isRetryablePendingStatus(item.status))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
   try {
@@ -581,9 +629,10 @@ export async function getPendingSyncMutations(): Promise<SyncQueueItem[]> {
       normalizeQueueItem
     );
     return all
-      .filter((item) => item.status === 'pending' || item.status === 'syncing' || item.status === 'error')
+      .filter((item) => isRetryablePendingStatus(item.status))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  } catch {
+  } catch (err) {
+    console.warn('[LavePro Sync] Lecture IndexedDB échouée :', err);
     return [];
   }
 }
@@ -643,11 +692,13 @@ async function patchQueueItem(id: string, patch: Partial<SyncQueueItem>): Promis
 }
 
 export async function retrySyncMutation(id: string): Promise<void> {
-  await patchQueueItem(id, { status: 'pending', lastError: undefined });
+  await patchQueueItem(id, { status: 'pending', nextRetryAt: undefined, lastError: undefined });
 }
 
 export async function retryFailedSyncMutations(): Promise<void> {
-  const failed = (await getPendingSyncMutations()).filter((item) => item.status === 'error');
+  const failed = (await getPendingSyncMutations()).filter(
+    (item) => item.status === 'error' || item.status === 'retry' || item.status === 'failed'
+  );
   for (const item of failed) await retrySyncMutation(item.id);
 }
 
@@ -937,7 +988,15 @@ async function pushItemToSupabase(item: SyncQueueItem): Promise<PushResult> {
     throw new Error('L’élément Supabase est introuvable ; la mutation reste en file d’erreurs.');
   }
   remoteId = String(remoteRow.id);
-  if (isRemoteNewer(remoteRow, clientUpdatedAt)) return { remoteId, remoteRow, remoteWins: true };
+  const isFinancial = FINANCIAL_ENTITIES.has(resolved.entity);
+  if (isRemoteNewer(remoteRow, clientUpdatedAt)) {
+    if (isFinancial) {
+      throw new SyncConflictError(
+        `Conflit financier sur ${resolved.label} : une version plus récente existe sur le serveur. Vérification autorisée requise.`
+      );
+    }
+    return { remoteId, remoteRow, remoteWins: true };
+  }
 
   if (resolved.action === 'update') {
     const body = toSupabaseRow(resolved.entity, payload);
@@ -951,6 +1010,11 @@ async function pushItemToSupabase(item: SyncQueueItem): Promise<PushResult> {
     if (!data) {
       const latest = await findById(table, remoteId);
       if (!latest) throw new Error('L’élément a été supprimé sur Supabase ; vérifiez la file d’erreurs.');
+      if (isFinancial) {
+        throw new SyncConflictError(
+          `Conflit financier concurrent sur ${resolved.label} : résolution automatique bloquée.`
+        );
+      }
       if (isRemoteNewer(latest, clientUpdatedAt)) return { remoteId, remoteRow: latest, remoteWins: true };
       throw new Error('Conflit de version : la mutation sera rejouée.');
     }
@@ -966,6 +1030,11 @@ async function pushItemToSupabase(item: SyncQueueItem): Promise<PushResult> {
   if (!data) {
     const latest = await findById(table, remoteId);
     if (!latest) return {};
+    if (isFinancial) {
+      throw new SyncConflictError(
+        `Conflit financier sur suppression de ${resolved.label} : vérification autorisée requise.`
+      );
+    }
     if (isRemoteNewer(latest, clientUpdatedAt)) return { remoteId, remoteRow: latest, remoteWins: true };
     throw new Error('Conflit de version : la suppression sera rejouée.');
   }
@@ -982,9 +1051,23 @@ async function finishSyncItem(
   if (!current || current.status !== 'syncing' || current.clientUpdatedAt !== item.clientUpdatedAt) return;
 
   if (outcome === 'error') {
+    const nextRetries = current.retries + 1;
+    const maxRetries = current.maxRetries ?? MAX_SYNC_RETRIES;
+    if (error instanceof SyncConflictError) {
+      await patchQueueItem(item.id, {
+        status: 'conflict',
+        retries: nextRetries,
+        nextRetryAt: undefined,
+        lastError: error.message,
+      });
+      return;
+    }
+    const permanentlyFailed = nextRetries >= maxRetries;
+    const backoffMs = Math.min(1_000 * 2 ** Math.min(nextRetries, 6), 60_000);
     await patchQueueItem(item.id, {
-      status: 'error',
-      retries: current.retries + 1,
+      status: permanentlyFailed ? 'failed' : 'error',
+      retries: nextRetries,
+      nextRetryAt: permanentlyFailed ? undefined : new Date(Date.now() + backoffMs).toISOString(),
       lastError: error instanceof Error ? error.message : 'Erreur réseau',
     });
     return;
@@ -1036,7 +1119,15 @@ async function flushSyncQueueInternal(): Promise<FlushSyncResult> {
   let failedCount = 0;
   const remoteChanges: RemoteSyncChange[] = [];
 
+  const sessionUserId = sessionData.session.user.id;
   for (const original of pending) {
+    // Isolation multi-utilisateurs : ne jamais rejouer la mutation d'un autre compte.
+    if (original.userId && original.userId !== sessionUserId) continue;
+    // Respecter le statut conflict / failed permanent jusqu'à intervention manuelle.
+    if (original.status === 'conflict' || original.status === 'failed') continue;
+    // Respecter le backoff exponentiel sur les erreurs temporaires.
+    if (original.nextRetryAt && Date.parse(original.nextRetryAt) > Date.now()) continue;
+
     const item = resolveQueuedItem(original, await getIdMappings());
     // Persist the in-flight state so an interrupted flush is retried after reload.
     await patchQueueItem(item.id, { status: 'syncing', lastError: undefined });

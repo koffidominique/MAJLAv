@@ -12,7 +12,17 @@
     "test:p1": "tsx --test tests/p1-runtime.test.ts",
     "test:edge": "tsx --test tests/edge-functions.test.ts",
     "test:cash": "tsx --test tests/cash-subscription.test.ts",
-    "test:cash:postgres": "tsx --test tests/cash-postgres.test.ts"
+    "test:cash:postgres": "tsx --test tests/cash-postgres.test.ts",
+    "test:financial:postgres": "tsx --test tests/financial-rls-postgres.test.ts",
+    "test:financial:rpc": "tsx --test tests/financial-rpc.test.ts",
+    "test:financial:calc": "tsx --test tests/financial-calculations.test.ts",
+    "test:reports": "tsx --test tests/reports.test.ts",
+    "test:validation": "tsx --test tests/validation.test.ts",
+    "test:exports": "tsx --test tests/exports.test.ts",
+    "test:fleet": "tsx --test tests/fleet-billing.test.ts",
+    "test:mapper": "tsx --test tests/security-mapper.test.ts",
+    "test:routing": "tsx --test tests/routing-auth.test.ts",
+    "test:offline": "tsx --test tests/offline-resilience.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

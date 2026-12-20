@@ -13,6 +13,7 @@ import {
 import type { FleetClient, InventoryItem, PlanDefinition, Station, WashTicket } from '../types';
 import { PAYMENT_METHODS } from '../constants';
 import { downloadCSV, formatFCFA, getPaymentLabel } from '../utils/format';
+import { ticketNetAmount } from '../lib/p2';
 import { inventoryItemSchema } from '../lib/validation/schemas';
 
 interface Props {
@@ -48,14 +49,14 @@ export function FinanceStockView({
   const [formError, setFormError] = useState('');
 
   const paidTickets = tickets.filter((t) => t.paid && t.status !== 'cancelled');
-  const totalRevenue = paidTickets.reduce((s, t) => s + t.price, 0);
+  const totalRevenue = paidTickets.reduce((s, t) => s + ticketNetAmount(t), 0);
   const unpaidTotal = tickets
     .filter((t) => !t.paid && t.status !== 'cancelled')
-    .reduce((s, t) => s + t.price, 0);
+    .reduce((s, t) => s + ticketNetAmount(t), 0);
 
   const paymentBreakdown = PAYMENT_METHODS.map((pm) => {
     const matching = paidTickets.filter((t) => t.paymentMethod === pm.id);
-    const total = matching.reduce((s, t) => s + t.price, 0);
+    const total = matching.reduce((s, t) => s + ticketNetAmount(t), 0);
     const pct = totalRevenue > 0 ? Math.round((total / totalRevenue) * 100) : 0;
     return { ...pm, count: matching.length, total, pct };
   });
@@ -64,7 +65,7 @@ export function FinanceStockView({
     if (!canViewFinancials) return;
     downloadCSV(
       `caisse-${station.name.toLowerCase().replace(/\s+/g, '-')}.csv`,
-      ['Ticket', 'Plaque', 'Client', 'Formule', 'Paiement', 'Payé', 'Montant FCFA'],
+      ['Ticket', 'Plaque', 'Client', 'Formule', 'Paiement', 'Payé', 'Montant net FCFA'],
       tickets.map((t) => [
         t.ticketNumber,
         t.plateNumber,
@@ -72,7 +73,7 @@ export function FinanceStockView({
         t.formulaName,
         getPaymentLabel(t.paymentMethod),
         t.paid ? 'Oui' : 'Non',
-        t.price,
+        ticketNetAmount(t),
       ])
     );
   };

@@ -108,18 +108,27 @@ export function sanitizeText(value: string, maxLen = 160): string {
   return value.trim().slice(0, maxLen);
 }
 
+/** Neutralize spreadsheet formula injection on string cells without altering numeric values. */
+export function sanitizeSpreadsheetText(value: string | number): string {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  const text = String(value ?? '');
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
 export function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]): void {
   const escapeCell = (cell: string | number) => {
-    const s = String(cell ?? '');
-    if (/[",\n;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    const s = sanitizeSpreadsheetText(cell);
+    if (/[",\r\n;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };
-  const csv = [headers.map(escapeCell).join(';'), ...rows.map((r) => r.map(escapeCell).join(';'))].join('\n');
+  const csv = [headers.map(escapeCell).join(';'), ...rows.map((r) => r.map(escapeCell).join(';'))].join('\r\n');
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lavepro-ci-shell-v5';
+const CACHE_NAME = 'lavepro-ci-shell-v6';
 const MANIFEST_URL = '/manifest.webmanifest';
 const STATIC_ASSETS = [
   '/',
@@ -73,6 +73,10 @@ self.addEventListener('fetch', (event) => {
   // Never cache Supabase API mutations/auth calls or Vite HMR/dev internals
   if (
     url.hostname.endsWith('.supabase.co') ||
+    url.hostname.endsWith('.supabase.in') ||
+    url.pathname.startsWith('/rest/v1/') ||
+    url.pathname.startsWith('/auth/v1/') ||
+    url.pathname.startsWith('/functions/v1/') ||
     url.pathname.startsWith('/@vite') ||
     url.pathname.startsWith('/__vite') ||
     url.pathname.includes('hot-update')
@@ -180,9 +184,21 @@ self.addEventListener('push', (event) => {
   }));
 });
 
+function resolveNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '/';
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin !== self.location.origin) return '/';
+    if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') return '/';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/';
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = event.notification.data && event.notification.data.url ? event.notification.data.url : '/';
+  const target = resolveNotificationUrl(event.notification.data && event.notification.data.url);
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
     const existing = clients.find((client) => 'focus' in client);
     if (existing) {

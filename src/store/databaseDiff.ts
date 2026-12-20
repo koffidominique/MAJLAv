@@ -127,10 +127,14 @@ export function diffDatabases(
       const before = beforeById.get(row.id);
       if (config.entity === 'support' && blockedSupportTicketIds.has(row.id)) continue;
       if (!before) {
+        const stationId = typeof row.stationId === 'string' ? row.stationId : undefined;
         forward.push({
           entity: config.entity,
           action: 'create',
           entityId: row.id,
+          userId: currentUserId ?? undefined,
+          stationId,
+          idempotencyKey: `${config.entity}:create:${row.id}`,
           label: config.entity === 'support'
             ? `Création ${config.singular} · ${row.id}`
             : `Création ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
@@ -148,10 +152,14 @@ export function diffDatabases(
       ) {
         if (config.entity === 'support'
           && isOwnerCashTicket(row as unknown as SupportTicket, currentUserId)) continue;
+        const stationId = typeof row.stationId === 'string' ? row.stationId : undefined;
         forward.push({
           entity: config.entity,
           action: 'update',
           entityId: row.id,
+          userId: currentUserId ?? undefined,
+          stationId,
+          idempotencyKey: `${config.entity}:update:${row.id}:${nowIso}`,
           label: config.entity === 'support'
             ? `Modification ${config.singular} · ${row.id}`
             : `Modification ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
@@ -172,6 +180,9 @@ export function diffDatabases(
         entity: config.entity,
         action: 'delete',
         entityId: row.id,
+        userId: currentUserId ?? undefined,
+        stationId: typeof row.stationId === 'string' ? row.stationId : undefined,
+        idempotencyKey: `${config.entity}:delete:${row.id}:${nowIso}`,
         label: config.entity === 'support'
           ? `Suppression ${config.singular} · ${row.id}`
           : `Suppression ${config.singular} · ${String(row.name ?? row.title ?? row.subject ?? row.ticketNumber ?? row.id)}`,
@@ -285,7 +296,7 @@ export function diffDatabases(
       const id = String(item.entityId ?? item.payload.id ?? '');
       return isUuid(id);
     }
-    return item.payload.provider === 'wave' || (typeof method === 'string' && method !== 'cash');
+    return provider === 'wave' || (method.length > 0 && method !== 'cash');
   };
 
   return [...sortedForward, ...sortedBackward].filter((item) => !isServerOwned(item));

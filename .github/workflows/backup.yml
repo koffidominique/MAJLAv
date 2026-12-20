@@ -39,10 +39,19 @@ jobs:
             -pass env:BACKUP_PASSPHRASE \
             -in "$work/erplavauto.dump" -out "$work/erplavauto.dump.enc"
           test -s "$work/erplavauto.dump.enc"
+          # Vérification immédiate : déchiffrement + lecture du catalogue pg_restore sans écrire en base.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_PASSPHRASE \
+            -in "$work/erplavauto.dump.enc" -out "$work/verify.dump"
+          pg_restore --list "$work/verify.dump" > "$work/restore-catalog.txt"
+          test -s "$work/restore-catalog.txt"
           cp "$work/erplavauto.dump.enc" erplavauto-backup.dump.enc
+          sha256sum erplavauto-backup.dump.enc > erplavauto-backup.dump.enc.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: erplavauto-backup-${{ github.run_id }}
-          path: erplavauto-backup.dump.enc
+          path: |
+            erplavauto-backup.dump.enc
+            erplavauto-backup.dump.enc.sha256
           if-no-files-found: error
           retention-days: 30

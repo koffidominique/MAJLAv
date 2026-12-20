@@ -131,9 +131,16 @@ export function useOfflineSync(options: Options = {}) {
   useEffect(() => {
     if (!isOnline || queue.syncing || queue.pendingCount === 0) return;
     if (failedItems.length === 0 && !shouldContinue) return;
-    const delay = failedItems.length > 0
+    const backoffDelay = failedItems.length > 0
       ? Math.min(1_000 * 2 ** Math.max(0, ...failedItems.map((item) => item.retries)), 30_000)
       : 0;
+    const now = Date.now();
+    const scheduledDeltas = failedItems
+      .map((item) => (item.nextRetryAt ? Date.parse(item.nextRetryAt) - now : 0))
+      .filter((delta) => Number.isFinite(delta) && delta > 0);
+    const delay = scheduledDeltas.length > 0
+      ? Math.min(Math.max(backoffDelay, Math.min(...scheduledDeltas)), 60_000)
+      : backoffDelay;
     const timer = window.setTimeout(() => {
       void syncNow(true).catch(() => undefined);
     }, delay);

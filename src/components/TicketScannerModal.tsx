@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, CameraOff, CheckCircle2, Play, ReceiptText, Search, Wallet, X } from 'lucide-react';
 import jsQR from 'jsqr';
 import type { WashTicket } from '../types';
-import { findScannedTicket, parseScannerValue } from '../lib/p2';
+import { findScannedTicket, parseScannerValue, ticketNetAmount } from '../lib/p2';
 import { formatFCFA, getTicketStatusLabel } from '../utils/format';
 import { recognizePlate } from '../lib/plateOcr';
 
@@ -258,7 +258,7 @@ export function TicketScannerModal({
                     <p className="text-lg font-black text-slate-900">{result.plateNumber}</p>
                     <p className="text-xs text-slate-500">{result.ticketNumber} · {getTicketStatusLabel(result.status)}</p>
                   </div>
-                  <p className="font-extrabold text-sky-700">{formatFCFA(result.price)}</p>
+                  <p className="font-extrabold text-sky-700">{formatFCFA(ticketNetAmount(result))}</p>
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   {result.status === 'waiting' && (

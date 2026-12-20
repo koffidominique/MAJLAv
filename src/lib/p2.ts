@@ -55,6 +55,7 @@ export function fleetTicketsForPeriod(
   return tickets.filter((ticket) => {
     const date = String(ticket.completedAt || ticket.createdAt || '').slice(0, 10);
     return (
+      ticket.stationId === account.stationId &&
       ticket.status === 'completed' &&
       plates.has(normalizePlateKey(ticket.plateNumber)) &&
       date >= bounds.start &&

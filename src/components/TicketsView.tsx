@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Search, Printer, CheckCircle2, X, Wallet, Trash2, Send, ShieldCheck } from 'lucide-react';
 import type { Bay, PaymentMethod, Station, TicketStatus, WashTicket, Washer } from '../types';
+import { CASH_ONLY_PAYMENTS } from '../constants';
 import type { TicketQuery } from '../store/supabaseRepository';
 import { MOTION_SPRING } from './MotionPrimitives';
 import {
@@ -234,10 +235,14 @@ export function TicketsView({
             >
               <option value="all">Tous les moyens</option>
               <option value="cash">Espèces</option>
-              <option value="wave">Wave</option>
-              <option value="orange_money">Orange Money</option>
-              <option value="mtn_momo">MTN MoMo</option>
-              <option value="moov_money">Moov Money</option>
+              {!CASH_ONLY_PAYMENTS && (
+                <>
+                  <option value="wave">Wave</option>
+                  <option value="orange_money">Orange Money</option>
+                  <option value="mtn_momo">MTN MoMo</option>
+                  <option value="moov_money">Moov Money</option>
+                </>
+              )}
             </select>
           </label>
           <label className="text-[11px] font-semibold text-slate-600">
@@ -320,8 +325,13 @@ export function TicketsView({
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
-                      {formatFCFA(t.price)}
+                      {formatFCFA(ticketNetAmount(t))}
                     </p>
+                    {(t.discountAmount ?? 0) > 0 && (
+                      <p className="font-mono text-[10px] text-slate-400 line-through tabular-nums">
+                        {formatFCFA(t.price)}
+                      </p>
+                    )}
                     <p
                       className={`text-[11px] font-bold ${
                         t.paid ? 'text-emerald-700' : 'text-amber-700'
@@ -376,7 +386,7 @@ export function TicketsView({
                       <ShieldCheck className="h-4 w-4" />
                     </button>
                   )}
-                  {canDeleteTickets && (
+                  {canDeleteTickets && !t.paid && t.status !== 'completed' && t.status !== 'cancelled' && (
                     <button
                       type="button"
                       onClick={() => onDeleteTicket(t.id)}
@@ -463,8 +473,13 @@ export function TicketsView({
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-right">
                         <div className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                          {formatFCFA(t.price)}
+                          {formatFCFA(ticketNetAmount(t))}
                         </div>
+                        {(t.discountAmount ?? 0) > 0 && (
+                          <div className="font-mono text-[10px] text-slate-400 line-through tabular-nums">
+                            {formatFCFA(t.price)}
+                          </div>
+                        )}
                         <div
                           className={`text-[11px] font-medium ${
                             t.paid ? 'text-emerald-700' : 'text-amber-700'
@@ -505,7 +520,7 @@ export function TicketsView({
                               <ShieldCheck className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          {canDeleteTickets && (
+                          {canDeleteTickets && !t.paid && t.status !== 'completed' && t.status !== 'cancelled' && (
                             <button
                               type="button"
                               onClick={() => onDeleteTicket(t.id)}
@@ -639,11 +654,25 @@ export function TicketsView({
                   </span>
                 </div>
               </div>
-              <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline px-1">
-                <span className="text-xs font-semibold text-slate-700">Total TTC</span>
-                <span className="font-display text-xl font-extrabold text-slate-900 tabular-nums">
-                  {formatFCFA(ticketNetAmount(receiptTicket))}
-                </span>
+              <div className="pt-3 border-t border-slate-200 space-y-1 px-1">
+                {(receiptTicket.discountAmount ?? 0) > 0 && (
+                  <>
+                    <div className="flex justify-between text-xs text-slate-500">
+                      <span>Sous-total</span>
+                      <span className="font-mono tabular-nums">{formatFCFA(receiptTicket.price)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs text-indigo-700">
+                      <span>Remise</span>
+                      <span className="font-mono tabular-nums">-{formatFCFA(receiptTicket.discountAmount ?? 0)}</span>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between items-baseline">
+                  <span className="text-xs font-semibold text-slate-700">Total TTC</span>
+                  <span className="font-display text-xl font-extrabold text-slate-900 tabular-nums">
+                    {formatFCFA(ticketNetAmount(receiptTicket))}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -657,7 +686,7 @@ export function TicketsView({
                 href={whatsappLink(receiptTicket.clientPhone, buildReadyMessage(receiptTicket, station))}
                 target="_blank" rel="noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800"
-              ><Send className="h-3.5 w-3.5" />VEHICLE PRÊT · WhatsApp</a>
+              ><Send className="h-3.5 w-3.5" />VÉHICULE PRÊT · WhatsApp</a>
             </div>
             <div className="mt-3 flex gap-2 no-print">
               <button

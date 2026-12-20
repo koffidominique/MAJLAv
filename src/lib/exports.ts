@@ -9,7 +9,9 @@ import type {
   Washer,
 } from '../types';
 import { formatXof, ticketNetAmount } from './p2';
-import { getPaymentLabel } from '../utils/format';
+import { getPaymentLabel, sanitizeSpreadsheetText } from '../utils/format';
+
+export { sanitizeSpreadsheetText };
 
 export type ReportRow = Record<string, string | number>;
 
@@ -28,8 +30,8 @@ function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function csvCell(value: string | number): string {
-  const text = String(value ?? '');
+export function csvCell(value: string | number): string {
+  const text = sanitizeSpreadsheetText(value);
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -40,8 +42,13 @@ export function downloadCsv(rows: ReportRow[], filename: string): void {
   downloadBlob(new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' }), `${safeFilename(filename)}.csv`);
 }
 
-function htmlCell(value: string | number): string {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function htmlCell(value: string | number): string {
+  return sanitizeSpreadsheetText(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /** Excel-compatible HTML workbook: opens directly in Excel/LibreOffice without a server. */
@@ -124,21 +131,30 @@ export function buildWasherRows(db: ERPDatabase, stationId: string, from?: strin
   const tickets = db.tickets.filter(
     (ticket) =>
       ticket.stationId === stationId &&
-      ticket.status === 'completed' &&
+      ticket.paid &&
+      ticket.status !== 'cancelled' &&
       inRange(ticket.completedAt || ticket.createdAt, from, to)
   );
   return db.washers
     .filter((washer) => washer.stationId === stationId)
     .map((washer) => {
       const assigned = tickets.filter((ticket) => ticket.washerIds.includes(washer.id));
+      const attributedRevenue = assigned.reduce((sum, ticket) => {
+        const shares = Math.max(1, ticket.washerIds.length);
+        return sum + Math.round(ticketNetAmount(ticket) / shares);
+      }, 0);
+      const commission =
+        washer.payrollRule === 'fixed'
+          ? 0
+          : assigned.reduce((sum, ticket) => {
+              const shares = Math.max(1, ticket.washerIds.length);
+              return sum + Math.round((ticketNetAmount(ticket) * washer.commissionPercent) / 100 / shares);
+            }, 0);
       return {
         Laveur: washer.fullName,
         Lavages: assigned.length,
-        'CA attribué': assigned.reduce((sum, ticket) => sum + ticketNetAmount(ticket), 0),
-        Commission: assigned.reduce(
-          (sum, ticket) => sum + Math.round((ticketNetAmount(ticket) * washer.commissionPercent) / 100),
-          0
-        ),
+        'CA attribué': attributedRevenue,
+        Commission: commission,
       };
     })
     .sort((a, b) => Number(b.Lavages) - Number(a.Lavages));

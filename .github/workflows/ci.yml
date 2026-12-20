@@ -14,12 +14,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
       - run: npm run lint
       - run: npm run test:p1
       - run: npm run test:edge
       - run: npm run test:cash
+      - run: npm run test:offline
+      - run: npm run test:financial:rpc
+      - run: npm run test:financial:calc
+      - run: npm run test:reports
+      - run: npm run test:validation
+      - run: npm run test:exports
+      - run: npm run test:fleet
+      - run: npm run test:mapper
+      - run: npm run test:routing
+      - run: npm run test:cash:postgres
+      - run: npm run test:financial:postgres
       - run: bash scripts/check-edge-functions.sh
       - run: npm run build
       - run: git diff --check

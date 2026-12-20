@@ -61,11 +61,14 @@ export function OfflineSyncPanel({
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
+  const hasProblem = recentItems.some((item) => item.status === 'conflict' || item.status === 'failed' || item.status === 'error');
   const statusTone = !isOnline
     ? 'bg-amber-50 border-amber-300/80 text-amber-800'
-    : pendingCount > 0
-      ? 'bg-sky-50 border-sky-300/80 text-sky-800'
-      : 'bg-emerald-50 border-emerald-300/80 text-emerald-800';
+    : hasProblem
+      ? 'bg-rose-50 border-rose-300/80 text-rose-800'
+      : pendingCount > 0
+        ? 'bg-sky-50 border-sky-300/80 text-sky-800'
+        : 'bg-emerald-50 border-emerald-300/80 text-emerald-800';
 
   return (
     <>
@@ -87,7 +90,15 @@ export function OfflineSyncPanel({
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
         )}
         <span className="hidden sm:inline">
-          {!isOnline ? 'Hors ligne' : pendingCount > 0 ? `${pendingCount} en attente` : 'Synchronisé'}
+          {!isOnline
+            ? 'Hors ligne'
+            : hasProblem
+              ? 'Erreur de synchro'
+              : syncing
+                ? 'Synchronisation…'
+                : pendingCount > 0
+                  ? `${pendingCount} en attente`
+                  : 'Synchronisé'}
         </span>
         {pendingCount > 0 && (
           <span className="sm:hidden font-mono text-[11px] font-extrabold tabular-nums">
@@ -200,7 +211,7 @@ export function OfflineSyncPanel({
                 </p>
               )}
 
-              {recentItems.some((item) => item.status === 'error') && onRetryAllFailed && (
+              {recentItems.some((item) => item.status === 'error' || item.status === 'failed' || item.status === 'retry') && onRetryAllFailed && (
                 <button
                   type="button"
                   onClick={onRetryAllFailed}
@@ -267,23 +278,33 @@ export function OfflineSyncPanel({
                         className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-white px-3 py-2 text-xs"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          {item.status === 'syncing' ? (
+                          {item.status === 'syncing' || item.status === 'processing' ? (
                             <RefreshCw className="h-3.5 w-3.5 animate-spin text-sky-600 shrink-0" />
                           ) : item.status === 'synced' ? (
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          ) : item.status === 'error' ? (
+                          ) : item.status === 'conflict' ? (
+                            <AlertCircle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                          ) : item.status === 'error' || item.status === 'failed' ? (
                             <AlertCircle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
                           ) : (
                             <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                           )}
-                          <span className="truncate font-medium text-slate-800">{item.label}</span>
+                          <div className="min-w-0">
+                            <span className="block truncate font-medium text-slate-800">{item.label}</span>
+                            {item.lastError && (item.status === 'error' || item.status === 'failed' || item.status === 'conflict') && (
+                              <span className="block truncate text-[10px] text-rose-600">
+                                {item.status === 'conflict' ? 'Conflit : ' : item.status === 'failed' ? 'Échec définitif : ' : ''}
+                                {item.lastError}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
                           {formatTime(item.createdAt)}
                         </span>
-                        {item.status === 'error' && (
+                        {(item.status === 'error' || item.status === 'failed' || item.status === 'conflict' || item.status === 'retry') && (
                           <span className="flex shrink-0 items-center gap-1">
-                            {onRetryItem && (
+                            {onRetryItem && item.status !== 'conflict' && (
                               <button
                                 type="button"
                                 onClick={() => onRetryItem(item.id)}

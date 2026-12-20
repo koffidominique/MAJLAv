@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Banknote, CheckCircle2, CircleDollarSign, LockKeyhole, Plus, ReceiptText, WalletCards } from 'lucide-react';
 import { PAYMENT_METHODS } from '../constants';
 import type {
@@ -89,6 +89,7 @@ export function CashRegisterView({
   const [expenseReceiptUrl, setExpenseReceiptUrl] = useState('');
   const [expenseWasher, setExpenseWasher] = useState('');
   const [submitting, setSubmitting] = useState('');
+  const submittingRef = useRef(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -122,6 +123,8 @@ export function CashRegisterView({
   const money = (value: number) => canViewCash ? formatFCFA(value) : '•••';
 
   const run = async (key: string, action: () => Promise<RegisterResult> | RegisterResult, success: string) => {
+    if (submittingRef.current) return { ok: false, error: 'Opération déjà en cours.' };
+    submittingRef.current = true;
     setSubmitting(key);
     setError('');
     setMessage('');
@@ -134,6 +137,7 @@ export function CashRegisterView({
       setError(caught instanceof Error ? caught.message : 'Action impossible.');
       return { ok: false, error: caught instanceof Error ? caught.message : 'Action impossible.' };
     } finally {
+      submittingRef.current = false;
       setSubmitting('');
     }
   };
@@ -151,7 +155,16 @@ export function CashRegisterView({
   const close = (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
-    void run('close', () => onClose(station.id, selected.id, actual, notes.trim()), 'Clôture Z validée et écart contrôlé.');
+    const sanitizedActual: Partial<Record<PaymentMethod, number>> = {};
+    for (const [method, value] of Object.entries(actual)) {
+      const validation = fcfAmountSchema.safeParse(value ?? 0);
+      if (!validation.success) {
+        setError(`Montant réel invalide pour ${getPaymentLabel(method as PaymentMethod)}.`);
+        return;
+      }
+      sanitizedActual[method as PaymentMethod] = validation.data;
+    }
+    void run('close', () => onClose(station.id, selected.id, sanitizedActual, notes.trim()), 'Clôture Z validée et écart contrôlé.');
   };
 
   const addExpense = (event: FormEvent) => {
@@ -239,13 +252,20 @@ export function CashRegisterView({
                 <table className="w-full min-w-[650px] text-left text-xs">
                   <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-3 py-2">Moyen</th><th className="px-3 py-2 text-right">Théorique</th><th className="px-3 py-2 text-right">Attendu</th><th className="px-3 py-2 text-right">Réel compté</th><th className="px-3 py-2 text-right">Écart</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {PAYMENT_METHODS.map((method) => {
+                    {PAYMENT_METHODS.filter(
+                      (method) =>
+                        !cashOnly ||
+                        method.id === 'cash' ||
+                        (report.theoreticalByMethod[method.id] ?? 0) > 0 ||
+                        (report.expectedByMethod[method.id] ?? 0) > 0 ||
+                        (actual[method.id] ?? 0) > 0
+                    ).map((method) => {
                       const difference = (actual[method.id] ?? 0) - report.expectedByMethod[method.id];
                       return <tr key={method.id}>
                         <td className="px-3 py-2 font-semibold text-slate-800">{method.label}</td>
                         <td className="px-3 py-2 text-right font-mono">{money(report.theoreticalByMethod[method.id])}</td>
                         <td className="px-3 py-2 text-right font-mono">{money(report.expectedByMethod[method.id])}</td>
-                        <td className="px-3 py-2 text-right">{selected.status === 'open' && canClose ? <input aria-label={`Montant réel ${method.label}`} type="number" min="0" value={actual[method.id] ?? 0} onChange={(event) => setActual((previous) => ({ ...previous, [method.id]: Math.max(0, Number(event.target.value)) }))} className="w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-right font-mono" /> : <span className="font-mono">{money(actual[method.id] ?? 0)}</span>}</td>
+                        <td className="px-3 py-2 text-right">{selected.status === 'open' && canClose ? <input aria-label={`Montant réel ${method.label}`} type="number" min="0" step="1" value={actual[method.id] ?? 0} onChange={(event) => { const parsed = Number(event.target.value); setActual((previous) => ({ ...previous, [method.id]: Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0 })); }} className="w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-right font-mono" /> : <span className="font-mono">{money(actual[method.id] ?? 0)}</span>}</td>
                         <td className={`px-3 py-2 text-right font-mono ${difference === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>{difference > 0 ? '+' : ''}{money(difference)}</td>
                       </tr>;
                     })}

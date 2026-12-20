@@ -115,6 +115,44 @@ function isPendingNewer(
   });
 }
 
+function isStaleRemoteUpdate(
+  existingUpdatedAt: unknown,
+  remoteUpdatedAt: unknown
+): boolean {
+  const existingTime = time(existingUpdatedAt);
+  const remoteTime = time(remoteUpdatedAt);
+  return Number.isFinite(existingTime) && Number.isFinite(remoteTime) && remoteTime < existingTime;
+}
+
+function isTerminalRegression(
+  entity: SyncEntity,
+  current: Record<string, unknown> | null,
+  mapped: Record<string, unknown>
+): boolean {
+  if (!current) return false;
+  if (entity === 'ticket') {
+    const hasNewTimestamp = Number.isFinite(time(mapped.updatedAt));
+    const currentTerminal =
+      current.status === 'completed' || current.status === 'cancelled';
+    if (!hasNewTimestamp && current.paid === true && mapped.paid === false) return true;
+    if (
+      !hasNewTimestamp &&
+      currentTerminal &&
+      typeof mapped.status === 'string' &&
+      mapped.status !== current.status
+    ) {
+      return true;
+    }
+  }
+  if (entity === 'cashSession') {
+    const hasNewTimestamp = Number.isFinite(time(mapped.updatedAt));
+    if (!hasNewTimestamp && current.status === 'closed' && mapped.status === 'open') {
+      return true;
+    }
+  }
+  return false;
+}
+
 function findRowIndex(
   rows: Array<Record<string, unknown> & { id: string }>,
   remoteId: string,
@@ -176,6 +214,7 @@ function applySupportMessage(
     messages.splice(messageIndex, 1);
   } else {
     const existing = messageIndex >= 0 ? messages[messageIndex] : null;
+    if (existing && isStaleRemoteUpdate(existing.updatedAt, row.updated_at)) return db;
     const senderId = String(row.sender_id ?? existing?.senderId ?? '');
     const sender = senderId ? db.users.find((user) => user.id === senderId) : undefined;
     const inferredAdmin = Boolean(ticket.subscriptionRequestId)
@@ -250,7 +289,9 @@ export function applyRealtimeChange(
 
   const currentRows = [...((working[config.key] ?? []) as unknown as Array<Record<string, unknown> & { id: string }>)];
   const current = index >= 0 ? currentRows[index] : null;
+  if (current && isStaleRemoteUpdate(current.updatedAt, row.updated_at)) return db;
   const mapped = definedFields(fromSupabaseRow(config.entity, row));
+  if (isTerminalRegression(config.entity, current, mapped)) return db;
   const merged: Record<string, unknown> & { id: string } = {
     ...(current ?? {}),
     ...mapped,

@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Bay, BayStatus, PlanDefinition, WashTicket, Washer } from '../types';
+import { ticketNetAmount } from '../lib/p2';
 import { formatElapsedMinutes, formatFCFA, getVehicleLabel } from '../utils/format';
 import {
   ElevatedCard,
@@ -307,7 +308,7 @@ export function BaysView({
                         </div>
                         <div className="text-right">
                           <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
-                            {formatFCFA(ticket.price)}
+                            {formatFCFA(ticketNetAmount(ticket))}
                           </p>
                           <p className="text-xs text-slate-500">{ticket.formulaName}</p>
                         </div>
@@ -506,7 +507,7 @@ export function BaysView({
                   >
                     {waitingTickets.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.ticketNumber} · {t.plateNumber} — {t.formulaName} ({formatFCFA(t.price)})
+                        {t.ticketNumber} · {t.plateNumber} — {t.formulaName} ({formatFCFA(ticketNetAmount(t))})
                       </option>
                     ))}
                   </select>

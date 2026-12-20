@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 # Vérifier explicitement toutes les fonctions sources versionnées par cette PR.
 # wave-checkout est localement protégé mais n'a pas été déployé.
 functions=(
+  cash-reference-transmission
   invite-manager
   manager-invite
   mobile-money-webhook

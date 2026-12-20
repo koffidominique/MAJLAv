@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import {
+  expenseSchema,
+  fcfAmountSchema,
+  isValidCiPhone,
+  isValidPlate,
+  normalizeCiPhone,
+  normalizePlate,
+  positiveFcfAmountSchema,
+  ticketSchema,
+} from '../src/lib/validation/schemas.ts';
+
+test('validation: CI phone numbers and plates normalize and validate accurately', () => {
+  assert.equal(normalizeCiPhone('+225 07 12 34 56 78'), '0712345678');
+  assert.equal(isValidCiPhone('+225 07 12 34 56 78'), true);
+  assert.equal(isValidCiPhone('0501020304'), true);
+  assert.equal(isValidCiPhone('12345'), false);
+  assert.equal(isValidCiPhone('0012345678'), false);
+
+  assert.equal(normalizePlate('  4821  ky  01 '), '4821 KY 01');
+  assert.equal(isValidPlate('4821 KY 01'), true);
+  assert.equal(isValidPlate('AB'), false);
+  assert.equal(isValidPlate('123456'), false);
+});
+
+test('validation: FCFA amounts enforce finite non-negative integers with upper bound', () => {
+  assert.equal(fcfAmountSchema.safeParse(0).success, true);
+  assert.equal(fcfAmountSchema.safeParse('3500').success, true);
+  assert.equal(fcfAmountSchema.safeParse(-100).success, false);
+  assert.equal(fcfAmountSchema.safeParse(12.5).success, false);
+  assert.equal(fcfAmountSchema.safeParse(Number.NaN).success, false);
+  assert.equal(fcfAmountSchema.safeParse(200_000_000).success, false);
+
+  assert.equal(positiveFcfAmountSchema.safeParse(0).success, false);
+  assert.equal(positiveFcfAmountSchema.safeParse(500).success, true);
+});
+
+test('validation: expense receipt URLs only allow HTTPS and ticket schema rejects bad plates', () => {
+  const baseExpense = {
+    label: 'Achat shampoing',
+    amount: 5000,
+    expenseDate: '2026-12-20',
+    category: 'products' as const,
+    paymentMethod: 'cash' as const,
+  };
+  assert.equal(expenseSchema.safeParse({ ...baseExpense, receiptUrl: 'https://example.com/recu.pdf' }).success, true);
+  assert.equal(expenseSchema.safeParse({ ...baseExpense, receiptUrl: 'javascript:alert(1)' }).success, false);
+  assert.equal(expenseSchema.safeParse({ ...baseExpense, receiptUrl: 'http://insecure.example.com/r.png' }).success, false);
+
+  assert.equal(
+    ticketSchema.safeParse({
+      plateNumber: '4821 KY 01',
+      vehicleType: 'berline',
+      formulaId: 'complet',
+      paymentMethod: 'cash',
+      paid: false,
+      washerIds: [],
+    }).success,
+    true
+  );
+  assert.equal(
+    ticketSchema.safeParse({
+      plateNumber: 'INVALID',
+      vehicleType: 'berline',
+      formulaId: 'complet',
+      paymentMethod: 'cash',
+      paid: false,
+      washerIds: [],
+    }).success,
+    false
+  );
+});

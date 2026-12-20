@@ -40,6 +40,14 @@ export async function createWaveCheckout(
   if (!result?.waveLaunchUrl || !result.checkoutSessionId) {
     throw new Error('Wave n’a pas retourné de lien de paiement valide.');
   }
+  try {
+    const launchUrl = new URL(result.waveLaunchUrl);
+    if (launchUrl.protocol !== 'https:') {
+      throw new Error('Le lien de paiement Wave doit utiliser HTTPS.');
+    }
+  } catch {
+    throw new Error('Wave n’a pas retourné de lien de paiement HTTPS valide.');
+  }
   return result as WaveCheckoutResult;
 }
 

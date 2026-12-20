@@ -1,5 +1,6 @@
 import { PAYMENT_METHODS, VEHICLE_TYPES, WASH_FORMULAS } from '../constants';
 import { resolvePermissions } from '../lib/permissions';
+import { ticketNetAmount } from '../lib/p2';
 import type {
   CashSession,
   Expense,
@@ -163,7 +164,7 @@ export function calculateCashReport(
   const differenceByMethod = { ...theoreticalByMethod };
 
   for (const ticket of paidTickets) {
-    theoreticalByMethod[ticket.paymentMethod] += ticket.price;
+    theoreticalByMethod[ticket.paymentMethod] += ticketNetAmount(ticket);
   }
   for (const method of methods) {
     actualByMethod[method] = Math.max(0, Math.round(session.actualByMethod?.[method] ?? 0));
@@ -234,7 +235,7 @@ export function calculatePayroll(
       ? Math.max(0, Math.round(washer.fixedMonthlySalary ?? 0))
       : periodTickets.reduce((sum, ticket) => {
           const shares = Math.max(1, ticket.washerIds.length);
-          const netAmount = Math.max(0, ticket.price - (ticket.discountAmount ?? 0));
+          const netAmount = ticketNetAmount(ticket);
           return sum + Math.round((netAmount * washer.commissionPercent) / 100 / shares);
         }, 0);
   const advanceAmount = expenses
@@ -254,14 +255,21 @@ export function calculatePayroll(
 }
 
 export function buildReceiptMessage(ticket: WashTicket, station: Station): string {
-  return [
+  const netAmount = ticketNetAmount(ticket);
+  const discount = Math.max(0, Math.round(ticket.discountAmount ?? 0));
+  const lines = [
     `Reçu ${station.name} · ${ticket.ticketNumber}`,
     `Véhicule : ${ticket.plateNumber}`,
     `Formule : ${ticket.formulaName}`,
-    `Montant : ${ticket.price.toLocaleString('fr-FR')} FCFA`,
-    `Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${ticket.paid ? 'payé' : 'à régler'}`,
-    'Merci de votre confiance !',
-  ].join('\n');
+  ];
+  if (discount > 0) {
+    lines.push(`Sous-total : ${ticket.price.toLocaleString('fr-FR')} FCFA`);
+    lines.push(`Remise : -${discount.toLocaleString('fr-FR')} FCFA`);
+  }
+  lines.push(`Montant net : ${netAmount.toLocaleString('fr-FR')} FCFA`);
+  lines.push(`Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${ticket.paid ? 'payé' : 'à régler'}`);
+  lines.push('Merci de votre confiance !');
+  return lines.join('\n');
 }
 
 export function buildReadyMessage(ticket: WashTicket, station: Station): string {

@@ -66,7 +66,8 @@ export async function refreshSyncQueueStore(): Promise<SyncQueueStoreState> {
     items,
     pending,
     pendingCount: pending.length,
-    lastError: pending.find((item) => item.status === 'error')?.lastError ?? null,
+    lastError:
+      pending.find((item) => item.status === 'conflict' || item.status === 'failed' || item.status === 'error')?.lastError ?? null,
   });
   return state;
 }

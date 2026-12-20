@@ -67,6 +67,7 @@ function validate(formulas: StationFormulaPricing[]): string {
 export function PricingCatalogView({ station, permissions, onUpdatePricing }: Props) {
   const [pricing, setPricing] = useState<StationPricing>(() => clonePricing(station));
   const [creating, setCreating] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [draft, setDraft] = useState<StationFormulaPricing>(emptyFormula);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -137,9 +138,16 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
   };
 
   const removeFormula = (formula: StationFormulaPricing) => {
-    if (!canManage || !window.confirm(`Retirer « ${formula.name} » du catalogue ? Les tickets existants seront conservés.`)) return;
+    if (!canManage) return;
+    if (confirmDeleteId !== formula.formulaId) {
+      setConfirmDeleteId(formula.formulaId);
+      return;
+    }
     const next = { formulas: pricing.formulas.filter((item) => item.formulaId !== formula.formulaId) };
-    if (save(next)) setPricing(next);
+    if (save(next)) {
+      setPricing(next);
+      setConfirmDeleteId(null);
+    }
   };
 
   return (
@@ -168,7 +176,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-700">Nom<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" placeholder="Ex. Lavage flotte" /></label>
             <label className="text-xs font-semibold text-slate-700">Description<input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" placeholder="Prestations incluses" /></label>
-            <label className="text-xs font-semibold text-slate-700">Prix de base (berline)<input type="number" min="0" required value={draft.basePrice} onChange={(event) => { const basePrice = Number(event.target.value); setDraft({ ...draft, basePrice, vehiclePrices: vehiclePrices(basePrice) }); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
+            <label className="text-xs font-semibold text-slate-700">Prix de base (berline)<input type="number" min="0" step="1" required value={draft.basePrice} onChange={(event) => { const parsed = Number(event.target.value); const basePrice = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0; setDraft({ ...draft, basePrice, vehiclePrices: vehiclePrices(basePrice) }); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
             <label className="text-xs font-semibold text-slate-700">Durée estimée (minutes)<input type="number" min="5" max="600" required value={draft.estimatedMinutes} onChange={(event) => setDraft({ ...draft, estimatedMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" /></label>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -193,7 +201,14 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" disabled={!canManage} checked={formula.enabled} onChange={(event) => updateFormula(formula.formulaId, { enabled: event.target.checked })} />Active</label>
-                  <button type="button" disabled={!canManage} onClick={() => removeFormula(formula)} aria-label={`Supprimer ${formula.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
+                  {confirmDeleteId === formula.formulaId ? (
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => removeFormula(formula)} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700">Confirmer</button>
+                      <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">Annuler</button>
+                    </div>
+                  ) : (
+                    <button type="button" disabled={!canManage} onClick={() => removeFormula(formula)} aria-label={`Supprimer ${formula.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
+                  )}
                 </div>
               </div>
               <fieldset disabled={!canManage} className="mt-4 space-y-4 disabled:opacity-70">

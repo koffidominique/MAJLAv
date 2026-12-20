@@ -97,6 +97,14 @@ import {
   reviewNonCashSubscriptionRequest,
 } from './store/cashSubscriptionRepository';
 import { containsCashReferenceCode, isCashSubscriptionRequest, normalizeCashReference, type PaidPlan } from './lib/cashSubscriptionUtils';
+import {
+  applyTicketDiscountRpc,
+  cancelWashTicketRpc,
+  closeCashSessionRpc,
+  completeWashTicketRpc,
+  openCashSessionRpc,
+  payWashTicketRpc,
+} from './lib/financialRpc';
 import { generateId, sanitizeText } from './utils/format';
 import {
   calculateCashReport,
@@ -299,6 +307,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const previousDbRef = useRef<ERPDatabase | null>(null);
   const previousPendingCountRef = useRef<number | null>(null);
   const suppressQueueRef = useRef(false);
+  const inFlightFinanceRef = useRef<Set<string>>(new Set());
   const ticketPage = appState.operations.ticketPage;
   const setTicketPage = appActions.setTicketPage;
   const ticketQuery = appState.operations.ticketQuery;
@@ -1142,6 +1151,11 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     if (!amountValidation.success) {
       return { ok: false, error: amountValidation.error.issues[0]?.message ?? 'Fond de caisse invalide.' };
     }
+    const lockKey = `cash_open:${station.id}`;
+    if (inFlightFinanceRef.current.has(lockKey)) {
+      return { ok: false, error: 'Ouverture de caisse déjà en cours.' };
+    }
+    inFlightFinanceRef.current.add(lockKey);
     const now = new Date().toISOString();
     const session: CashSession = {
       id: generateId('cash'),
@@ -1154,6 +1168,24 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       createdAt: now,
     };
     updateFinance((finance) => ({ ...finance, cashSessions: [session, ...finance.cashSessions] }));
+    void openCashSessionRpc({
+      stationId: station.id,
+      openingFloat: session.openingFloat,
+      notes: session.notes,
+      idempotencyKey: `cash_open:${session.id}`,
+    })
+      .then((result) => {
+        if (!result.ok && !result.rpcUnavailable) {
+          updateFinance((finance) => ({
+            ...finance,
+            cashSessions: finance.cashSessions.filter((item) => item.id !== session.id),
+          }));
+          fireToast('Ouverture refusée par le serveur', result.error ?? 'Vérifiez vos droits et la caisse en cours.', 'warning', 'cash');
+        }
+      })
+      .finally(() => {
+        inFlightFinanceRef.current.delete(lockKey);
+      });
     fireToast('Caisse ouverte', `Fond de caisse : ${session.openingFloat.toLocaleString('fr-FR')} FCFA.`, 'success', 'cash');
     return { ok: true };
   };
@@ -1171,6 +1203,12 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     }
     const session = db.cashSessions.find((item) => item.id === sessionId && item.stationId === station.id);
     if (!session || session.status === 'closed') return { ok: false, error: 'Session de caisse introuvable ou déjà clôturée.' };
+    const lockKey = `cash_close:${sessionId}`;
+    if (inFlightFinanceRef.current.has(lockKey)) {
+      return { ok: false, error: 'Clôture déjà en cours.' };
+    }
+    inFlightFinanceRef.current.add(lockKey);
+    const previousSession = { ...session };
     const closedAt = new Date().toISOString();
     const report = calculateCashReport(
       { ...session, closedAt, actualByMethod },
@@ -1204,6 +1242,25 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           : item
       ),
     }));
+    void closeCashSessionRpc({
+      sessionId,
+      actualByMethod,
+      notes,
+    })
+      .then((result) => {
+        if (!result.ok && !result.rpcUnavailable) {
+          updateFinance((finance) => ({
+            ...finance,
+            cashSessions: finance.cashSessions.map((item) =>
+              item.id === sessionId ? previousSession : item
+            ),
+          }));
+          fireToast('Clôture Z refusée par le serveur', result.error ?? 'La session reste ouverte.', 'warning', 'cash');
+        }
+      })
+      .finally(() => {
+        inFlightFinanceRef.current.delete(lockKey);
+      });
     fireToast(
       'Clôture Z validée',
       `Écart théorique/réel : ${report.differenceTotal > 0 ? '+' : ''}${report.differenceTotal.toLocaleString('fr-FR')} FCFA.`,
@@ -2363,6 +2420,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     const localTicket = db.tickets.find((item) => item.id === ticketId);
     const ticket = localTicket ?? ticketPage?.tickets.find((item) => item.id === ticketId);
     if (!ticket || (activeStation && ticket.stationId !== activeStation.id)) return;
+    if (ticket.paid || ticket.status === 'completed' || ticket.status === 'cancelled') {
+      fireToast(
+        'Suppression bloquée',
+        'Un ticket déjà encaissé, terminé ou annulé est immuable pour préserver l’intégrité comptable.',
+        'warning',
+        'cash'
+      );
+      return;
+    }
     if (!window.confirm(`Supprimer le ticket ${ticket.ticketNumber} ?`)) return;
     if (!localTicket) {
       void offlineSync.enqueueChange(
@@ -2447,16 +2513,30 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     const nowIso = new Date().toISOString();
 
     if (nextStatus === 'complete') {
+      if (ticket?.status === 'cancelled') {
+        fireToast('Ticket annulé', 'Impossible de clôturer un ticket annulé.', 'warning', 'wash');
+        return;
+      }
+      const lockKey = `ticket_complete:${bay.currentTicketId}`;
+      if (inFlightFinanceRef.current.has(lockKey)) return;
+      inFlightFinanceRef.current.add(lockKey);
+
+      const previousBay = { ...bay };
+      const previousTicket = ticket ? { ...ticket } : null;
+      const previousWashers = db.washers.filter((w) => bay.assignedWasherIds.includes(w.id)).map((w) => ({ ...w }));
       const shareCount = Math.max(1, bay.assignedWasherIds.length);
       const isNewlyCompleted = Boolean(ticket && ticket.status !== 'completed');
+      const netAmount = ticket ? ticketNetAmount(ticket) : 0;
+      const willBePaid = Boolean(ticket && (ticket.paid || canCollectPayment));
       const matchedClient =
-        isNewlyCompleted && ticket
+        isNewlyCompleted && ticket && willBePaid
           ? db.clients.find(
               (c) =>
                 c.stationId === ticket.stationId &&
                 normalizePlateKey(c.plateNumber) === normalizePlateKey(ticket.plateNumber)
             )
           : undefined;
+      const previousClient = matchedClient ? { ...matchedClient } : null;
 
       setDb((prev) => ({
         ...prev,
@@ -2472,11 +2552,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         ),
         washers: prev.washers.map((w) => {
           if (!bay.assignedWasherIds.includes(w.id)) return w;
-          const comm = ticket ? Math.round(((ticket.price * w.commissionPercent) / 100) / shareCount) : 0;
+          const comm = ticket && isNewlyCompleted && willBePaid
+            ? Math.round(((netAmount * w.commissionPercent) / 100) / shareCount)
+            : 0;
           return {
             ...w,
             status: 'disponible',
-            washesToday: w.washesToday + 1,
+            washesToday: w.washesToday + (isNewlyCompleted && willBePaid ? 1 : 0),
             earnedToday: w.earnedToday + comm,
           };
         }),
@@ -2487,13 +2569,34 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                   ? {
                       ...c,
                       washesCount: c.washesCount + 1,
-                      totalSpent: c.totalSpent + ticket.price,
+                      totalSpent: c.totalSpent + netAmount,
                       lastVisit: nowIso,
                     }
                   : c
               )
             : prev.clients,
       }));
+
+      void completeWashTicketRpc({ ticketId: bay.currentTicketId })
+        .then((result) => {
+          if (!result.ok && !result.rpcUnavailable) {
+            setDb((prev) => ({
+              ...prev,
+              bays: prev.bays.map((b) => (b.id === bayId ? previousBay : b)),
+              tickets: previousTicket
+                ? prev.tickets.map((t) => (t.id === previousTicket.id ? previousTicket : t))
+                : prev.tickets,
+              washers: prev.washers.map((w) => previousWashers.find((old) => old.id === w.id) ?? w),
+              clients: previousClient
+                ? prev.clients.map((c) => (c.id === previousClient.id ? previousClient : c))
+                : prev.clients,
+            }));
+            fireToast('Clôture refusée par le serveur', result.error ?? 'La baie reste active.', 'warning', 'wash');
+          }
+        })
+        .finally(() => {
+          inFlightFinanceRef.current.delete(lockKey);
+        });
 
 
       if (matchedClient && matchedClient.washesCount + 1 >= matchedClient.freeWashThreshold) {
@@ -2648,10 +2751,19 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       fireToast('Encaissement non autorisé', 'Votre rôle ne peut pas enregistrer un paiement.', 'warning', 'cash');
       return;
     }
+    if (ticket.status === 'cancelled') {
+      fireToast('Ticket annulé', 'Impossible d’encaisser un ticket annulé.', 'warning', 'cash');
+      return;
+    }
     if (ticket.paid) {
       fireToast('Ticket déjà encaissé', ticket.ticketNumber, 'info', 'cash');
       return;
     }
+    const lockKey = `ticket_pay:${ticketId}`;
+    if (inFlightFinanceRef.current.has(lockKey)) return;
+    inFlightFinanceRef.current.add(lockKey);
+    const previousTicket = { ...ticket };
+    const netAmount = ticketNetAmount(ticket);
     const entry = createAuditEntry({
       stationId: activeStation.id,
       ticketId: ticket.id,
@@ -2661,7 +2773,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       label: `Encaissement ${ticket.ticketNumber}`,
       oldValue: ticket.paymentMethod,
       newValue: 'cash',
-      amount: ticketNetAmount(ticket),
+      amount: netAmount,
     });
     updateOperations((operations) => ({
       ...operations,
@@ -2670,7 +2782,26 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
-    fireToast('Paiement encaissé en espèces', `${ticket.ticketNumber} · ${ticketNetAmount(ticket).toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
+    void payWashTicketRpc({
+      ticketId,
+      paymentMethod: 'cash',
+      amount: netAmount,
+      idempotencyKey: `pay:${ticketId}`,
+    })
+      .then((result) => {
+        if (!result.ok && !result.rpcUnavailable) {
+          updateOperations((operations) => ({
+            ...operations,
+            tickets: operations.tickets.map((item) => (item.id === ticketId ? previousTicket : item)),
+            auditEntries: operations.auditEntries.filter((audit) => audit.id !== entry.id),
+          }));
+          fireToast('Paiement refusé par le serveur', result.error ?? 'Vérifiez l’état du ticket.', 'warning', 'cash');
+        }
+      })
+      .finally(() => {
+        inFlightFinanceRef.current.delete(lockKey);
+      });
+    fireToast('Paiement encaissé en espèces', `${ticket.ticketNumber} · ${netAmount.toLocaleString('fr-FR')} FCFA`, 'success', 'cash');
   };
 
   const handleCancelTicket = (ticketId: string, reason: string) => {
@@ -2680,6 +2811,17 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       fireToast('Annulation non autorisée', 'La permission de suppression des tickets est requise.', 'warning');
       return;
     }
+    if (ticket.paid || ticket.status === 'completed' || ticket.status === 'cancelled') {
+      fireToast(
+        'Annulation bloquée',
+        'Un ticket déjà encaissé, terminé ou annulé doit passer par une procédure de remboursement.',
+        'warning',
+        'cash'
+      );
+      return;
+    }
+    const previousTicket = { ...ticket };
+    const trimmedReason = reason.trim();
     const entry = createAuditEntry({
       stationId: activeStation.id,
       ticketId: ticket.id,
@@ -2690,13 +2832,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       oldValue: ticket.status,
       newValue: 'cancelled',
       amount: ticketNetAmount(ticket),
-      reason: reason.trim(),
+      reason: trimmedReason,
     });
     setDb((previous) => ({
       ...previous,
       tickets: previous.tickets.map((item) =>
         item.id === ticketId
-          ? { ...item, status: 'cancelled', cancelledAt: new Date().toISOString(), cancelReason: reason.trim(), updatedAt: new Date().toISOString() }
+          ? { ...item, status: 'cancelled', cancelledAt: new Date().toISOString(), cancelReason: trimmedReason, updatedAt: new Date().toISOString() }
           : item
       ),
       bays: previous.bays.map((bay) =>
@@ -2709,12 +2851,26 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...previous.auditEntries],
     }));
+    void cancelWashTicketRpc({ ticketId, reason: trimmedReason }).then((result) => {
+      if (!result.ok && !result.rpcUnavailable) {
+        updateOperations((operations) => ({
+          ...operations,
+          tickets: operations.tickets.map((item) => (item.id === ticketId ? previousTicket : item)),
+          auditEntries: operations.auditEntries.filter((audit) => audit.id !== entry.id),
+        }));
+        fireToast('Annulation refusée par le serveur', result.error ?? 'Le ticket reste actif.', 'warning', 'wash');
+      }
+    });
     fireToast('Ticket annulé', `${ticket.ticketNumber} · motif consigné`, 'warning', 'wash');
   };
 
   const handleUpdateTicketPrice = (ticketId: string, price: number) => {
     const ticket = db.tickets.find((item) => item.id === ticketId);
     if (!ticket || !currentUser || !activeStation) return;
+    if (ticket.paid || ticket.status === 'completed' || ticket.status === 'cancelled') {
+      fireToast('Modification bloquée', 'Impossible de modifier le prix d’un ticket déjà encaissé, terminé ou annulé.', 'warning', 'cash');
+      return;
+    }
     const priceValidation = fcfAmountSchema.safeParse(price);
     if (!priceValidation.success || !permissions.canManagePricing) return;
     const entry = createAuditEntry({
@@ -2744,8 +2900,14 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const handleDiscountTicket = (ticketId: string, amount: number, reason: string) => {
     const ticket = db.tickets.find((item) => item.id === ticketId);
     if (!ticket || !currentUser || !activeStation || !reason.trim() || !permissions.canViewProfit) return;
+    if (ticket.paid || ticket.status === 'completed' || ticket.status === 'cancelled') {
+      fireToast('Remise bloquée', 'Impossible d’appliquer une remise sur un ticket déjà encaissé, terminé ou annulé.', 'warning', 'cash');
+      return;
+    }
     const amountValidation = positiveFcfAmountSchema.safeParse(amount);
     if (!amountValidation.success || amountValidation.data > ticket.price) return;
+    const previousTicket = { ...ticket };
+    const trimmedReason = reason.trim();
     const oldNet = ticketNetAmount(ticket);
     const newDiscount = Math.min(ticket.price, (ticket.discountAmount ?? 0) + amountValidation.data);
     const newNet = Math.max(0, ticket.price - newDiscount);
@@ -2760,7 +2922,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       oldValue: oldNet,
       newValue: newNet,
       amount: amountValidation.data,
-      reason: reason.trim(),
+      reason: trimmedReason,
     });
     updateOperations((operations) => ({
       ...operations,
@@ -2771,6 +2933,20 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
+    void applyTicketDiscountRpc({
+      ticketId,
+      discountAmount: newDiscount,
+      reason: trimmedReason,
+    }).then((result) => {
+      if (!result.ok && !result.rpcUnavailable) {
+        updateOperations((operations) => ({
+          ...operations,
+          tickets: operations.tickets.map((item) => (item.id === ticketId ? previousTicket : item)),
+          auditEntries: operations.auditEntries.filter((audit) => audit.id !== entry.id),
+        }));
+        fireToast('Remise refusée par le serveur', result.error ?? 'Vérifiez vos droits et le montant.', 'warning', 'cash');
+      }
+    });
     fireToast('Remise appliquée', `${ticket.ticketNumber} · ${amountValidation.data.toLocaleString('fr-FR')} FCFA`, 'info', 'cash');
   };
 
@@ -2785,10 +2961,16 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   };
 
   const handleCompleteScannedTicket = (ticket: WashTicket) => {
+    if (ticket.status === 'cancelled' || ticket.status === 'completed') {
+      fireToast('Ticket déjà clôturé', 'Ce ticket est déjà terminé ou annulé.', 'info', 'wash');
+      setScannerOpen(false);
+      return;
+    }
     const bay = db.bays.find((item) => item.currentTicketId === ticket.id);
     if (bay) {
       handleAdvanceBayStatus(bay.id, 'complete');
     } else if (currentUser && activeStation) {
+      const previousTicket = { ...ticket };
       const now = new Date().toISOString();
       const entry = createAuditEntry({
         stationId: activeStation.id,
@@ -2805,6 +2987,16 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         tickets: operations.tickets.map((item) => item.id === ticket.id ? { ...item, status: 'completed', paid: item.paid || canCollectPayment, paymentMethod: canCollectPayment && !item.paid ? 'cash' : item.paymentMethod, completedAt: now, updatedAt: now } : item),
         auditEntries: [entry, ...operations.auditEntries],
       }));
+      void completeWashTicketRpc({ ticketId: ticket.id }).then((result) => {
+        if (!result.ok && !result.rpcUnavailable) {
+          updateOperations((operations) => ({
+            ...operations,
+            tickets: operations.tickets.map((item) => (item.id === ticket.id ? previousTicket : item)),
+            auditEntries: operations.auditEntries.filter((audit) => audit.id !== entry.id),
+          }));
+          fireToast('Clôture refusée par le serveur', result.error ?? 'Le ticket reste actif.', 'warning', 'wash');
+        }
+      });
       fireToast('Lavage clôturé', ticket.ticketNumber, 'success', 'wash');
     }
     setScannerOpen(false);
@@ -3341,8 +3533,16 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               onUpdateStatus={(ticketId, status: TicketStatus) => {
                 const nowIso = new Date().toISOString();
                 const existing = db.tickets.find((t) => t.id === ticketId);
-                const isNewlyCompleted = Boolean(existing && existing.status !== 'completed' && status === 'completed');
-                const statusAudit = existing && currentUser && activeStation && existing.status !== status
+                if (!existing) return;
+                if (existing.status === 'cancelled' || (existing.status === 'completed' && status !== 'completed')) {
+                  fireToast('Transition bloquée', 'Impossible de rouvrir un ticket déjà clôturé ou annulé.', 'warning', 'wash');
+                  return;
+                }
+                const isNewlyCompleted = existing.status !== 'completed' && status === 'completed';
+                const netAmount = ticketNetAmount(existing);
+                const willBePaid = existing.paid || canCollectPayment;
+                const previousTicket = { ...existing };
+                const statusAudit = currentUser && activeStation && existing.status !== status
                   ? createAuditEntry({
                       stationId: activeStation.id,
                       ticketId: existing.id,
@@ -3355,13 +3555,14 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                     })
                   : null;
                 const matchedClient =
-                  isNewlyCompleted && existing
+                  isNewlyCompleted && willBePaid
                     ? db.clients.find(
                         (c) =>
                           c.stationId === existing.stationId &&
                           normalizePlateKey(c.plateNumber) === normalizePlateKey(existing.plateNumber)
                       )
                     : undefined;
+                const previousClient = matchedClient ? { ...matchedClient } : null;
 
                 setDb((prev) => ({
                   ...prev,
@@ -3380,19 +3581,37 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
                       : t
                   ),
                   clients:
-                    matchedClient && existing
+                    matchedClient
                       ? prev.clients.map((c) =>
                           c.id === matchedClient.id
                             ? {
                                 ...c,
                                 washesCount: c.washesCount + 1,
-                                totalSpent: c.totalSpent + existing.price,
+                                totalSpent: c.totalSpent + netAmount,
                                 lastVisit: nowIso,
                               }
                             : c
                         )
                       : prev.clients,
                 }));
+
+                if (isNewlyCompleted) {
+                  void completeWashTicketRpc({ ticketId }).then((result) => {
+                    if (!result.ok && !result.rpcUnavailable) {
+                      setDb((prev) => ({
+                        ...prev,
+                        tickets: prev.tickets.map((t) => (t.id === ticketId ? previousTicket : t)),
+                        clients: previousClient
+                          ? prev.clients.map((c) => (c.id === previousClient.id ? previousClient : c))
+                          : prev.clients,
+                        auditEntries: statusAudit
+                          ? prev.auditEntries.filter((audit) => audit.id !== statusAudit.id)
+                          : prev.auditEntries,
+                      }));
+                      fireToast('Clôture refusée par le serveur', result.error ?? 'Le ticket reste actif.', 'warning', 'wash');
+                    }
+                  });
+                }
 
                 if (matchedClient && matchedClient.washesCount + 1 >= matchedClient.freeWashThreshold) {
                   fireToast(

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Banknote, Lock, Plus, Save, WalletCards } from 'lucide-react';
 import {
+  CASH_ONLY_PAYMENTS,
   PAYMENT_METHODS,
   VEHICLE_TYPES,
 } from '../constants';
@@ -181,7 +182,13 @@ export function FinanceP1View({
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600"><tr><th className="px-3 py-2">Moyen</th><th className="px-3 py-2 text-right">Théorique</th><th className="px-3 py-2 text-right">Réel compté</th><th className="px-3 py-2 text-right">Écart</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {PAYMENT_METHODS.map((method) => (
+                    {PAYMENT_METHODS.filter(
+                      (method) =>
+                        !CASH_ONLY_PAYMENTS ||
+                        method.id === 'cash' ||
+                        (report.expectedByMethod[method.id] ?? 0) > 0 ||
+                        (actual[method.id] ?? 0) > 0
+                    ).map((method) => (
                       <tr key={method.id}>
                         <td className="px-3 py-2 font-semibold">{method.label}</td>
                         <td className="px-3 py-2 text-right font-mono">{cashAmount(report.expectedByMethod[method.id])}</td>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus,
@@ -34,6 +34,8 @@ import {
 } from './MotionPrimitives';
 import { DailyWashChart } from './DailyWashChart';
 import { taskSchema } from '../lib/validation/schemas';
+import { ticketNetAmount } from '../lib/p2';
+import { fetchStationDashboardMetricsRpc, type StationDashboardMetrics } from '../lib/financialRpc';
 import { EmptyState } from './QueryState';
 
 interface Props {
@@ -81,13 +83,38 @@ export function DashboardView({
   const [newTaskKind, setNewTaskKind] = useState<'urgent' | 'routine'>('routine');
   const [burstTaskId, setBurstTaskId] = useState<string | null>(null);
   const [taskError, setTaskError] = useState('');
+  const [serverMetrics, setServerMetrics] = useState<StationDashboardMetrics | null>(null);
 
-  const todayKey = new Date(nowMs).toDateString();
+  const todayStart = new Date(nowMs);
+  todayStart.setHours(0, 0, 0, 0);
+  const todayStartIso = todayStart.toISOString();
+  const todayKey = todayStart.toDateString();
   const isToday = (iso?: string) => (iso ? new Date(iso).toDateString() === todayKey : false);
 
-  const revenueToday = tickets
+  useEffect(() => {
+    let cancelled = false;
+    const endIso = new Date(Date.parse(todayStartIso) + 86_400_000 - 1).toISOString();
+    void fetchStationDashboardMetricsRpc({
+      stationId: station.id,
+      fromIso: todayStartIso,
+      toIso: endIso,
+    }).then((result) => {
+      if (cancelled) return;
+      if (result.ok && result.data) {
+        setServerMetrics(result.data);
+      } else {
+        setServerMetrics(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [station.id, todayStartIso, tickets.length]);
+
+  const localRevenueToday = tickets
     .filter((t) => t.paid && t.status !== 'cancelled' && isToday(t.completedAt ?? t.createdAt))
-    .reduce((sum, t) => sum + t.price, 0);
+    .reduce((sum, t) => sum + ticketNetAmount(t), 0);
+  const revenueToday = serverMetrics ? Math.max(0, serverMetrics.net_revenue - serverMetrics.refunds_total) : localRevenueToday;
   const completedCount = tickets.filter(
     (t) => t.status === 'completed' && isToday(t.completedAt ?? t.createdAt)
   ).length;
@@ -552,7 +579,7 @@ export function DashboardView({
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                        {formatFCFA(t.price)}
+                        {formatFCFA(ticketNetAmount(t))}
                       </p>
                       <p className={`text-[11px] font-semibold ${t.paid ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {t.paid ? 'Payé' : 'À encaisser'}

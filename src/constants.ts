@@ -74,7 +74,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       '1 gérant dédié',
       'Jusqu’à 4 baies de lavage',
       'Tickets illimités avec plaque CI',
-      'Suivi Espèces, Wave, OM, MTN & Moov',
+      'Encaissement en espèces & suivi de caisse',
       'Checklist tâches urgentes & quotidiennes',
     ],
   },
