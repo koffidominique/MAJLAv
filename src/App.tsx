@@ -140,7 +140,7 @@ import { ManagerInviteView } from './components/ManagerInviteView';
 import { SubscriptionView } from './components/SubscriptionView';
 import { CashSubscriptionModal } from './components/CashSubscriptionModal';
 import { SupportView } from './components/SupportView';
-import { SuperAdminView } from './components/SuperAdminView';
+import { SuperAdminWorkspace, type SuperAdminTab } from './components/SuperAdminWorkspace';
 import { PowerUpToast } from './components/PowerUpToast';
 import { EmailAvatar } from './components/EmailAvatar';
 import { UrgentTasksStack } from './components/UrgentTasksStack';
@@ -196,7 +196,19 @@ import {
   WebmasterGuard,
   useAppRouter,
   type OwnerTab,
+  type WebmasterTab,
 } from './router';
+
+const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
+  console: 'dashboard',
+  audit: 'audit',
+  dashboard: 'dashboard',
+  clients: 'clients',
+  payments: 'payments',
+  support: 'support',
+  access: 'access',
+  password: 'password',
+};
 
 function normalizePlateKey(plate: string): string {
   return plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1264,6 +1276,13 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     return result;
   };
 
+  const handleWebmasterPasswordChange = async (password: string): Promise<SettingsResult> => {
+    if (currentUser?.role !== 'super_admin') {
+      return { ok: false, error: 'Accès réservé au webmaster.' };
+    }
+    return handleUpdatePasswordSettings(password);
+  };
+
   const handleUpdateStationSettings = async (
     stationId: string,
     input: StationSettingsInput
@@ -2082,12 +2101,15 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           </header>
 
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-            <SuperAdminView
-              initialTab={location.route.path === '/webmaster/audit' ? 'audit' : 'requests'}
+            <SuperAdminWorkspace
+              initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
+              onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
               users={db.users}
               stations={db.stations}
               requests={db.subscriptionRequests}
               supportTickets={db.supportTickets}
+              paymentIntents={db.paymentIntents}
+              managerInvites={db.managerInvites}
               nowMs={nowMs}
               auditEntries={db.auditEntries}
               currentUser={currentUser}
@@ -2095,6 +2117,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
               onRejectRequest={handleRejectSubscriptionRequest}
               onIssueReference={handleIssueCashReference}
               onRevokeReference={handleRevokeCashReference}
+              onUpdatePassword={handleWebmasterPasswordChange}
               messages={subscriptionMessages}
               cashReferences={cashReferences}
               onUpdateUserStatus={(userId, status: AccountStatus) => {

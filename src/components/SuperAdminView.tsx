@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { PLANS } from '../constants';
 import { AuditLogView } from './AuditLogView';
+import { WebmasterPasswordSettings } from './WebmasterPasswordSettings';
 import {
   formatDateShort,
   formatFCFA,
@@ -36,10 +37,11 @@ import {
 } from '../utils/format';
 import { isCashSubscriptionRequest } from '../lib/cashSubscriptionUtils';
 
-export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit';
+export type SuperAdminTab = 'requests' | 'accounts' | 'support' | 'audit' | 'password';
 
-interface Props {
+export interface SuperAdminViewProps {
   initialTab?: SuperAdminTab;
+  embedded?: boolean;
   users: UserAccount[];
   stations: Station[];
   requests: SubscriptionRequest[];
@@ -51,6 +53,7 @@ interface Props {
   onRejectRequest: (requestId: string, note: string) => Promise<void>;
   onIssueReference: (requestId: string, note: string) => Promise<string | null>;
   onRevokeReference: (referenceId: string) => Promise<void>;
+  onUpdatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   messages?: SubscriptionMessage[];
   cashReferences?: CashSubscriptionReference[];
   onUpdateUserStatus: (userId: string, status: AccountStatus) => void;
@@ -61,6 +64,7 @@ interface Props {
 
 export function SuperAdminView({
   initialTab = 'requests',
+  embedded = false,
   users,
   stations,
   requests,
@@ -72,13 +76,14 @@ export function SuperAdminView({
   onRejectRequest,
   onIssueReference,
   onRevokeReference,
+  onUpdatePassword,
   messages = [],
   cashReferences = [],
   onUpdateUserStatus,
   onExtendTrial,
   onReplySupport,
   onUpdateSupportStatus,
-}: Props) {
+}: SuperAdminViewProps) {
   const [tab, setTab] = useState<SuperAdminTab>(initialTab);
   useEffect(() => setTab(initialTab), [initialTab]);
   const [adminNote, setAdminNote] = useState<Record<string, string>>({});
@@ -158,7 +163,7 @@ export function SuperAdminView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div hidden={embedded} className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 mb-1">
             <ShieldCheck className="h-4 w-4" />
@@ -205,13 +210,22 @@ export function SuperAdminView({
           >
             Journal d’audit ({auditEntries.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('password')}
+            className={`rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+              tab === 'password' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Mot de passe
+          </button>
         </div>
       </div>
 
       {actionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{actionError}</p>}
 
       {/* KPI Row */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <section hidden={embedded} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="surface-elevated rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Revenus mensuels (MRR)</span>
@@ -606,6 +620,10 @@ export function SuperAdminView({
       )}
       {tab === 'audit' && !currentUser && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Session administrateur requise pour ouvrir le journal.</div>
+      )}
+
+      {tab === 'password' && (
+        <WebmasterPasswordSettings onUpdatePassword={onUpdatePassword} />
       )}
 
       {/* TAB 4: SUPPORT */}
