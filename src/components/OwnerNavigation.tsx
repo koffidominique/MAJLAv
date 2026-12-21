@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { UserAccount, PlanDefinition, Station } from '../types';
 import type { OwnerTab } from '../router';
+import { hasPermissionForTab } from '../lib/permissions';
 import { EmailAvatar } from './EmailAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggle } from './ThemeToggle';
@@ -41,6 +42,14 @@ export const OWNER_NAV_ITEMS: { id: OwnerTab; label: string; icon: typeof Layout
     { id: 'audit', label: 'Journal d’audit', icon: ShieldCheck },
     { id: 'settings', label: 'Paramètres', icon: Settings2 },
 ];
+
+export function getVisibleOwnerNavItems(user: UserAccount, plan: PlanDefinition) {
+  return OWNER_NAV_ITEMS
+    .filter((item) => hasPermissionForTab(user, plan, item.id))
+    .map((item) => item.id === 'payroll' && !plan.hasCommissions
+      ? { ...item, label: 'Paie & Invitations' }
+      : item);
+}
 
 export interface OwnerNavigationProps {
   variant: 'desktop' | 'mobile';
@@ -67,7 +76,7 @@ export function OwnerNavigation({
   handleLogout,
   setMobileMenuOpen,
 }: OwnerNavigationProps) {
-  const navItems = OWNER_NAV_ITEMS;
+  const navItems = getVisibleOwnerNavItems(currentUser, plan);
   const activeStation = userStations.find((st) => st.id === stationId) ?? userStations[0] ?? null;
   const branding = resolveStationBranding(activeStation);
   const appName = branding.appName?.trim() || DEFAULT_APP_NAME;

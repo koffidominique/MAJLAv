@@ -13,7 +13,7 @@ function renderChildren(children?: GuardChildren): ReactNode {
   return children ?? null;
 }
 
-export const PRO_ONLY_TABS: ReadonlySet<OwnerTab> = new Set(['fleets', 'reports']);
+export const PRO_ONLY_TABS: ReadonlySet<OwnerTab> = new Set(['fleets', 'loyalty', 'reports']);
 
 export function hasPlanAccess(user: UserAccount | null, tab: OwnerTab): boolean {
   return hasPermissionForTab(user, user?.plan, tab);

@@ -333,6 +333,8 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               payrollEntries={stationPayroll}
               invites={stationInvites}
               permissions={permissions}
+              plan={plan}
+              onUpgrade={openSubscription}
               onCreatePayroll={handleCreatePayroll}
               onMarkPayrollPaid={handleMarkPayrollPaid}
               onInvite={handleInvite}

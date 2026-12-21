@@ -13,7 +13,7 @@ import {
   getRequestedPlan,
   isLandingRoute,
 } from '../src/lib/publicRoutes.ts';
-import { getRouteGuard } from '../src/router/guards.tsx';
+import { getRouteGuard, hasPlanAccess } from '../src/router/guards.tsx';
 import type { UserAccount } from '../src/types.ts';
 
 function makeUser(overrides: Partial<UserAccount>): UserAccount {
@@ -90,6 +90,11 @@ test('routeGuards: enforces auth, webmaster, onboarding, and plan restrictions',
     getRouteGuard({ name: 'app', path: '/app/fleets', tab: 'fleets' }, makeUser({ plan: 'pro' }), 1),
     null
   );
+  assert.equal(hasPlanAccess(makeUser({ plan: 'starter' }), 'loyalty'), false);
+  assert.equal(hasPlanAccess(makeUser({ plan: 'starter' }), 'reports'), false);
+  assert.equal(hasPlanAccess(makeUser({ plan: 'starter' }), 'payroll'), true);
+  assert.equal(hasPlanAccess(makeUser({ plan: 'pro' }), 'loyalty'), true);
+  assert.equal(hasPlanAccess(makeUser({ plan: 'pro' }), 'reports'), true);
 });
 
 test('mapSupabaseAuthError translates known auth errors to French', () => {
