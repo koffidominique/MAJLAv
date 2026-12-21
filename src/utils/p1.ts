@@ -71,7 +71,7 @@ export function getFormulaPrice(
   if (!formula || !formula.enabled) return 0;
   const explicit = formula.vehiclePrices?.[vehicleType];
   if (typeof explicit === 'number') return Math.max(0, Math.round(explicit));
-  const vehicle = VEHICLE_TYPES.find((item) => item.id === vehicleType) ?? VEHICLE_TYPES[1];
+  const vehicle = VEHICLE_TYPES.find((item) => item.id === vehicleType) ?? VEHICLE_TYPES[1]!;
   return Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100);
 }
 

@@ -11,7 +11,7 @@ export interface ServerQueryOptions<T> {
   retry?: boolean | number;
 }
 
-export interface QueryView<T> {
+export interface QueryView {
   state: QueryViewState;
   isEmpty: boolean;
   errorMessage: string | null;
@@ -20,7 +20,7 @@ export interface QueryView<T> {
 export function getQueryView<T>(
   query: { data?: T; isLoading: boolean; isError: boolean; error: unknown; isPending: boolean; fetchStatus: string },
   isEmpty?: (data: T) => boolean
-): QueryView<T> {
+): QueryView {
   if (query.fetchStatus === 'idle' && query.isPending) {
     return { state: 'idle', isEmpty: false, errorMessage: null };
   }

@@ -93,7 +93,7 @@ test('reports: comparison, bay profitability and consolidated station rows use n
   const db = makeReportDb();
   const week = periodBounds('week', '2026-12-16');
 
-  const cmp = buildPeriodComparison(db, [db.stations[0]], week, 'week');
+  const cmp = buildPeriodComparison(db, [db.stations[0]!], week, 'week');
   assert.equal(cmp.current.tickets, 1);
   assert.equal(cmp.current.revenue, 4000);
   assert.equal(cmp.current.operatingExpenses, 1000);
@@ -111,10 +111,10 @@ test('reports: comparison, bay profitability and consolidated station rows use n
   assert.equal(bay1.contribution, 3600);
 
   const consolidated = buildConsolidatedStationRows(db, db.stations, week);
-  assert.equal(consolidated[0].stationId, 'st_2');
-  assert.equal(consolidated[0].revenue, 7000);
-  assert.equal(consolidated[1].stationId, 'st_1');
-  assert.equal(consolidated[1].revenue, 4000);
-  assert.equal(consolidated[1].expenses, 1500);
-  assert.equal(consolidated[1].net, 1800);
+  assert.equal(consolidated[0]!.stationId, 'st_2');
+  assert.equal(consolidated[0]!.revenue, 7000);
+  assert.equal(consolidated[1]!.stationId, 'st_1');
+  assert.equal(consolidated[1]!.revenue, 4000);
+  assert.equal(consolidated[1]!.expenses, 1500);
+  assert.equal(consolidated[1]!.net, 1800);
 });

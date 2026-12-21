@@ -45,7 +45,7 @@ test('sw.js STATIC_ASSETS: chaque ressource mise en cache existe dans public/', 
   const sw = read(path.join(PUBLIC_DIR, 'sw.js'));
   const match = sw.match(/const STATIC_ASSETS = \[([\s\S]*?)\]/);
   assert.ok(match, 'bloc STATIC_ASSETS introuvable dans sw.js');
-  const assets = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const assets = [...match[1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
   assert.ok(assets.length > 0, 'STATIC_ASSETS vide');
   for (const asset of assets) {
     // résolu depuis public/ (fichiers statiques) ou la racine (/index.html généré par Vite)
@@ -56,7 +56,7 @@ test('sw.js STATIC_ASSETS: chaque ressource mise en cache existe dans public/', 
 
 test('index.html: chaque ressource locale référencée existe', () => {
   const html = read('index.html');
-  const refs = [...html.matchAll(/(?:href|src|content)="([^"]+)"/g)].map((m) => m[1]);
+  const refs = [...html.matchAll(/(?:href|src|content)="([^"]+)"/g)].map((m) => m[1]!);
   const localRefs = refs.filter((ref) => ref.startsWith('/'));
   assert.ok(localRefs.length >= 4, `peu de ressources locales détectées: ${localRefs.length}`);
   for (const ref of localRefs) {
@@ -72,7 +72,7 @@ test('index.html: og:image et twitter:image pointent vers une image existante', 
   const tw = html.match(/name="twitter:image" content="([^"]+)"/);
   assert.ok(og, 'og:image absent');
   assert.ok(tw, 'twitter:image absent');
-  for (const url of [og[1], tw[1]]) {
+  for (const url of [og[1]!, tw[1]!]) {
     const pathname = url.startsWith('http') ? new URL(url).pathname : url;
     assert.ok(fs.existsSync(publicFile(pathname)), `image sociale manquante: ${pathname}`);
   }

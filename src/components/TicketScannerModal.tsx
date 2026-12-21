@@ -18,10 +18,6 @@ interface Props {
   onNewTicket: (plate: string) => void;
 }
 
-function normalize(value: string): string {
-  return value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
 export function TicketScannerModal({
   open,
   tickets,

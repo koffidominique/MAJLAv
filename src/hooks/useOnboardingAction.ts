@@ -181,7 +181,7 @@ export function useOnboardingAction(deps: OnboardingActionDeps) {
       bays: [
         ...prev.bays,
         ...data.bays.map((b, idx) => ({
-          id: bayIds[idx],
+          id: bayIds[idx]!,
           stationId,
           number: b.number,
           name: b.name,
@@ -194,7 +194,7 @@ export function useOnboardingAction(deps: OnboardingActionDeps) {
       washers: [
         ...prev.washers,
         ...data.washers.map((w, idx) => ({
-          id: washerIds[idx],
+          id: washerIds[idx]!,
           stationId,
           fullName: sanitizeText(w.fullName, 100),
           phone: sanitizeText(w.phone, 30),
@@ -209,7 +209,7 @@ export function useOnboardingAction(deps: OnboardingActionDeps) {
       tasks: [
         ...prev.tasks,
         ...starterTasks.map((t, idx) => ({
-          id: taskIds[idx],
+          id: taskIds[idx]!,
           stationId,
           title: t.title,
           description: t.description,

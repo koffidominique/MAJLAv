@@ -259,7 +259,7 @@ export function useManagerInviteActions(deps: ManagerInviteActionsDeps) {
         }
       : {
           id: generateId('mgr'),
-          fullName: invite.email.split('@')[0],
+          fullName: invite.email.split('@')[0]!,
           email: invite.email,
           phone: '',
           role: invite.role,

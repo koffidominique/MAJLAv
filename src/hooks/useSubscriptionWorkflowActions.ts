@@ -22,7 +22,6 @@ import type {
   CashReferenceTransmissionChannel,
   ERPDatabase,
   PlanId,
-  Station,
   UserAccount,
 } from '../types';
 import type { AppPermissions } from '../lib/permissions';

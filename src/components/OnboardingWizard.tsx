@@ -18,7 +18,7 @@ import type { Bay, PaymentMethod, PlanId, UserAccount } from '../types';
 import { CI_CITIES_COMMUNES, PAYMENT_METHODS, PLANS, CASH_ONLY_PAYMENTS, PLAN_LIST } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
+import { MOTION_EASE } from './MotionPrimitives';
 import { onboardingSchema, stationSchema, washerSchema, withCiPhoneFallback } from '../lib/validation/schemas';
 
 export interface OnboardingSubmission {
@@ -98,7 +98,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
   const [stationPhone, setStationPhone] = useState(user.phone || '+225 07 ');
   const [openingHours, setOpeningHours] = useState('07:00 - 20:00');
   const [managerName, setManagerName] = useState('');
-  const [managerPhone, setManagerPhone] = useState('');
+  const [managerPhone] = useState('');
   const [commissionRate, setCommissionRate] = useState(20);
 
   // Step 2: Bays configuration
@@ -223,7 +223,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
     try {
       const builtBays = Array.from({ length: bayCount }, (_, idx) => {
         const type = bayTypeList[idx] ?? 'standard';
-        const opt = BAY_TYPE_OPTIONS.find((o) => o.value === type) ?? BAY_TYPE_OPTIONS[0];
+        const opt = BAY_TYPE_OPTIONS.find((o) => o.value === type) ?? BAY_TYPE_OPTIONS[0]!;
         return {
           number: idx + 1,
           name: `Baie ${idx + 1} · ${opt.label}`,

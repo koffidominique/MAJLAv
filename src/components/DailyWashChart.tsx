@@ -215,10 +215,10 @@ export function DailyWashChart({ tickets }: Props) {
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ stroke: '#0284c7', strokeWidth: 1.5, strokeDasharray: '4 4' }}
+                  cursor={{ stroke: '#0284c7', strokeWidth: 1.5, strokeDasharray: '4 4' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
-                  const pt = payload[0].payload as DayPoint;
+                  const pt = payload[0]!.payload as DayPoint;
                   return (
                     <div className="surface-obsidian rounded-xl px-4 py-3 text-white min-w-[180px]">
                       <p className="text-xs font-medium text-sky-300">{pt.fullDate}</p>
@@ -281,7 +281,7 @@ export function DailyWashChart({ tickets }: Props) {
                 cursor={{ fill: 'rgba(2, 132, 199, 0.08)' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
-                  const pt = payload[0].payload as DayPoint;
+                  const pt = payload[0]!.payload as DayPoint;
                   return (
                     <div className="surface-obsidian rounded-xl px-4 py-3 text-white min-w-[180px]">
                       <p className="text-xs font-medium text-sky-300">{pt.fullDate}</p>

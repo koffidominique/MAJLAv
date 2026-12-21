@@ -172,8 +172,8 @@ export const PAYMENT_METHODS: { id: PaymentMethod; label: string; short: string;
 ];
 
 export function computeWashPrice(formulaId: WashFormulaId, vehicleType: VehicleType): number {
-  const formula = WASH_FORMULAS.find((f) => f.id === formulaId) ?? WASH_FORMULAS[1];
-  const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleType) ?? VEHICLE_TYPES[1];
+  const formula = WASH_FORMULAS.find((f) => f.id === formulaId) ?? WASH_FORMULAS[1]!;
+  const vehicle = VEHICLE_TYPES.find((v) => v.id === vehicleType) ?? VEHICLE_TYPES[1]!;
   // Round to nearest 100 FCFA (standard Ivorian pricing)
   return Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100);
 }

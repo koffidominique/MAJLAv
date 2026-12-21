@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   ShieldCheck,
-  CheckCircle2,
   XCircle,
   Clock,
   Building2,

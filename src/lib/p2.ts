@@ -224,7 +224,7 @@ export function ticketQrPayload(ticket: WashTicket): string {
 export function parseScannerValue(value: string): { kind: 'ticket' | 'plate'; value: string } | null {
   const raw = value.trim();
   const match = raw.match(/^LAVEPRO:(TICKET|PLATE):(.+)$/i);
-  if (match) return { kind: match[1].toLowerCase() === 'ticket' ? 'ticket' : 'plate', value: match[2].trim() };
+  if (match) return { kind: match[1]!.toLowerCase() === 'ticket' ? 'ticket' : 'plate', value: match[2]!.trim() };
   if (/^CI[- ]?\d{4}/i.test(raw) || /\d{3,}/.test(raw)) return { kind: 'plate', value: raw };
   return null;
 }
