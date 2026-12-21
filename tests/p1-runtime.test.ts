@@ -120,6 +120,23 @@ test('P1 runtime: validations métier et permissions', async (t) => {
     const cashier = resolvePermissions(user('cashier'));
     assert.equal(cashier.canCollectPayment, true);
     assert.equal(cashier.canManageStations, false);
+    const restricted = resolvePermissions({
+      ...user('manager'),
+      permissions: {
+        canAccessCash: false,
+        canCollectPayments: false,
+        canCloseCash: false,
+        canManagePricing: true,
+        canApplyDiscounts: false,
+        canDeleteTickets: false,
+        canViewProfit: false,
+        canManageTeam: false,
+      },
+    });
+    assert.equal(restricted.canAccessCash, false);
+    assert.equal(restricted.canCollectPayment, false);
+    assert.equal(restricted.canManagePricing, true);
+    assert.equal(restricted.canApplyDiscounts, false);
     assert.equal(resolvePermissions(user('super_admin')).canAccessWebmaster, true);
   });
 

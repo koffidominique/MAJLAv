@@ -107,7 +107,7 @@ export function FinanceP1View({
   const stationExpenses = expenses.filter((expense) => expense.stationId === station.id);
   const report = selected ? calculateCashReport(selected, tickets, stationExpenses, payrollEntries) : null;
   const canClose = permissions.canCloseCash && selected?.status === 'open';
-  const canViewCash = permissions.canViewProfit || permissions.canCloseCash;
+  const canViewCash = permissions.canAccessCash || permissions.canViewProfit;
   const cashAmount = (value: number) => canViewCash ? formatFCFA(value) : '•••';
 
   const addExpense = () => {

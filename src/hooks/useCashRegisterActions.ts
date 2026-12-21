@@ -49,7 +49,7 @@ export function useCashRegisterActions(deps: CashRegisterActionsDeps) {
   ): RegisterResult => {
     const station = db.stations.find((item) => item.id === stationId);
     if (!station) return { ok: false, error: 'Station introuvable.' };
-    if (!permissions.canViewProfit && !permissions.canCloseCash) {
+    if (!permissions.canAccessCash) {
       fireToast('Ouverture non autorisée', 'Votre rôle ne peut pas ouvrir une caisse.', 'warning', 'cash');
       return { ok: false, error: 'Votre rôle ne peut pas ouvrir une caisse.' };
     }
@@ -185,7 +185,7 @@ export function useCashRegisterActions(deps: CashRegisterActionsDeps) {
   ): RegisterResult => {
     const station = db.stations.find((item) => item.id === stationId);
     if (!station) return { ok: false, error: 'Station introuvable.' };
-    if (!permissions.canViewProfit && !permissions.canCloseCash) {
+    if (!permissions.canAccessCash) {
       fireToast('Action non autorisée', 'Votre rôle ne peut pas enregistrer de dépense.', 'warning', 'cash');
       return { ok: false, error: 'Votre rôle ne peut pas enregistrer de dépense.' };
     }

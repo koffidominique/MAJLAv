@@ -15,6 +15,7 @@ import type {
   FleetClient,
   InventoryItem,
   ManagerInvite,
+  ManagerPermissions,
   PaymentIntent,
   PaymentMethod,
   FleetAccount,
@@ -651,6 +652,21 @@ export async function getSupabaseAuthUser(): Promise<{
     email: data.user.email,
     confirmed: Boolean(data.user.email_confirmed_at || data.user.confirmed_at),
   };
+}
+
+export async function updateTeamMemberPermissionsSupabase(input: {
+  stationId: string;
+  memberId: string;
+  permissions: ManagerPermissions;
+}): Promise<{ ok: true } | { error: string }> {
+  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  const { error } = await supabase.rpc('update_team_member_permissions', {
+    p_station_id: input.stationId,
+    p_member_id: input.memberId,
+    p_permissions: input.permissions,
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
 }
 
 export async function updateProfileSupabase(input: {

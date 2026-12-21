@@ -10,10 +10,12 @@ import {
   Plus,
   Save,
   Settings2,
+  ShieldCheck,
   Sparkles,
   UserRound,
 } from 'lucide-react';
-import type { PlanDefinition, Station, StationBranding, UserAccount } from '../types';
+import type { ManagerPermissions, PlanDefinition, Station, StationBranding, UserAccount } from '../types';
+import { TeamPermissionsPanel } from './settings/TeamPermissionsPanel';
 import { CI_CITIES_COMMUNES } from '../constants';
 import { resolveStationBranding } from '../lib/branding';
 import { passwordChangeSchema, profileSchema, stationSchema } from '../lib/validation/schemas';
@@ -39,13 +41,16 @@ export interface SettingsResult {
   cancelled?: boolean;
 }
 
-type SettingsTab = 'branding' | 'customer_xp' | 'stations' | 'profile';
+type SettingsTab = 'branding' | 'customer_xp' | 'stations' | 'profile' | 'team_permissions';
 
 interface Props {
   user: UserAccount;
   stations: Station[];
   plan: PlanDefinition;
   canManageStations?: boolean;
+  employees?: UserAccount[];
+  canEditPermissions?: boolean;
+  onUpdateEmployeePermissions?: (employeeId: string, permissions: ManagerPermissions) => Promise<void> | void;
   onUpdateProfile: (input: { fullName: string; phone: string; city: string }) => Promise<SettingsResult> | SettingsResult;
   onUpdatePassword: (password: string) => Promise<SettingsResult>;
   onUpdateStation: (stationId: string, input: StationSettingsInput) => Promise<SettingsResult> | SettingsResult;
@@ -85,6 +90,9 @@ export function AccountSettingsView({
   stations,
   plan,
   canManageStations = true,
+  employees = [],
+  canEditPermissions = false,
+  onUpdateEmployeePermissions = () => undefined,
   onUpdateProfile,
   onUpdatePassword,
   onUpdateStation,
@@ -227,6 +235,7 @@ export function AccountSettingsView({
     { id: 'customer_xp', label: 'Expérience client', icon: Sparkles },
     { id: 'stations', label: 'Mes stations', icon: Building2 },
     { id: 'profile', label: 'Profil & Sécurité', icon: UserRound },
+    { id: 'team_permissions', label: 'Permissions équipe', icon: ShieldCheck },
   ];
 
   return (
@@ -239,7 +248,7 @@ export function AccountSettingsView({
           </p>
         </div>
 
-        {stations.length > 1 && (activeSubTab === 'branding' || activeSubTab === 'customer_xp') && (
+        {stations.length > 1 && (activeSubTab === 'branding' || activeSubTab === 'customer_xp' || activeSubTab === 'team_permissions') && (
           <select
             value={selectedId}
             onChange={(event) => {
@@ -439,6 +448,14 @@ export function AccountSettingsView({
             </p>
           )}
         </section>
+      )}
+
+      {activeSubTab === 'team_permissions' && (
+        selectedStation ? (
+          <TeamPermissionsPanel employees={employees} canEdit={canEditPermissions} onUpdate={onUpdateEmployeePermissions} />
+        ) : (
+          <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Créez d’abord une station pour gérer les permissions de l’équipe.</p>
+        )
       )}
 
       {activeSubTab === 'profile' && (

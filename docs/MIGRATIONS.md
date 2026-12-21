@@ -138,8 +138,9 @@ du nom de fichier** (délai ou découpage) :
 | `20261220000100_p0_financial_integrity_and_rls` | 20261221024415 → 024740 (`_part1`…`_part4`, découpage 4×) |
 | `20261220000200_p1_phase1_block_direct_payment` | 20261221024831 (nom sans horodatage) |
 | `20261220100000_p0_storage_rls_reapply` | 20261221161002 (nom complet du fichier) |
+| `20261221130000_team_granular_permissions` | 20261221170816 (nom complet du fichier) |
 
-Les autres fichiers : version live = horodatage du fichier, nom = slug.
+Les autres fichiers : version live = horodatage du fichier, nom = slug. La migration de permissions équipe a été appliquée et vérifiée sur `erplavauto` le 2026-12-21 : fonctions/RPC et triggers présents, 0 tables publiques sans RLS, 88 policies publiques, 8 policies Storage, 7/7 vues `security_invoker`; services DB, REST, Auth et Storage sains.
 
 ## 7. Restauration (voir aussi Phase 4)
 
