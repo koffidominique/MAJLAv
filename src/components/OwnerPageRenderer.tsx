@@ -23,6 +23,7 @@ import type {
   SubscriptionMessage,
 } from '../types';
 import type { OwnerTab } from '../router';
+import type { ServerTicketsProps } from './TicketsView';
 import type { AppState } from '../store/app/types';
 import type { useAppActions } from '../store/app';
 import type { usePermissions } from '../hooks/usePermissions';
@@ -248,22 +249,35 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
     openCashConfirmation,
   } = props;
 
-  return (
-          <AnimatePresence mode="wait">
-            <QueryBoundary
-            data={db}
-            isLoading={screenLoading}
-            error={screenError}
-            isEmpty={screenEmpty}
-            onRetry={retryScreen}
-            loadingLabel="Chargement des données de la station…"
-            emptyTitle={activeTab === 'audit' ? 'Aucun événement d’audit' : 'Aucun rapport disponible'}
-            emptyMessage={activeTab === 'audit' ? 'Les actions des tickets et de la station apparaîtront ici.' : 'Les données apparaîtront après vos premières opérations.'}
-          >
-            {() => (
-            <Suspense fallback={<AppChunkFallback />}>
-          <PageStage stageKey={`${activeTab}-${stationId}`}>
-          {activeTab === 'dashboard' && activeStation && (
+  const openNewTicket = () => setNewTicketOpen(true);
+  const openSubscription = () => setActiveTab('subscription');
+  const notifyFleet = (message: string) => fireToast('Flottes', message, 'info');
+  const notifyReports = (message: string) => fireToast('Rapports', message, 'info');
+  const server: ServerTicketsProps | undefined = serverTicketsMode
+    ? {
+        tickets: ticketPage?.tickets ?? stationTickets,
+        total: ticketPage?.total ?? stationTickets.length,
+        page: ticketPage?.page ?? ticketQuery.page ?? 1,
+        pageSize: ticketPage?.pageSize ?? ticketQuery.pageSize ?? 50,
+        hasMore: ticketPage?.hasMore ?? false,
+        loading: ticketLoading,
+        error: ticketError,
+        onRetry: () => setTicketRefreshKey((key) => key + 1),
+        onQueryChange: (patch) =>
+          setTicketQuery((previous) => ({
+            ...previous,
+            ...patch,
+            page: patch.page ?? 1,
+          })),
+        onPageChange: (page) => setTicketQuery((previous) => ({ ...previous, page })),
+      }
+    : undefined;
+
+
+  function renderActiveTab() {
+    switch (activeTab) {
+      case 'dashboard':
+        return activeStation && (
             <DashboardView
               station={activeStation}
               bays={stationBays}
@@ -274,13 +288,13 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onToggleTask={handleToggleTask}
               onDeleteTask={handleDeleteTask}
               onAddTask={handleAddTask}
-              onOpenNewTicket={() => setNewTicketOpen(true)}
+              onOpenNewTicket={openNewTicket}
               onGoToBays={() => setActiveTab('bays')}
               onGoToTickets={() => setActiveTab('tickets')}
             />
-          )}
-
-          {activeTab === 'bays' && activeStation && (
+        );
+      case 'bays':
+        return activeStation && (
             <BaysView
               bays={stationBays}
               tickets={stationTickets}
@@ -292,39 +306,18 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onAdvanceBayStatus={handleAdvanceBayStatus}
               onToggleMaintenance={handleToggleMaintenance}
               onDeleteBay={handleDeleteBay}
-              onOpenNewTicket={() => setNewTicketOpen(true)}
+              onOpenNewTicket={openNewTicket}
             />
-          )}
-
-          {activeTab === 'tickets' && activeStation && (
+        );
+      case 'tickets':
+        return activeStation && (
             <TicketsView
               station={activeStation}
               tickets={stationTickets}
-              server={
-                serverTicketsMode
-                  ? {
-                      tickets: ticketPage?.tickets ?? stationTickets,
-                      total: ticketPage?.total ?? stationTickets.length,
-                      page: ticketPage?.page ?? ticketQuery.page ?? 1,
-                      pageSize: ticketPage?.pageSize ?? ticketQuery.pageSize ?? 50,
-                      hasMore: ticketPage?.hasMore ?? false,
-                      loading: ticketLoading,
-                      error: ticketError,
-                      onRetry: () => setTicketRefreshKey((key) => key + 1),
-                      onQueryChange: (patch) =>
-                        setTicketQuery((previous) => ({
-                          ...previous,
-                          ...patch,
-                          page: patch.page ?? 1,
-                        })),
-                      onPageChange: (page) =>
-                        setTicketQuery((previous) => ({ ...previous, page })),
-                    }
-                  : undefined
-              }
+              server={server}
               bays={stationBays}
               washers={stationWashers}
-              onOpenNewTicket={() => setNewTicketOpen(true)}
+              onOpenNewTicket={openNewTicket}
               onMarkPaid={handleMarkTicketPaid}
               onAuditTicket={permissions.canDeleteTickets || permissions.canManagePricing || permissions.canViewProfit ? (ticketId) => setAuditTicketId(ticketId) : undefined}
               onUpdateStatus={handleUpdateTicketStatus}
@@ -342,9 +335,9 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
                 else appActions.setModal(null);
               }}
             />
-          )}
-
-          {activeTab === 'loyalty' && activeStation && (
+        );
+      case 'loyalty':
+        return activeStation && (
             <LoyaltyView
               clients={stationClients}
               station={activeStation}
@@ -356,9 +349,9 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onRedeemFreeWash={handleRedeemFreeWash}
               onRemoveClient={handleRemoveClient}
             />
-          )}
-
-          {activeTab === 'payroll' && activeStation && (
+        );
+      case 'payroll':
+        return activeStation && (
             <PayrollView
               station={activeStation}
               washers={stationWashers}
@@ -372,17 +365,17 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onInvite={handleInvite}
               onRevokeInvite={handleRevokeInvite}
             />
-          )}
-
-          {activeTab === 'pricing' && activeStation && (
+        );
+      case 'pricing':
+        return activeStation && (
             <PricingCatalogView
               station={activeStation}
               permissions={permissions}
               onUpdatePricing={handleUpdatePricing}
             />
-          )}
-
-          {activeTab === 'team' && activeStation && (
+        );
+      case 'team':
+        return activeStation && (
             <TeamView
               station={activeStation}
               washers={stationWashers}
@@ -391,11 +384,11 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onRemoveWasher={handleRemoveWasher}
               onToggleWasherStatus={handleToggleWasherStatus}
               onUpdateManager={handleUpdateManager}
-              onUpgradeClick={() => setActiveTab('subscription')}
+              onUpgradeClick={openSubscription}
             />
-          )}
-
-          {activeTab === 'settings' && (
+        );
+      case 'settings':
+        return (
             <AccountSettingsView
               user={currentUser}
               stations={userStations}
@@ -407,11 +400,11 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onCreateStation={handleCreateStation}
               onDeleteStation={handleDeleteStation}
               onSelectStation={setSelectedStationId}
-              onUpgrade={() => setActiveTab('subscription')}
+              onUpgrade={openSubscription}
             />
-          )}
-
-          {activeTab === 'cash' && activeStation && (
+        );
+      case 'cash':
+        return activeStation && (
             <CashRegisterView
               station={activeStation}
               stations={userStations}
@@ -428,9 +421,11 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onAddExpense={(id, input) => handleAddExpense(input, id)}
               onBack={() => setActiveTab('tickets')}
             />
-          )}
-
-          {activeTab === 'finance' && activeStation && (
+        );
+      case 'finance':
+        return (
+          <>
+          {activeStation && (
             <FinanceP1View
               station={activeStation}
               tickets={stationTickets}
@@ -446,8 +441,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onUpdatePricing={handleUpdatePricing}
             />
           )}
-
-          {activeTab === 'finance' && activeStation && (
+          {activeStation && (
             <FinanceStockView
               station={activeStation}
               tickets={stationTickets}
@@ -458,11 +452,13 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onUpdateStock={handleUpdateStock}
               onAddStockItem={handleAddStockItem}
               onRemoveStockItem={handleDeleteStockItem}
-              onUpgradeClick={() => setActiveTab('subscription')}
+              onUpgradeClick={openSubscription}
             />
           )}
-
-          {activeTab === 'fleets' && activeStation && (
+          </>
+        );
+      case 'fleets':
+        return activeStation && (
             <FleetBillingView
               db={db}
               station={activeStation}
@@ -471,31 +467,37 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onSaveAccount={handleSaveFleetAccount}
               onIssueInvoice={handleIssueFleetInvoice}
               onPayInvoice={handlePayFleetInvoice}
-              onUpgrade={() => setActiveTab('subscription')}
-              notify={(message) => fireToast('Flottes', message, 'info')}
+              onUpgrade={openSubscription}
+              notify={notifyFleet}
             />
-          )}
-
-          {activeTab === 'reports' && activeStation && (
+        );
+      case 'reports':
+        return activeStation && (
             <ReportsView
               db={db}
               station={activeStation}
               stations={userStations}
               plan={plan}
               canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
-              onUpgrade={() => setActiveTab('subscription')}
-              notify={(message) => fireToast('Rapports', message, 'info')}
+              onUpgrade={openSubscription}
+              notify={notifyReports}
             />
-          )}
-
-          {activeTab === 'audit' && currentUser.role === 'owner' && (
+        );
+      case 'audit':
+        return (
+          <>
+          {currentUser.role === 'owner' && (
             <AuditLogView entries={db.auditEntries} stations={db.stations} currentUser={currentUser} />
           )}
-          {activeTab === 'audit' && currentUser.role !== 'owner' && activeStation && (
+          {currentUser.role !== 'owner' && activeStation && (
             <AuditView db={db} station={activeStation} canViewAudit={permissions.canViewAudit} canViewFinancials={permissions.canViewProfit || permissions.canCloseCash} />
           )}
-
-          {activeTab === 'subscription' && (
+          </>
+        );
+      case 'subscription':
+        return (
+          <>
+          {(
             <WavePaymentPanel
               user={currentUser}
               paymentIntents={userPaymentIntents}
@@ -506,8 +508,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onRequestCash={openCashConfirmation}
             />
           )}
-
-          {activeTab === 'subscription' && (
+          {(
             <SubscriptionView
               user={currentUser}
               stations={userStations}
@@ -532,8 +533,10 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               messages={subscriptionMessages}
             />
           )}
-
-          {activeTab === 'support' && (
+          </>
+        );
+      case 'support':
+        return (
             <SupportView
               tickets={userSupport}
               onCreateTicket={handleCreateSupportTicket}
@@ -541,7 +544,30 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onDeleteTicket={handleDeleteSupportTicket}
               onDeleteMessage={handleDeleteSupportMessage}
             />
-          )}
+        );
+      default:
+        return null;
+    }
+  }
+
+
+  return (
+          <AnimatePresence mode="wait">
+            <QueryBoundary
+            data={db}
+            isLoading={screenLoading}
+            error={screenError}
+            isEmpty={screenEmpty}
+            onRetry={retryScreen}
+            loadingLabel="Chargement des données de la station…"
+            emptyTitle={activeTab === 'audit' ? 'Aucun événement d’audit' : 'Aucun rapport disponible'}
+            emptyMessage={activeTab === 'audit' ? 'Les actions des tickets et de la station apparaîtront ici.' : 'Les données apparaîtront après vos premières opérations.'}
+          >
+            {() => (
+            <Suspense fallback={<AppChunkFallback />}>
+          <PageStage stageKey={`${activeTab}-${stationId}`}>
+          {renderActiveTab()}
+
             </PageStage>
               </Suspense>
             )}
