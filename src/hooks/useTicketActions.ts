@@ -534,7 +534,7 @@ export function useTicketActions(deps: TicketActionsDeps) {
 
   const handleDiscountTicket = (ticketId: string, amount: number, reason: string) => {
     const ticket = db.tickets.find((item) => item.id === ticketId);
-    if (!ticket || !currentUser || !activeStation || !reason.trim() || !permissions.canViewProfit) return;
+    if (!ticket || !currentUser || !activeStation || !reason.trim() || !permissions.canApplyDiscounts) return;
     if (ticket.paid || ticket.status === 'completed' || ticket.status === 'cancelled') {
       fireToast('Remise bloquée', 'Impossible d’appliquer une remise sur un ticket déjà encaissé, terminé ou annulé.', 'warning', 'cash');
       return;

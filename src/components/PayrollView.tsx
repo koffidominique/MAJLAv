@@ -19,6 +19,7 @@ import {
   whatsappLink,
 } from '../utils/p1';
 import { managerInviteSchema } from '../lib/validation/schemas';
+import { GRANULAR_PERMISSION_DESCRIPTORS } from '../lib/permissions';
 import { EmptyState } from './QueryState';
 
 interface InviteInput {
@@ -48,14 +49,6 @@ interface Props {
   onInvite: (input: InviteInput) => Promise<string> | string;
   onRevokeInvite: (inviteId: string) => void;
 }
-
-const PERMISSION_LABELS: [keyof ManagerPermissions, string][] = [
-  ['canDeleteTickets', 'Supprimer les tickets'],
-  ['canViewProfit', 'Voir les bénéfices'],
-  ['canManagePricing', 'Modifier les tarifs'],
-  ['canCloseCash', 'Valider la clôture Z'],
-  ['canManageTeam', 'Gérer l’équipe et la paie'],
-];
 
 function monthBounds(reference = new Date()) {
   const now = reference;
@@ -218,8 +211,13 @@ export function PayrollView({
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="gerant@station.ci" className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs" />
               <select value={role} onChange={(e) => setRole(e.target.value as 'manager' | 'cashier')} className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs"><option value="manager">Gérant</option><option value="cashier">Caissier</option></select>
             </div>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {PERMISSION_LABELS.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={invitePermissions[key]} onChange={(e) => setInvitePermissions((previous) => ({ ...previous, [key]: e.target.checked }))} />{label}</label>)}
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {GRANULAR_PERMISSION_DESCRIPTORS.map((permission) => <label key={permission.key} title={permission.description} className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={Boolean(invitePermissions[permission.key])} onChange={(event) => setInvitePermissions((previous) => {
+                const next = { ...previous, [permission.key]: event.target.checked };
+                if (permission.key === 'canAccessCash' && !event.target.checked) next.canCloseCash = false;
+                if (permission.key === 'canCloseCash' && event.target.checked) next.canAccessCash = true;
+                return next;
+              })} />{permission.label}</label>)}
             </div>
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!permissions.canManageTeam || !email.trim()} onClick={() => void submitInvite()} className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Mail className="h-3.5 w-3.5" />Créer l’invitation</button>{inviteLink && <a href={managerInviteEmailLink(lastInviteEmail, inviteLink.split('/').pop()?.split('?')[0] ?? '', station.name)} className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-800"><Send className="h-3.5 w-3.5" />Ouvrir le mailto</a>}</div>
             {inviteError && <p className="mt-2 text-xs text-rose-700">{inviteError}</p>}

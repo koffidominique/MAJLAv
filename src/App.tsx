@@ -295,12 +295,14 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     handleRemoveWasher,
     handleToggleWasherStatus,
     handleUpdateManager,
+    handleUpdateEmployeePermissions,
   } = useTeamActions({
     db,
     currentUser: currentUser!,
     activeStation: activeStation!,
     permissions,
     updateFinance,
+    updateAuth,
     updateStation,
     fireToast,
   });
@@ -632,6 +634,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           handleRemoveWasher,
           handleToggleWasherStatus,
           handleUpdateManager,
+          handleUpdateEmployeePermissions,
           handleCreatePayroll,
           handleMarkPayrollPaid,
         }}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Plus, Users, UserCheck, Phone, ArrowUpRight, Lock, Trash2 } from 'lucide-react';
-import type { PlanDefinition, Station, Washer } from '../types';
+import type { ManagerPermissions, PlanDefinition, Station, UserAccount, Washer } from '../types';
+import { TeamPermissionsPanel } from './settings/TeamPermissionsPanel';
 import { formatFCFA } from '../utils/format';
 import { stationSchema, washerSchema } from '../lib/validation/schemas';
 import { EmptyState } from './QueryState';
@@ -19,6 +20,9 @@ interface Props {
   onToggleWasherStatus: (washerId: string) => void;
   onUpdateManager: (managerName: string, managerPhone: string) => void;
   onUpgradeClick: () => void;
+  employees: UserAccount[];
+  canEditPermissions: boolean;
+  onUpdateEmployeePermissions: (employeeId: string, permissions: ManagerPermissions) => Promise<void> | void;
 }
 
 export function TeamView({
@@ -30,6 +34,9 @@ export function TeamView({
   onToggleWasherStatus,
   onUpdateManager,
   onUpgradeClick,
+  employees,
+  canEditPermissions,
+  onUpdateEmployeePermissions,
 }: Props) {
   const [showAdd, setShowAdd] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -211,6 +218,8 @@ export function TeamView({
           </form>
         )}
       </section>
+
+      <TeamPermissionsPanel employees={employees} canEdit={canEditPermissions} onUpdate={onUpdateEmployeePermissions} />
 
       {/* Add Washer Form */}
       {showAdd && canAddWasher && (

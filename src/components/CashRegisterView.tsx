@@ -116,10 +116,10 @@ export function CashRegisterView({
     stationExpenses,
     payrollEntries.filter((entry) => entry.stationId === station.id)
   ) : null;
-  const canViewCash = permissions.canViewProfit || permissions.canCloseCash;
-  const canOpen = canViewCash && !openSession;
+  const canViewCash = permissions.canAccessCash || permissions.canViewProfit;
+  const canOpen = permissions.canAccessCash && !openSession;
   const canClose = permissions.canCloseCash && selected?.status === 'open';
-  const canAddExpense = canViewCash;
+  const canAddExpense = permissions.canAccessCash;
   const money = (value: number) => canViewCash ? formatFCFA(value) : '•••';
 
   const run = async (key: string, action: () => Promise<RegisterResult> | RegisterResult, success: string) => {

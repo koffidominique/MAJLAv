@@ -1,6 +1,11 @@
 import { generateId, sanitizeText } from '../utils/format';
+import { isUuid } from '../store/entityMapper';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { updateTeamMemberPermissionsSupabase } from '../store/supabaseRepository';
+import { normalizePermissions } from '../lib/permissions';
 import type {
   ERPDatabase,
+  ManagerPermissions,
   PayrollEntry,
   Station,
   UserAccount,
@@ -15,6 +20,7 @@ export interface TeamActionsDeps {
   activeStation: Station;
   permissions: AppPermissions;
   updateFinance: AppActions['updateFinance'];
+  updateAuth: AppActions['updateAuth'];
   updateStation: AppActions['updateStation'];
   fireToast: FireToast;
 }
@@ -26,6 +32,7 @@ export function useTeamActions(deps: TeamActionsDeps) {
     activeStation,
     permissions,
     updateFinance,
+    updateAuth,
     updateStation,
     fireToast,
   } = deps;
@@ -139,6 +146,27 @@ const handleToggleWasherStatus = (washerId: string) => {
   }));
 };
 
+const handleUpdateEmployeePermissions = async (employeeId: string, nextPermissions: ManagerPermissions) => {
+  if ((currentUser.role !== 'owner' && currentUser.role !== 'super_admin') || !activeStation) {
+    throw new Error('Seul le propriétaire peut modifier les permissions de l’équipe.');
+  }
+  const employee = db.users.find((user) => user.id === employeeId);
+  if (!employee || employee.id === currentUser.id || !['manager', 'cashier'].includes(employee.role) || employee.ownerId !== activeStation.ownerId) {
+    throw new Error('Employé introuvable pour cette station.');
+  }
+  const normalized = normalizePermissions(nextPermissions, employee.role);
+  if (isSupabaseConfigured) {
+    if (!isUuid(employee.id)) throw new Error('Le profil Supabase de cet employé est introuvable.');
+    const result = await updateTeamMemberPermissionsSupabase({ stationId: activeStation.id, memberId: employee.id, permissions: normalized });
+    if ('error' in result) throw new Error(result.error);
+  }
+  updateAuth((auth) => ({
+    ...auth,
+    users: auth.users.map((user) => user.id === employee.id ? { ...user, permissions: normalized } : user),
+  }));
+  fireToast('Permissions mises à jour', `${employee.fullName || employee.email} · droits enregistrés.`, 'success', 'settings');
+};
+
 const handleUpdateManager = (managerName: string, managerPhone: string) => {
   if (currentUser.role !== 'owner' && currentUser.role !== 'super_admin') return;
   updateStation((station) => ({
@@ -163,5 +191,6 @@ const handleUpdateManager = (managerName: string, managerPhone: string) => {
     handleRemoveWasher,
     handleToggleWasherStatus,
     handleUpdateManager,
+    handleUpdateEmployeePermissions,
   };
 }

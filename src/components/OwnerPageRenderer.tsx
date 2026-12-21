@@ -151,6 +151,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
     handleRemoveWasher,
     handleToggleWasherStatus,
     handleUpdateManager,
+    handleUpdateEmployeePermissions,
     handleCreatePayroll,
     handleMarkPayrollPaid,
   } = teamActions;
@@ -357,6 +358,9 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onToggleWasherStatus={handleToggleWasherStatus}
               onUpdateManager={handleUpdateManager}
               onUpgradeClick={openSubscription}
+              employees={db.users.filter((user) => user.ownerId === activeStation.ownerId && (user.role === 'manager' || user.role === 'cashier'))}
+              canEditPermissions={currentUser.role === 'owner' || currentUser.role === 'super_admin'}
+              onUpdateEmployeePermissions={handleUpdateEmployeePermissions}
             />
         );
       case 'settings':
@@ -366,6 +370,9 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               stations={userStations}
               plan={plan}
               canManageStations={permissions.canManageStations}
+              employees={db.users.filter((user) => user.ownerId === activeStation?.ownerId && (user.role === 'manager' || user.role === 'cashier'))}
+              canEditPermissions={currentUser.role === 'owner' || currentUser.role === 'super_admin'}
+              onUpdateEmployeePermissions={handleUpdateEmployeePermissions}
               onUpdateProfile={handleUpdateProfileSettings}
               onUpdatePassword={handleUpdatePasswordSettings}
               onUpdateStation={handleUpdateStationSettings}
