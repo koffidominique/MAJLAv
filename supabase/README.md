@@ -299,11 +299,12 @@ Les migrations suivantes ont été appliquées au projet `erplavauto`
 | `20261219184856` | `migrations/20261219184856_p2_mobile_money_rpc.sql` | RPC transactionnelle de paiement |
 | `20261219184951` | `migrations/20261219184951_p2_washer_archive_guard.sql` | protection des retries d'archive |
 
-`20261219190060_p2_storage_rls.sql` est **versionnée mais non appliquée** : le
-rôle SQL courant n'est pas propriétaire de `storage.objects`. Les buckets sont
-déjà privés par défaut. Exécuter cette migration uniquement avec le rôle
-propriétaire Storage, après relecture des policies. Ne pas contourner ce droit
-avec `service_role`.
+Le rejeu `20261220100000_p0_storage_rls_reapply.sql` est appliqué et vérifié
+sur `erplavauto` (version distante `20261221161002`) : 8 policies `p2_*` et
+2 fonctions helpers. Les buckets restent privés. Le rôle `postgres` ne peut
+pas révoquer les anciens privilèges de table `anon` accordés par le propriétaire
+Storage ; la RLS et l'absence de policy `anon` bloquent néanmoins l'accès.
+Ne pas contourner ce droit avec `service_role`.
 
 Le fichier historique `20261219180000_p2_audit_log_owner_webmaster.sql` n'a pas
 été appliqué dans ce lot et ne doit pas être rejoué automatiquement sur
@@ -365,9 +366,12 @@ commencer par l'UUID de station ou d'utilisateur attendu par les policies :
 - `exports/{stationId}/...`
 - `subscription-proofs/{userId}/...`
 
-Les policies de lecture/écriture sont dans `20261219190060_p2_storage_rls.sql`
-et restent à appliquer par le propriétaire Storage. Les exports PDF restent
-privés ; ne pas les publier dans un bucket public.
+Les policies de lecture/écriture ont été réappliquées via
+`20261220100000_p0_storage_rls_reapply.sql` et vérifiées (8 policies `p2_*`).
+Le `REVOKE` des privilèges `anon` accordés par le propriétaire reste à effectuer
+avec ce rôle si la suppression explicite des ACL est requise ; sans policy
+`anon` ou `PUBLIC`, la RLS refuse déjà la lecture anonyme. Les exports PDF
+restent privés ; ne pas les publier dans un bucket public.
 
 ### Notifications configurables
 
