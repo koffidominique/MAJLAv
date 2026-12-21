@@ -554,7 +554,7 @@ export async function enqueueSyncMutation(
       writeFallbackQueue([...fallback, entry]);
       return entry;
     }
-    const next = coalesceQueueItem(fallback[index], normalized, nowIso);
+    const next = coalesceQueueItem(fallback[index]!, normalized, nowIso);
     if (next === null) writeFallbackQueue(fallback.filter((_, itemIndex) => itemIndex !== index));
     else {
       fallback[index] = next;

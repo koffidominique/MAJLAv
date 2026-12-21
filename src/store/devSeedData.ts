@@ -28,8 +28,8 @@ function buildHistoricalTickets(): WashTicket[] {
     counts.forEach((count, idx) => {
       const dayOffset = idx + 1;
       for (let i = 0; i < count; i++) {
-        const f = formulas[(dayOffset + i) % formulas.length];
-        const pm = methods[(dayOffset * 2 + i) % methods.length];
+        const f = formulas[(dayOffset + i) % formulas.length]!;
+        const pm = methods[(dayOffset * 2 + i) % methods.length]!;
         const dt = new Date(now - dayOffset * 24 * 60 * 60 * 1000);
         dt.setHours(8 + (i % 10), (i * 17) % 55, 0, 0);
         const createdIso = dt.toISOString();

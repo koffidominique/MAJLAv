@@ -199,10 +199,10 @@ function applySupportMessage(
   // A partial UPDATE may contain only the message ID and body.
   if (ticketIndex < 0) {
     ticketIndex = db.supportTickets.findIndex((ticket) => ticket.messages.some(matchesMessage));
-    if (ticketIndex >= 0) ticketId = db.supportTickets[ticketIndex].id;
+    if (ticketIndex >= 0) ticketId = db.supportTickets[ticketIndex]!.id;
   }
   if (ticketIndex < 0) return db;
-  const ticket = db.supportTickets[ticketIndex];
+  const ticket = db.supportTickets[ticketIndex]!;
   // Keep the local ticket ID in the nested view model. The mapping converts
   // temporary references during replay; it must not create a second identity.
   ticketId = ticket.id;
@@ -288,7 +288,7 @@ export function applyRealtimeChange(
   }
 
   const currentRows = [...((working[config.key] ?? []) as unknown as Array<Record<string, unknown> & { id: string }>)];
-  const current = index >= 0 ? currentRows[index] : null;
+  const current = index >= 0 ? currentRows[index]! : null;
   if (current && isStaleRemoteUpdate(current.updatedAt, row.updated_at)) return db;
   const mapped = definedFields(fromSupabaseRow(config.entity, row));
   if (isTerminalRegression(config.entity, current, mapped)) return db;

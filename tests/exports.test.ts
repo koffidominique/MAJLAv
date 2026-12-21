@@ -223,11 +223,11 @@ test('exports: buildCashRows and buildStationRevenueRows reconcile net amounts a
   const expenseRow = cashRows.find((r) => r.Type === 'Dépense');
   assert.ok(expenseRow);
   assert.equal(expenseRow.Montant, -1500);
-  assert.ok(csvCell(expenseRow['Référence']).startsWith('"\'=CMD'));
+  assert.ok(csvCell(expenseRow['Référence']!).startsWith('"\'=CMD'));
 
   const stations = buildStationRevenueRows(db, db.stations, '2026-12-16', '2026-12-16');
-  assert.equal(stations[0]['CA encaissé'], 4000);
-  assert.equal(stations[1]['CA encaissé'], 7500);
+  assert.equal(stations[0]!['CA encaissé'], 4000);
+  assert.equal(stations[1]!['CA encaissé'], 7500);
 });
 
 test('realtime: ignores stale out-of-order updates and prevents terminal regressions without newer timestamp', () => {

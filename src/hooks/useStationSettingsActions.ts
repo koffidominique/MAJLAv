@@ -58,7 +58,6 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     userStations,
     selectedStationId,
     offlineSync,
-    mergeRemoteDatabase,
     replaceDatabaseWithoutQueue,
     updateAuth,
     updateStation,

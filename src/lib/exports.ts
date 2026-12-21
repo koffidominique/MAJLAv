@@ -34,8 +34,8 @@ export function csvCell(value: string | number): string {
 
 export function downloadCsv(rows: ReportRow[], filename: string): void {
   if (!rows.length) throw new Error('Aucune donnée à exporter.');
-  const headers = Object.keys(rows[0]);
-  const content = [headers.map(csvCell).join(';'), ...rows.map((row) => headers.map((key) => csvCell(row[key])).join(';'))].join('\r\n');
+  const headers = Object.keys(rows[0]!);
+  const content = [headers.map(csvCell).join(';'), ...rows.map((row) => headers.map((key) => csvCell(row[key]!)).join(';'))].join('\r\n');
   downloadBlob(new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' }), `${safeFilename(filename)}.csv`);
 }
 
@@ -51,10 +51,10 @@ export function htmlCell(value: string | number): string {
 /** Excel-compatible HTML workbook: opens directly in Excel/LibreOffice without a server. */
 export function downloadExcel(rows: ReportRow[], filename: string): void {
   if (!rows.length) throw new Error('Aucune donnée à exporter.');
-  const headers = Object.keys(rows[0]);
+  const headers = Object.keys(rows[0]!);
   const head = headers.map((header) => `<th>${htmlCell(header)}</th>`).join('');
   const body = rows
-    .map((row) => `<tr>${headers.map((key) => `<td>${htmlCell(row[key])}</td>`).join('')}</tr>`)
+    .map((row) => `<tr>${headers.map((key) => `<td>${htmlCell(row[key]!)}</td>`).join('')}</tr>`)
     .join('');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>table{border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;font-family:Arial}th{background:#e0f2fe}</style></head><body><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
   downloadBlob(new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' }), `${safeFilename(filename)}.xls`);
@@ -67,7 +67,7 @@ export async function downloadPdf(title: string, rows: ReportRow[], filename: st
     import('jspdf-autotable'),
   ]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const headers = Object.keys(rows[0]);
+  const headers = Object.keys(rows[0]!);
   doc.setFontSize(17);
   doc.text(title, 14, 16);
   doc.setFontSize(9);

@@ -194,7 +194,7 @@ test('cash subscription: support chat preserves its request link and sender iden
 
   const edited = {
     ...ticket,
-    messages: [{ ...ticket.messages[0], body: 'Modification interdite' }],
+    messages: [{ ...ticket.messages[0]!, body: 'Modification interdite' }],
   };
   assert.equal(diffDatabases(
     { ...previous, supportTickets: [ticket] },
@@ -209,7 +209,7 @@ test('cash subscription: support chat preserves its request link and sender iden
 
   const unsafeTicket = {
     ...ticket,
-    messages: [{ ...ticket.messages[0], body: 'Code 0123456789' }],
+    messages: [{ ...ticket.messages[0]!, body: 'Code 0123456789' }],
   };
   const unsafeChanges = diffDatabases(
     emptyDatabase(),
