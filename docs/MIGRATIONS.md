@@ -165,8 +165,9 @@ configuration et l'administration.
 `list_migrations`; les deux tables existent avec RLS activée, les deux policies
 SuperAdmin-only sont présentes, le RPC est exécutable par `authenticated` et
 refusé à `anon`, les deux campagnes seeds et le réglage global sont présents,
-et les services DB/REST/Auth/Storage sont sains. L'application frontend n'a pas
-été déployée.
+et les services DB/REST/Auth/Storage sont sains. Le frontend a ensuite été
+publié sur Vercel en production depuis le commit `fd5980d` (déploiement READY /
+PROMOTED).
 
 ## 8. Restauration (voir aussi Phase 4)
 

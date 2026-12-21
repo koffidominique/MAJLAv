@@ -55,4 +55,4 @@ Supabase et ne remplacent donc pas une connexion manuelle avec un compte réel.
 
 ## État d'application
 
-La migration `20261221180000_seasonal_experience` a été appliquée à `erplavauto` (ref `znmhpeejclxutbicndgo`), version distante `20261221184149`, puis vérifiée : tables et RLS présentes, policies SuperAdmin-only en place, RPC accessible à `authenticated` mais pas à `anon`, campagnes seedées et services DB/REST/Auth/Storage sains. Le code source ne l'applique pas automatiquement; cette exécution a été manuelle via la procédure canonique. L'application frontend n'a pas été déployée.
+La migration `20261221180000_seasonal_experience` a été appliquée à `erplavauto` (ref `znmhpeejclxutbicndgo`), version distante `20261221184149`, puis vérifiée : tables et RLS présentes, policies SuperAdmin-only en place, RPC accessible à `authenticated` mais pas à `anon`, campagnes seedées et services DB/REST/Auth/Storage sains. Le code source ne l'applique pas automatiquement; cette exécution a été manuelle via la procédure canonique. Le frontend a ensuite été déployé en production sur Vercel (commit `fd5980d5696cacc6d7efab681e35ffe8248d2cf2`), état `READY / PROMOTED`.
