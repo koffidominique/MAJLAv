@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
   type Dispatch,
@@ -18,7 +19,7 @@ import { initialOperationsState, operationsReducer } from './operationsStore';
 import { selectErpDatabase } from './selectors';
 import { initialSaasState, saasReducer } from './saasStore';
 import { initialStationState, stationReducer } from './stationStore';
-import { initialUiState, uiReducer } from './uiStore';
+import { getInitialTheme, initialUiState, THEME_STORAGE_KEY, uiReducer } from './uiStore';
 import type { AppAction, AppModal, AppState } from './types';
 
 export function createInitialAppState(initialUserId: string | null = null): AppState {
@@ -62,7 +63,7 @@ export function createInitialAppState(initialUserId: string | null = null): AppS
       supportTickets: database.supportTickets,
       paymentIntents: database.paymentIntents,
     },
-    ui: { ...initialUiState, nowMs: Date.now() },
+    ui: { ...initialUiState, nowMs: Date.now(), theme: getInitialTheme() },
   };
 }
 
@@ -154,6 +155,20 @@ export function AppStoreProvider({
   initialUserId?: string | null;
 }) {
   const [state, dispatch] = useReducer(appReducer, initialUserId, createInitialAppState);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isDark = state.ui.theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.dataset.theme = state.ui.theme;
+    document.documentElement.style.colorScheme = state.ui.theme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#020617' : '#0f172a');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, state.ui.theme);
+    } catch {
+      // Ignore storage access errors in restricted previews
+    }
+  }, [state.ui.theme]);
   return (
     <AppStateContext.Provider value={state}>
       <AppDispatchContext.Provider value={dispatch}>{children}</AppDispatchContext.Provider>

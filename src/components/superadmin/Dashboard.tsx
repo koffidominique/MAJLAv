@@ -19,10 +19,12 @@ import type {
   SubscriptionRequest,
   SupportTicket,
   UserAccount,
+  WashTicket,
 } from '../../types';
 import { PLANS } from '../../constants';
 import { formatFCFA, formatDateShort, getPaymentLabel } from '../../utils/format';
 import { Badge, Panel, PanelHeader, formatDateTime } from './ui';
+import { MonthlyRevenueVolumeChart } from './MonthlyRevenueVolumeChart';
 import { EmptyState } from '../QueryState';
 
 type DashboardTab = 'clients' | 'payments' | 'support' | 'audit';
@@ -30,6 +32,7 @@ type DashboardTab = 'clients' | 'payments' | 'support' | 'audit';
 interface Props {
   users: UserAccount[];
   stations: Station[];
+  tickets?: WashTicket[];
   requests: SubscriptionRequest[];
   supportTickets: SupportTicket[];
   paymentIntents: PaymentIntent[];
@@ -69,6 +72,7 @@ function Kpi({ label, value, detail, icon, tone = 'sky' }: {
 export function SuperAdminDashboard({
   users,
   stations,
+  tickets = [],
   requests,
   supportTickets,
   paymentIntents,
@@ -131,6 +135,14 @@ export function SuperAdminDashboard({
         <Kpi label="Demandes à traiter" value={pendingRequests.length} detail={`${activeReferences.length} référence(s) active(s)`} icon={<Clock className="h-5 w-5" />} tone="amber" />
         <Kpi label="Support ouvert" value={openSupport.length} detail={`${openSupport.filter((ticket) => ticket.priority === 'urgent').length} ticket(s) urgent(s)`} icon={<LifeBuoy className="h-5 w-5" />} tone="violet" />
       </div>
+
+      <MonthlyRevenueVolumeChart
+        tickets={tickets}
+        stations={stations}
+        paymentIntents={paymentIntents}
+        requests={requests}
+        nowMs={nowMs}
+      />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Panel className="xl:col-span-2">

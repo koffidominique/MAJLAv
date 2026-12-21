@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { HERO_STATION_IMAGE, PLANS } from '../constants';
 import { formatFCFA } from '../utils/format';
+import { ThemeToggle } from './ThemeToggle';
 
 const features = [
   {
@@ -89,6 +90,7 @@ export function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle variant="icon" />
             <a href="#/login" className="hidden min-h-[40px] items-center rounded-xl px-3 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-sky-700 sm:inline-flex">
               Connexion
             </a>

@@ -14,7 +14,7 @@ export type WebmasterShellProps = Omit<WebmasterLayoutProps, 'children'> & Super
 export function WebmasterShell(props: WebmasterShellProps) {
   const {
     theme, currentUser, handleLogout, toast, setToast,
-    initialTab, onTabChange, users, stations, requests, supportTickets, paymentIntents,
+    initialTab, onTabChange, users, stations, tickets, requests, supportTickets, paymentIntents,
     managerInvites, nowMs, auditEntries, cashOnly, onRejectRequest, onIssueReference,
     onTransmitReference, onRevokeReference, onUpdatePassword, messages, cashReferences,
     onUpdateUserStatus, onExtendTrial, onReplySupport, onUpdateSupportStatus,
@@ -33,6 +33,7 @@ export function WebmasterShell(props: WebmasterShellProps) {
                 onTabChange={onTabChange}
                 users={users}
                 stations={stations}
+                tickets={tickets}
                 requests={requests}
                 supportTickets={supportTickets}
                 paymentIntents={paymentIntents}

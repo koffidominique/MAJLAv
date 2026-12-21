@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import type { ManagerInvite, PaymentIntent, SupportStatus } from '../types';
+import type { ManagerInvite, PaymentIntent, SupportStatus, WashTicket } from '../types';
 import { SuperAdminView, type SuperAdminViewProps } from './SuperAdminView';
 import { AuditLogView } from './AuditLogView';
 import { WebmasterPasswordSettings } from './WebmasterPasswordSettings';
@@ -17,6 +17,7 @@ import { SuperAdminDashboard } from './superadmin/Dashboard';
 import { SuperAdminClientsStations } from './superadmin/ClientsStations';
 import { SuperAdminPaymentOverview } from './superadmin/PaymentOverview';
 import { SuperAdminAccessCenter } from './superadmin/AccessCenter';
+import { ThemeToggle } from './ThemeToggle';
 import { Badge, Panel, SUPPORT_STATUS_LABELS } from './superadmin/ui';
 
 export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password';
@@ -26,6 +27,7 @@ export interface SuperAdminWorkspaceProps extends Omit<SuperAdminViewProps, 'ini
   onTabChange?: (tab: SuperAdminTab) => void;
   paymentIntents?: PaymentIntent[];
   managerInvites?: ManagerInvite[];
+  tickets?: WashTicket[];
 }
 
 export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
@@ -34,6 +36,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
     onTabChange,
     paymentIntents = [],
     managerInvites = [],
+    tickets = [],
     ...legacyProps
   } = props;
   const [tab, setTab] = useState<SuperAdminTab>(initialTab);
@@ -91,7 +94,10 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Espace Webmaster</h1>
           <p className="mt-1 text-sm text-slate-500">Supervision, clients, paiements et sécurité du réseau.</p>
         </div>
-        {currentUser && <Badge tone="violet">{currentUser.fullName} · Webmaster</Badge>}
+        <div className="flex flex-wrap items-center gap-2">
+          <ThemeToggle variant="pill" />
+          {currentUser && <Badge tone="violet">{currentUser.fullName} · Webmaster</Badge>}
+        </div>
       </div>
 
       <nav aria-label="Navigation Superadmin" className="flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
@@ -114,6 +120,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
         <SuperAdminDashboard
           users={users}
           stations={stations}
+          tickets={tickets}
           requests={requests}
           supportTickets={supportTickets}
           paymentIntents={paymentIntents}

@@ -14,6 +14,9 @@ import { UrgentTasksStack } from './UrgentTasksStack';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MOTION_SPRING } from './MotionPrimitives';
 import { OWNER_NAV_ITEMS, OwnerNavigation } from './OwnerNavigation';
+import { ThemeToggle } from './ThemeToggle';
+import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
+import { useEffect } from 'react';
 
 type OfflineSync = ReturnType<typeof useDatabaseSyncBridge>['offlineSync'];
 
@@ -73,6 +76,16 @@ export function OwnerLayout({
   overlays,
 }: OwnerLayoutProps) {
   const navItems = OWNER_NAV_ITEMS;
+  const branding = resolveStationBranding(activeStation);
+  const appName = branding.appName?.trim() || DEFAULT_APP_NAME;
+  const accent = getAccentPalette(branding.accentColor);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = appName === DEFAULT_APP_NAME
+      ? 'LavePro CI — ERP Station de Lavage'
+      : `${appName} — Gestion Station`;
+  }, [appName]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -129,13 +142,22 @@ export function OwnerLayout({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="min-w-0">
-              <p className="hidden sm:block text-[11px] font-medium text-slate-500 truncate leading-none">
-                {activeStation?.name ?? 'LavePro CI'}
-              </p>
-              <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
-                {navItems.find((n) => n.id === activeTab)?.label}
-              </p>
+            <div className="flex min-w-0 items-center gap-2.5">
+              {branding.logoDataUrl && (
+                <img
+                  src={branding.logoDataUrl}
+                  alt={appName}
+                  className="hidden sm:block h-8 w-8 shrink-0 rounded-lg border border-slate-200 object-cover"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="hidden sm:block text-[11px] font-medium text-slate-500 truncate leading-none">
+                  {activeStation?.name ?? appName}
+                </p>
+                <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
+                  {navItems.find((n) => n.id === activeTab)?.label}
+                </p>
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -156,6 +178,7 @@ export function OwnerLayout({
               userId={currentUser?.id}
               stationId={activeStation?.id}
             />
+            <ThemeToggle variant="icon" />
             <PWAInstallButton variant="header" compact />
             <OfflineSyncPanel
               isOnline={offlineSync.isOnline}
@@ -178,6 +201,9 @@ export function OwnerLayout({
               transition={MOTION_SPRING}
               onClick={() => setNewTicketOpen(true)}
               className="btn-primary-elevated inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-4 py-2 min-h-[38px] text-xs font-bold text-white whitespace-nowrap shrink-0"
+              style={{
+                background: `linear-gradient(180deg, ${accent.gradientFrom}, ${accent.gradientTo})`,
+              }}
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Ticket rapide</span>
@@ -201,6 +227,19 @@ export function OwnerLayout({
             nowMs={nowMs}
             onUpgrade={() => setActiveTab('subscription')}
           />
+        )}
+
+        {branding.welcomeBanner?.trim() && activeTab === 'dashboard' && (
+          <div
+            className="mx-3.5 mt-3.5 sm:mx-6 lg:mx-8 max-w-7xl rounded-2xl border px-4 py-2.5 text-xs font-medium text-slate-800 no-print"
+            style={{
+              borderColor: accent.border,
+              backgroundColor: `${accent.swatch}14`,
+            }}
+          >
+            <span className="font-bold" style={{ color: accent.swatch }}>Annonce :</span>{' '}
+            {branding.welcomeBanner}
+          </div>
         )}
 
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-8 max-w-7xl w-full mx-auto">

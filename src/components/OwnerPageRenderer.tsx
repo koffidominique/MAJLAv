@@ -70,6 +70,7 @@ export interface OwnerActionGroups {
     | 'handleUpdateProfileSettings'
     | 'handleUpdatePasswordSettings'
     | 'handleUpdateStationSettings'
+    | 'handleUpdateBranding'
     | 'handleCreateStation'
     | 'handleDeleteStation'
     | 'handleUpdatePricing'
@@ -140,6 +141,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
     handleUpdateProfileSettings,
     handleUpdatePasswordSettings,
     handleUpdateStationSettings,
+    handleUpdateBranding,
     handleCreateStation,
     handleDeleteStation,
     handleUpdatePricing,
@@ -367,6 +369,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onUpdateProfile={handleUpdateProfileSettings}
               onUpdatePassword={handleUpdatePasswordSettings}
               onUpdateStation={handleUpdateStationSettings}
+              onUpdateBranding={handleUpdateBranding}
               onCreateStation={handleCreateStation}
               onDeleteStation={handleDeleteStation}
               onSelectStation={setSelectedStationId}

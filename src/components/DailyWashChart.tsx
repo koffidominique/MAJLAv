@@ -15,6 +15,7 @@ import { TrendingUp, BarChart3, Activity } from 'lucide-react';
 import type { WashTicket } from '../types';
 import { formatFCFA } from '../utils/format';
 import { ticketNetAmount } from '../lib/p2';
+import { useAppStore } from '../store/app';
 import { MOTION_EASE, MOTION_SPRING } from './MotionPrimitives';
 
 interface Props {
@@ -38,6 +39,9 @@ function toLocalDateKey(date: Date): string {
 }
 
 export function DailyWashChart({ tickets }: Props) {
+  const isDark = useAppStore().ui.theme === 'dark';
+  const tickColor = isDark ? '#94a3b8' : '#475569';
+  const gridColor = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(148,163,184,0.28)';
   const [rangeDays, setRangeDays] = useState<7 | 14>(7);
   const [chartType, setChartType] = useState<'area' | 'bar'>('area');
 
@@ -201,16 +205,16 @@ export function DailyWashChart({ tickets }: Props) {
                   <stop offset="95%" stopColor="#0284c7" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.28)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: '#475569' }}
-                axisLine={{ stroke: 'rgba(148,163,184,0.35)' }}
+                tick={{ fontSize: 12, fill: tickColor }}
+                axisLine={{ stroke: gridColor }}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 12, fill: '#475569' }}
+                tick={{ fontSize: 12, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -264,16 +268,16 @@ export function DailyWashChart({ tickets }: Props) {
                   <stop offset="100%" stopColor="#0369a1" stopOpacity={0.85} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.28)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: '#475569' }}
-                axisLine={{ stroke: 'rgba(148,163,184,0.35)' }}
+                tick={{ fontSize: 12, fill: tickColor }}
+                axisLine={{ stroke: gridColor }}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 12, fill: '#475569' }}
+                tick={{ fontSize: 12, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />

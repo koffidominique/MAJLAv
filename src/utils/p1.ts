@@ -1,5 +1,6 @@
 import { PAYMENT_METHODS, VEHICLE_TYPES, WASH_FORMULAS } from '../constants';
 import { resolvePermissions } from '../lib/permissions';
+import { applyReadyMessageTemplate, resolveStationBranding } from '../lib/branding';
 import { ticketNetAmount } from '../lib/p2';
 import type {
   CashSession,
@@ -18,20 +19,26 @@ import type {
   Washer,
 } from '../types';
 
-export const ALL_PERMISSIONS: ManagerPermissions = {
+export const ALL_PERMISSIONS: Required<ManagerPermissions> = {
   canDeleteTickets: true,
   canViewProfit: true,
   canManagePricing: true,
   canCloseCash: true,
   canManageTeam: true,
+  canAccessCash: true,
+  canCollectPayments: true,
+  canApplyDiscounts: true,
 };
 
-export const NO_PERMISSIONS: ManagerPermissions = {
+export const NO_PERMISSIONS: Required<ManagerPermissions> = {
   canDeleteTickets: false,
   canViewProfit: false,
   canManagePricing: false,
   canCloseCash: false,
   canManageTeam: false,
+  canAccessCash: false,
+  canCollectPayments: false,
+  canApplyDiscounts: false,
 };
 
 export function defaultStationPricing(): StationPricing {
@@ -92,6 +99,9 @@ export function getUserPermissions(user: UserAccount | null): ManagerPermissions
     canManagePricing: permissions.canManagePricing,
     canCloseCash: permissions.canCloseCash,
     canManageTeam: permissions.canManageTeam,
+    canAccessCash: permissions.canAccessCash,
+    canCollectPayments: permissions.canCollectPayment,
+    canApplyDiscounts: permissions.canApplyDiscounts,
   };
 }
 
@@ -255,25 +265,40 @@ export function calculatePayroll(
 }
 
 export function buildReceiptMessage(ticket: WashTicket, station: Station): string {
+  const branding = resolveStationBranding(station);
+  const displayName = station.name || branding.appName || 'LavePro CI';
   const netAmount = ticketNetAmount(ticket);
   const discount = Math.max(0, Math.round(ticket.discountAmount ?? 0));
   const lines = [
-    `Reçu ${station.name} · ${ticket.ticketNumber}`,
-    `Véhicule : ${ticket.plateNumber}`,
-    `Formule : ${ticket.formulaName}`,
+    `Reçu ${displayName} · ${ticket.ticketNumber}`,
   ];
+  if (branding.address) lines.push(branding.address);
+  lines.push(`Véhicule : ${ticket.plateNumber}`);
+  lines.push(`Formule : ${ticket.formulaName}`);
   if (discount > 0) {
     lines.push(`Sous-total : ${ticket.price.toLocaleString('fr-FR')} FCFA`);
     lines.push(`Remise : -${discount.toLocaleString('fr-FR')} FCFA`);
   }
   lines.push(`Montant net : ${netAmount.toLocaleString('fr-FR')} FCFA`);
   lines.push(`Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${ticket.paid ? 'payé' : 'à régler'}`);
-  lines.push('Merci de votre confiance !');
+  if (branding.wifiName) {
+    lines.push(`WiFi client : ${branding.wifiName}${branding.wifiPassword ? ` (mot de passe : ${branding.wifiPassword})` : ''}`);
+  }
+  lines.push(branding.receiptFooterNote || 'Merci de votre confiance !');
+  if (branding.googleMapsUrl) {
+    lines.push(`Votre avis compte : ${branding.googleMapsUrl}`);
+  }
   return lines.join('\n');
 }
 
 export function buildReadyMessage(ticket: WashTicket, station: Station): string {
-  return `Votre véhicule est prêt ! ${ticket.plateNumber} a été lavé à ${station.name}. Présentez le ticket ${ticket.ticketNumber} au comptoir. Merci !`;
+  const branding = resolveStationBranding(station);
+  return applyReadyMessageTemplate(branding.readyMessageTemplate, {
+    plate: ticket.plateNumber,
+    station: station.name || branding.appName || 'LavePro CI',
+    ticket: ticket.ticketNumber,
+    client: ticket.clientName || 'Client',
+  });
 }
 
 export function whatsappLink(phone: string, message: string): string {

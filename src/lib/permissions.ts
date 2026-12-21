@@ -3,6 +3,8 @@ import type { OwnerTab } from '../router/types';
 import type { ManagerPermissions, PlanDefinition, PlanId, UserAccount } from '../types';
 
 export interface AppPermissions extends ManagerPermissions {
+  canAccessCash: boolean;
+  canApplyDiscounts: boolean;
   canManageTickets: boolean;
   canCollectPayment: boolean;
   canManageStations: boolean;
@@ -16,6 +18,145 @@ export interface AppPermissions extends ManagerPermissions {
   canAccessTab: (tab: OwnerTab) => boolean;
 }
 
+export type PermissionGroup = 'cash' | 'pricing' | 'team';
+
+export interface PermissionDescriptor {
+  key: keyof ManagerPermissions;
+  label: string;
+  description: string;
+  group: PermissionGroup;
+}
+
+export const PERMISSION_GROUP_LABELS: Record<PermissionGroup, string> = {
+  cash: 'Caisse & Encaissement',
+  pricing: 'Prix & Tickets',
+  team: 'Équipe & Finances',
+};
+
+export const GRANULAR_PERMISSION_DESCRIPTORS: PermissionDescriptor[] = [
+  {
+    key: 'canAccessCash',
+    label: 'Accès à la caisse',
+    description: 'Ouvrir une session de caisse, consulter le solde et saisir des dépenses.',
+    group: 'cash',
+  },
+  {
+    key: 'canCollectPayments',
+    label: 'Encaisser les tickets',
+    description: 'Marquer les tickets comme payés (espèces / Mobile Money).',
+    group: 'cash',
+  },
+  {
+    key: 'canCloseCash',
+    label: 'Valider la clôture Z',
+    description: 'Saisir les montants réels comptés et clôturer la caisse journalière.',
+    group: 'cash',
+  },
+  {
+    key: 'canManagePricing',
+    label: 'Modifier les prix & tarifs',
+    description: 'Éditer le catalogue des formules et modifier le prix des tickets ouverts.',
+    group: 'pricing',
+  },
+  {
+    key: 'canApplyDiscounts',
+    label: 'Appliquer des remises',
+    description: 'Accorder une remise motivée sur un ticket avant encaissement.',
+    group: 'pricing',
+  },
+  {
+    key: 'canDeleteTickets',
+    label: 'Supprimer / annuler des tickets',
+    description: 'Annuler ou supprimer un ticket ouvert avec motif tracé dans l’audit.',
+    group: 'pricing',
+  },
+  {
+    key: 'canViewProfit',
+    label: 'Voir les bénéfices',
+    description: 'Consulter les marges, totaux des dépenses, rapports et bénéfice net.',
+    group: 'team',
+  },
+  {
+    key: 'canManageTeam',
+    label: 'Gérer l’équipe & la paie',
+    description: 'Ajouter des laveurs, inviter des membres et préparer les versements.',
+    group: 'team',
+  },
+];
+
+export const PERMISSION_PRESETS: Array<{
+  id: 'cashier' | 'manager_ops' | 'manager_full' | 'readonly';
+  label: string;
+  role: 'manager' | 'cashier';
+  description: string;
+  permissions: Required<ManagerPermissions>;
+}> = [
+  {
+    id: 'cashier',
+    label: 'Caissier standard',
+    role: 'cashier',
+    description: 'Encaisse les tickets et accède à la caisse sans modifier les prix ni voir les marges.',
+    permissions: {
+      canAccessCash: true,
+      canCollectPayments: true,
+      canCloseCash: false,
+      canManagePricing: false,
+      canApplyDiscounts: false,
+      canDeleteTickets: false,
+      canViewProfit: false,
+      canManageTeam: false,
+    },
+  },
+  {
+    id: 'manager_ops',
+    label: 'Gérant opérations',
+    role: 'manager',
+    description: 'Gère la caisse, l’équipe et les remises, mais les tarifs et suppressions restent verrouillés.',
+    permissions: {
+      canAccessCash: true,
+      canCollectPayments: true,
+      canCloseCash: true,
+      canManagePricing: false,
+      canApplyDiscounts: true,
+      canDeleteTickets: false,
+      canViewProfit: false,
+      canManageTeam: true,
+    },
+  },
+  {
+    id: 'manager_full',
+    label: 'Gérant complet',
+    role: 'manager',
+    description: 'Accès opérationnel et financier complet sur la station (hors suppression de station).',
+    permissions: {
+      canAccessCash: true,
+      canCollectPayments: true,
+      canCloseCash: true,
+      canManagePricing: true,
+      canApplyDiscounts: true,
+      canDeleteTickets: true,
+      canViewProfit: true,
+      canManageTeam: true,
+    },
+  },
+  {
+    id: 'readonly',
+    label: 'Accès restreint',
+    role: 'cashier',
+    description: 'Aucune action sur la caisse, les encaissements ou les prix.',
+    permissions: {
+      canAccessCash: false,
+      canCollectPayments: false,
+      canCloseCash: false,
+      canManagePricing: false,
+      canApplyDiscounts: false,
+      canDeleteTickets: false,
+      canViewProfit: false,
+      canManageTeam: false,
+    },
+  },
+];
+
 const OPERATIONAL_DEFAULTS: ManagerPermissions = {
   canDeleteTickets: false,
   canViewProfit: false,
@@ -24,13 +165,45 @@ const OPERATIONAL_DEFAULTS: ManagerPermissions = {
   canManageTeam: false,
 };
 
-const OWNER_PERMISSIONS: ManagerPermissions = {
+const OWNER_PERMISSIONS: Required<ManagerPermissions> = {
   canDeleteTickets: true,
   canViewProfit: true,
   canManagePricing: true,
   canCloseCash: true,
   canManageTeam: true,
+  canAccessCash: true,
+  canCollectPayments: true,
+  canApplyDiscounts: true,
 };
+
+/** Normalize a partial/legacy ManagerPermissions object into explicit booleans for UI editing. */
+export function normalizePermissions(
+  permissions?: Partial<ManagerPermissions> | null,
+  role?: UserAccount['role']
+): Required<ManagerPermissions> {
+  const isPrivileged = role === 'owner' || role === 'super_admin';
+  if (isPrivileged) return { ...OWNER_PERMISSIONS };
+  const base = { ...OPERATIONAL_DEFAULTS, ...(permissions ?? {}) };
+  const canViewProfit = Boolean(base.canViewProfit);
+  const canCloseCash = Boolean(base.canCloseCash);
+  const isCashier = role === 'cashier';
+  return {
+    canDeleteTickets: Boolean(base.canDeleteTickets),
+    canViewProfit,
+    canManagePricing: Boolean(base.canManagePricing),
+    canCloseCash,
+    canManageTeam: Boolean(base.canManageTeam),
+    canAccessCash: base.canAccessCash !== undefined
+      ? Boolean(base.canAccessCash)
+      : canCloseCash || canViewProfit,
+    canCollectPayments: base.canCollectPayments !== undefined
+      ? Boolean(base.canCollectPayments)
+      : isCashier || canCloseCash || canViewProfit,
+    canApplyDiscounts: base.canApplyDiscounts !== undefined
+      ? Boolean(base.canApplyDiscounts)
+      : canViewProfit,
+  };
+}
 
 function planDefinition(
   user: UserAccount | null,
@@ -54,12 +227,12 @@ export function resolvePermissions(
   const isSuperAdmin = role === 'super_admin';
   const isPrivileged = isOwner || isSuperAdmin;
   const isCashier = role === 'cashier';
-  const operational: ManagerPermissions = isPrivileged
-    ? { ...OWNER_PERMISSIONS }
-    : { ...OPERATIONAL_DEFAULTS, ...(user?.permissions ?? {}) };
+  const operational = normalizePermissions(user?.permissions, role);
 
+  const canAccessCash = isPrivileged || operational.canAccessCash || operational.canCloseCash;
   const canViewFinancials = operational.canViewProfit || operational.canCloseCash;
-  const canCollectPayment = isPrivileged || isCashier || canViewFinancials;
+  const canCollectPayment = isPrivileged || operational.canCollectPayments;
+  const canApplyDiscounts = isPrivileged || operational.canApplyDiscounts;
   const canManageInventory = (isPrivileged || operational.canViewProfit) && definition.hasInventory;
   const canManageFleet = (isPrivileged || canViewFinancials) && definition.hasFleetLoyalty;
   const canExportReports = (isPrivileged || canViewFinancials) && definition.hasAdvancedReports;
@@ -80,6 +253,8 @@ export function resolvePermissions(
 
   return {
     ...operational,
+    canAccessCash,
+    canApplyDiscounts,
     // Operational roles can update tickets, but deletion remains a separate grant.
     canManageTickets: isPrivileged || role === 'manager' || isCashier,
     canCollectPayment,

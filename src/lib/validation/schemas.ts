@@ -246,6 +246,9 @@ export const managerInviteSchema = z.object({
     canManagePricing: z.boolean(),
     canCloseCash: z.boolean(),
     canManageTeam: z.boolean(),
+    canAccessCash: z.boolean().optional(),
+    canCollectPayments: z.boolean().optional(),
+    canApplyDiscounts: z.boolean().optional(),
   }),
 });
 

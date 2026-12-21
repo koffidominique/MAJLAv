@@ -20,7 +20,9 @@ import type { UserAccount, PlanDefinition, Station } from '../types';
 import type { OwnerTab } from '../router';
 import { EmailAvatar } from './EmailAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ThemeToggle } from './ThemeToggle';
 import { MOTION_SPRING } from './MotionPrimitives';
+import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
 
 export const OWNER_NAV_ITEMS: { id: OwnerTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -66,13 +68,27 @@ export function OwnerNavigation({
   setMobileMenuOpen,
 }: OwnerNavigationProps) {
   const navItems = OWNER_NAV_ITEMS;
+  const activeStation = userStations.find((st) => st.id === stationId) ?? userStations[0] ?? null;
+  const branding = resolveStationBranding(activeStation);
+  const appName = branding.appName?.trim() || DEFAULT_APP_NAME;
+  const subtitle = branding.tagline?.trim() || `Plan ${plan.name}`;
+  const accent = getAccentPalette(branding.accentColor);
 
   if (variant === 'desktop') {
     return (
         <aside className="hidden lg:flex w-64 flex-col sidebar-obsidian text-white shrink-0 no-print">
-          <div className="px-6 py-5 border-b border-white/10">
-            <span className="font-display text-lg font-extrabold tracking-tight">LavePro CI</span>
-            <p className="text-xs text-sky-300 mt-0.5">Plan {plan.name}</p>
+          <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
+            {branding.logoDataUrl && (
+              <img
+                src={branding.logoDataUrl}
+                alt={appName}
+                className="h-9 w-9 shrink-0 rounded-xl border border-white/20 object-cover bg-white/10"
+              />
+            )}
+            <div className="min-w-0">
+              <span className="block truncate font-display text-lg font-extrabold tracking-tight">{appName}</span>
+              <p className="truncate text-xs text-sky-300 mt-0.5">{subtitle}</p>
+            </div>
           </div>
 
           {/* Station switcher (multi-station Pro) */}
@@ -115,7 +131,12 @@ export function OwnerNavigation({
                     <motion.span
                       layoutId="owner-active-nav"
                       transition={MOTION_SPRING}
-                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-sky-600 to-sky-500 shadow-lg shadow-sky-600/35 border border-sky-400/40"
+                      className="absolute inset-0 rounded-xl border"
+                      style={{
+                        background: `linear-gradient(90deg, ${accent.gradientFrom}, ${accent.gradientTo})`,
+                        borderColor: accent.border,
+                        boxShadow: `0 10px 22px -10px ${accent.shadow}`,
+                      }}
                     />
                   )}
                   <Icon className="relative z-10 h-4 w-4 shrink-0" />
@@ -138,6 +159,7 @@ export function OwnerNavigation({
               <p className="text-[11px] text-slate-400 truncate">{currentUser.city}</p>
             </div>
           </div>
+          <ThemeToggle variant="sidebar" />
           <PWAInstallButton variant="sidebar" />
           <button
             type="button"
@@ -160,10 +182,19 @@ export function OwnerNavigation({
               transition={MOTION_SPRING}
               className="relative z-10 w-72 max-w-[82vw] sidebar-obsidian text-white flex flex-col pt-safe pb-safe"
             >
-              <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-                <div>
-                  <span className="font-display text-lg font-extrabold">LavePro CI</span>
-                  <p className="text-[11px] text-sky-300">Plan {plan.name}</p>
+              <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {branding.logoDataUrl && (
+                    <img
+                      src={branding.logoDataUrl}
+                      alt={appName}
+                      className="h-8 w-8 shrink-0 rounded-lg border border-white/20 object-cover bg-white/10"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <span className="block truncate font-display text-lg font-extrabold">{appName}</span>
+                    <p className="truncate text-[11px] text-sky-300">{subtitle}</p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -205,8 +236,11 @@ export function OwnerNavigation({
                         setMobileMenuOpen(false);
                       }}
                       className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium min-h-[46px] ${
-                        active ? 'bg-sky-600 text-white shadow-md' : 'text-slate-300 hover:bg-white/10'
+                        active ? 'text-white shadow-md' : 'text-slate-300 hover:bg-white/10'
                       }`}
+                      style={active ? {
+                        background: `linear-gradient(90deg, ${accent.gradientFrom}, ${accent.gradientTo})`,
+                      } : undefined}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       {item.label}
@@ -227,6 +261,7 @@ export function OwnerNavigation({
                     <p className="text-[11px] text-slate-400 truncate">{currentUser.city}</p>
                   </div>
                 </div>
+                <ThemeToggle variant="sidebar" />
                 <PWAInstallButton variant="sidebar" />
                 <button
                   type="button"

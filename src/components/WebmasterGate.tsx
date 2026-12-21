@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Lock, ArrowRight, AlertCircle, ArrowLeft } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 
 interface Props {
   onLogin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
@@ -27,7 +28,10 @@ export function WebmasterGate({ onLogin, onBackToClient }: Props) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4">
+    <div className="relative min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle variant="icon-dark" />
+      </div>
       <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-slate-900 p-7 shadow-2xl">
         <div className="flex items-center gap-3 mb-5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-amber-300">

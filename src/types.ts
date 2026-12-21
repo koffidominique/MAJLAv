@@ -45,6 +45,7 @@ export type AuditAction =
   | 'ticket_price_changed'
   | 'ticket_discount'
   | 'pricing_changed'
+  | 'team_permissions_changed'
   | 'fleet_invoice_issued'
   | 'fleet_invoice_paid'
   | 'cash_request_pending'
@@ -127,6 +128,9 @@ export interface ManagerPermissions {
   canManagePricing: boolean;
   canCloseCash: boolean;
   canManageTeam: boolean;
+  canAccessCash?: boolean;
+  canCollectPayments?: boolean;
+  canApplyDiscounts?: boolean;
 }
 
 export interface StationFormulaPricing {
@@ -254,6 +258,34 @@ export interface UserAccount {
   permissions?: ManagerPermissions;
 }
 
+export type BrandAccentColor = 'sky' | 'emerald' | 'amber' | 'violet' | 'rose' | 'indigo';
+export type ReceiptTemplate = 'modern' | 'thermal' | 'elegant';
+
+export interface StationBranding {
+  appName?: string;
+  tagline?: string;
+  logoDataUrl?: string;
+  accentColor?: BrandAccentColor;
+  address?: string;
+  whatsappNumber?: string;
+  receiptTemplate?: ReceiptTemplate;
+  receiptHeaderNote?: string;
+  receiptFooterNote?: string;
+  taxLabel?: string;
+  readyMessageTemplate?: string;
+  showQrOnReceipt?: boolean;
+  showLogoOnReceipt?: boolean;
+  showWashersOnReceipt?: boolean;
+  showClientPhoneOnReceipt?: boolean;
+  wifiName?: string;
+  wifiPassword?: string;
+  googleMapsUrl?: string;
+  instagramHandle?: string;
+  loyaltyThreshold?: number;
+  estimatedWaitMinutes?: number;
+  welcomeBanner?: string;
+}
+
 export interface Station {
   id: string;
   ownerId: string;
@@ -266,6 +298,7 @@ export interface Station {
   managerPhone: string;
   commissionRate: number; // % paid to washers on Pro plan
   pricing?: StationPricing;
+  branding?: StationBranding;
   createdAt: string;
   updatedAt?: string;
 }

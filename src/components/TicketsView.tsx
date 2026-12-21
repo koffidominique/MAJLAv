@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Search, Printer, CheckCircle2, X, Wallet, Trash2, Send, ShieldCheck } from 'lucide-react';
-import type { Bay, PaymentMethod, Station, TicketStatus, WashTicket, Washer } from '../types';
+import { Plus, Search, Printer, CheckCircle2, X, Wallet, Trash2, Send, ShieldCheck, Copy, Check } from 'lucide-react';
+import type { Bay, PaymentMethod, ReceiptTemplate, Station, TicketStatus, WashTicket, Washer } from '../types';
 import { CASH_ONLY_PAYMENTS } from '../constants';
 import type { TicketQuery } from '../store/supabaseRepository';
 import { MOTION_SPRING } from './MotionPrimitives';
@@ -13,7 +13,8 @@ import {
   getVehicleLabel,
 } from '../utils/format';
 import { buildReadyMessage, buildReceiptMessage, whatsappLink } from '../utils/p1';
-import { TicketQrCode } from './TicketQrCode';
+import { resolveStationBranding } from '../lib/branding';
+import { TicketReceipt } from './TicketReceipt';
 import { ticketNetAmount } from '../lib/p2';
 import { QueryBoundary } from './QueryState';
 
@@ -90,10 +91,26 @@ export function TicketsView({
   const setFromDate = (value: string) => updateFilters({ fromDate: value, page: 1 });
   const setToDate = (value: string) => updateFilters({ toDate: value, page: 1 });
   const [internalReceiptTicket, setInternalReceiptTicket] = useState<WashTicket | null>(null);
+  const [receiptTemplatePreview, setReceiptTemplatePreview] = useState<ReceiptTemplate | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
   const receiptTicket = controlledReceiptTicket === undefined ? internalReceiptTicket : controlledReceiptTicket;
   const setReceiptTicket = (ticket: WashTicket | null) => {
+    setReceiptTemplatePreview(null);
+    setCopiedReceipt(false);
     if (controlledReceiptTicket === undefined) setInternalReceiptTicket(ticket);
     onReceiptTicketChange?.(ticket);
+  };
+  const activeReceiptTemplate: ReceiptTemplate = receiptTemplatePreview ?? resolveStationBranding(station).receiptTemplate ?? 'modern';
+
+  const handleCopyReceipt = async (ticket: WashTicket) => {
+    const text = buildReceiptMessage(ticket, station);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedReceipt(true);
+      window.setTimeout(() => setCopiedReceipt(false), 2000);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
+    }
   };
 
   const filtered = (server ? [...server.tickets] : [...tickets])
@@ -306,25 +323,25 @@ export function TicketsView({
               .join(', ');
             return (
               <div key={t.id} className="surface-elevated rounded-2xl p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold text-sky-700 tabular-nums">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-extrabold text-sky-700 tabular-nums border border-sky-200/70">
                         {t.ticketNumber}
                       </span>
-                      <span className={`text-xs font-bold ${statusTextColor(t.status)}`}>
+                      <span className={`inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold ${statusTextColor(t.status)}`}>
                         {getTicketStatusLabel(t.status)}
                       </span>
                     </div>
-                    <p className="mt-0.5 font-mono text-base font-extrabold text-slate-900 tabular-nums">
+                    <p className="inline-block rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-mono text-sm font-extrabold tracking-wide text-slate-900 tabular-nums">
                       {t.plateNumber}
                     </p>
-                    <p className="text-xs text-slate-500 truncate">
-                      {t.clientName} · {getVehicleLabel(t.vehicleType)}
+                    <p className="text-xs text-slate-600 truncate">
+                      <span className="font-semibold text-slate-800">{t.clientName}</span> · {getVehicleLabel(t.vehicleType)}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
+                    <p className="font-mono text-base font-extrabold text-slate-900 tabular-nums">
                       {formatFCFA(ticketNetAmount(t))}
                     </p>
                     {(t.discountAmount ?? 0) > 0 && (
@@ -332,27 +349,35 @@ export function TicketsView({
                         {formatFCFA(t.price)}
                       </p>
                     )}
-                    <p
-                      className={`text-[11px] font-bold ${
-                        t.paid ? 'text-emerald-700' : 'text-amber-700'
+                    <span
+                      className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                        t.paid
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-amber-200 bg-amber-50 text-amber-800'
                       }`}
                     >
-                      {t.paid ? 'Payé' : 'Non payé'}
-                    </p>
-                    <p className="text-[11px] text-slate-400 tabular-nums">
+                      {t.paid ? 'Payé' : 'À régler'}
+                    </span>
+                    <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
                       {formatTimeShort(t.createdAt)}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-600 border-t border-slate-100 pt-2.5">
-                  <span className="font-semibold text-slate-800">
-                    {t.formulaName} · {getPaymentLabel(t.paymentMethod)}
-                  </span>
-                  <span className="truncate text-right text-slate-500">
-                    {bay ? `Baie ${bay.number}` : 'Attente'}
-                    {wNames ? ` · ${wNames}` : ''}
-                  </span>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px]">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium text-slate-400">Formule &amp; paiement</p>
+                    <p className="truncate font-semibold text-slate-800">
+                      {t.formulaName} · {getPaymentLabel(t.paymentMethod)}
+                    </p>
+                  </div>
+                  <div className="min-w-0 text-right">
+                    <p className="text-[10px] font-medium text-slate-400">Poste / Laveur</p>
+                    <p className="truncate font-semibold text-slate-700">
+                      {bay ? `Baie ${bay.number}` : 'Attente'}
+                      {wNames ? ` · ${wNames}` : ''}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 pt-1">
@@ -442,37 +467,37 @@ export function TicketsView({
                     .join(', ');
                   return (
                     <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono text-xs font-bold text-sky-700 tabular-nums">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-block rounded-md border border-sky-200/70 bg-sky-50 px-2 py-0.5 font-mono text-xs font-extrabold text-sky-700 tabular-nums">
                           {t.ticketNumber}
-                        </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
+                        </span>
+                        <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
                           {formatTimeShort(t.createdAt)}
                         </div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                      <td className="py-3.5 px-4">
+                        <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-extrabold tracking-wide text-slate-900 tabular-nums">
                           {t.plateNumber}
-                        </div>
-                        <div className="text-xs text-slate-500 truncate max-w-[200px]">
-                          {t.clientName} · {getVehicleLabel(t.vehicleType)}
+                        </span>
+                        <div className="mt-1 text-xs text-slate-500 truncate max-w-[210px]">
+                          <span className="font-medium text-slate-700">{t.clientName}</span> · {getVehicleLabel(t.vehicleType)}
                         </div>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="text-xs font-semibold text-slate-800">{t.formulaName}</div>
                         <div className="text-[11px] text-slate-500">{getPaymentLabel(t.paymentMethod)}</div>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-600">
-                        <div>{bay ? `Baie ${bay.number}` : 'File d’attente'}</div>
+                      <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600">
+                        <div className="font-medium text-slate-800">{bay ? `Baie ${bay.number}` : 'File d’attente'}</div>
                         <div className="text-[11px] text-slate-400">{wNames || '—'}</div>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className={`text-xs font-semibold ${statusTextColor(t.status)}`}>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold ${statusTextColor(t.status)}`}>
                           {getTicketStatusLabel(t.status)}
                         </span>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-right">
-                        <div className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <div className="font-mono text-sm font-extrabold text-slate-900 tabular-nums">
                           {formatFCFA(ticketNetAmount(t))}
                         </div>
                         {(t.discountAmount ?? 0) > 0 && (
@@ -480,13 +505,15 @@ export function TicketsView({
                             {formatFCFA(t.price)}
                           </div>
                         )}
-                        <div
-                          className={`text-[11px] font-medium ${
-                            t.paid ? 'text-emerald-700' : 'text-amber-700'
+                        <span
+                          className={`mt-0.5 inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            t.paid
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-amber-200 bg-amber-50 text-amber-800'
                           }`}
                         >
-                          {t.paid ? 'Payé' : 'Non payé'}
-                        </div>
+                          {t.paid ? 'Payé' : 'À régler'}
+                        </span>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
@@ -580,134 +607,128 @@ export function TicketsView({
 
       {/* Printable Digital Receipt Modal */}
       <AnimatePresence>
-        {receiptTicket && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
-          >
+        {receiptTicket && (() => {
+          const receiptBay = bays.find((b) => b.id === receiptTicket.bayId);
+          const receiptWashers = washers
+            .filter((w) => receiptTicket.washerIds.includes(w.id))
+            .map((w) => w.fullName.split(' ')[0])
+            .join(', ');
+          return (
             <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 12 }}
-              transition={MOTION_SPRING}
-              className="w-full max-w-sm rounded-3xl surface-elevated p-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-sm"
             >
-            <div className="flex items-center justify-between mb-4 no-print">
-              <span className="text-xs font-semibold text-slate-500">Reçu digital client</span>
-              <button
-                type="button"
-                onClick={() => setReceiptTicket(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                transition={MOTION_SPRING}
+                className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl surface-elevated"
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+                {/* Modal Top Bar */}
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 no-print">
+                  <div>
+                    <p className="text-sm font-extrabold text-slate-900">Reçu digital client</p>
+                    <p className="text-[11px] text-slate-500">Ticket {receiptTicket.ticketNumber}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReceiptTicket(null)}
+                    aria-label="Fermer le reçu"
+                    className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
 
-            <div className="border-y border-dashed border-slate-300 py-4 space-y-3 text-center">
-              <div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">{station.name}</h3>
-                <p className="text-xs text-slate-500">
-                  {station.commune}, {station.city} · {station.phone}
-                </p>
-              </div>
-              <div className="py-2 bg-slate-50 rounded-lg">
-                <p className="font-mono text-xs text-slate-500">TICKET</p>
-                <p className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {receiptTicket.ticketNumber}
-                </p>
-                <p className="font-mono text-sm font-semibold text-sky-700 mt-0.5">
-                  {receiptTicket.plateNumber}
-                </p>
-              </div>
-              <div className="mx-auto w-fit rounded-xl border border-slate-200 bg-white p-2">
-                <TicketQrCode ticket={receiptTicket} size={140} />
-                <p className="mt-1 text-[10px] text-slate-500">Scan pour ouvrir ou clôturer</p>
-              </div>
-              <div className="space-y-1.5 text-xs text-left px-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Client</span>
-                  <span className="font-medium text-slate-900">{receiptTicket.clientName}</span>
+                {/* Quick Template Switcher */}
+                <div className="flex shrink-0 items-center gap-1 border-b border-slate-100 bg-slate-50/70 px-4 py-2 no-print">
+                  {([
+                    { id: 'modern', label: 'Moderne' },
+                    { id: 'thermal', label: 'Thermique 80mm' },
+                    { id: 'elegant', label: 'Premium' },
+                  ] as Array<{ id: ReceiptTemplate; label: string }>).map((opt) => {
+                    const active = activeReceiptTemplate === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setReceiptTemplatePreview(opt.id)}
+                        className={`flex-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                          active
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Véhicule</span>
-                  <span className="font-medium text-slate-900">
-                    {getVehicleLabel(receiptTicket.vehicleType)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Formule</span>
-                  <span className="font-medium text-slate-900">{receiptTicket.formulaName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Paiement</span>
-                  <span className="font-medium text-slate-900">
-                    {getPaymentLabel(receiptTicket.paymentMethod)} ·{' '}
-                    {receiptTicket.paid ? 'Payé' : 'À payer'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Heure</span>
-                  <span className="font-mono tabular-nums text-slate-900">
-                    {formatTimeShort(receiptTicket.createdAt)}
-                  </span>
-                </div>
-              </div>
-              <div className="pt-3 border-t border-slate-200 space-y-1 px-1">
-                {(receiptTicket.discountAmount ?? 0) > 0 && (
-                  <>
-                    <div className="flex justify-between text-xs text-slate-500">
-                      <span>Sous-total</span>
-                      <span className="font-mono tabular-nums">{formatFCFA(receiptTicket.price)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-indigo-700">
-                      <span>Remise</span>
-                      <span className="font-mono tabular-nums">-{formatFCFA(receiptTicket.discountAmount ?? 0)}</span>
-                    </div>
-                  </>
-                )}
-                <div className="flex justify-between items-baseline">
-                  <span className="text-xs font-semibold text-slate-700">Total TTC</span>
-                  <span className="font-display text-xl font-extrabold text-slate-900 tabular-nums">
-                    {formatFCFA(ticketNetAmount(receiptTicket))}
-                  </span>
-                </div>
-              </div>
-            </div>
 
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 no-print">
-              <a
-                href={whatsappLink(receiptTicket.clientPhone, buildReceiptMessage(receiptTicket, station))}
-                target="_blank" rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800"
-              ><Send className="h-3.5 w-3.5" />Partager le reçu</a>
-              <a
-                href={whatsappLink(receiptTicket.clientPhone, buildReadyMessage(receiptTicket, station))}
-                target="_blank" rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800"
-              ><Send className="h-3.5 w-3.5" />VÉHICULE PRÊT · WhatsApp</a>
-            </div>
-            <div className="mt-3 flex gap-2 no-print">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Imprimer le ticket
-              </button>
-              <button
-                type="button"
-                onClick={() => setReceiptTicket(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Fermer
-              </button>
-            </div>
+                {/* Scrollable Receipt Canvas */}
+                <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100/70 p-4 sm:p-5">
+                  <TicketReceipt
+                    ticket={receiptTicket}
+                    station={station}
+                    bayName={receiptBay ? `Baie ${receiptBay.number}` : undefined}
+                    washerNames={receiptWashers || undefined}
+                    templateOverride={activeReceiptTemplate}
+                  />
+                </div>
+
+                {/* Action Footer */}
+                <div className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-4 no-print">
+                  <div className="grid grid-cols-2 gap-2">
+                    <a
+                      href={whatsappLink(receiptTicket.clientPhone, buildReceiptMessage(receiptTicket, station))}
+                      target="_blank" rel="noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Reçu WhatsApp
+                    </a>
+                    <a
+                      href={whatsappLink(receiptTicket.clientPhone, buildReadyMessage(receiptTicket, station))}
+                      target="_blank" rel="noreferrer"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Véhicule prêt
+                    </a>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Imprimer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyReceipt(receiptTicket)}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {copiedReceipt ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedReceipt ? 'Copié' : 'Copier'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptTicket(null)}
+                      className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Fermer
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

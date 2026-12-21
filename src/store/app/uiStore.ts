@@ -1,4 +1,18 @@
-import type { AppAction, UiSliceState } from './types';
+import type { AppAction, AppTheme, UiSliceState } from './types';
+
+export const THEME_STORAGE_KEY = 'lavepro_theme';
+
+export function getInitialTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
+  } catch {
+    // Ignore storage access errors in restricted previews
+  }
+  return 'light';
+}
 
 export const initialUiState: UiSliceState = {
   mobileMenuOpen: false,
@@ -8,7 +22,7 @@ export const initialUiState: UiSliceState = {
   nowMs: Date.now(),
   idbHydrated: false,
   notificationsOpen: false,
-  theme: 'light',
+  theme: getInitialTheme(),
 };
 
 export function selectMobileMenu(state: { ui: UiSliceState }) {

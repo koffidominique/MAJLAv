@@ -5,6 +5,7 @@ import {
   updateStationSupabase,
 } from '../store/supabaseRepository';
 import { createAuditEntry } from '../lib/p2';
+import { clearStoredBranding, saveStoredBranding } from '../lib/branding';
 import { generateId, sanitizeText } from '../utils/format';
 import { PLANS } from '../constants';
 import {
@@ -14,6 +15,7 @@ import {
 import type {
   ERPDatabase,
   Station,
+  StationBranding,
   StationPricing,
   UserAccount,
 } from '../types';
@@ -257,7 +259,37 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
       tasks: previous.tasks.filter((item) => item.stationId !== stationId),
     }));
     if (selectedStationId === stationId) setSelectedStationId('');
+    clearStoredBranding(stationId);
     fireToast('Station supprimée', station.name, 'info', 'settings');
+    return { ok: true, stationId };
+  };
+
+  const handleUpdateBranding = async (
+    stationId: string,
+    branding: StationBranding
+  ): Promise<SettingsResult> => {
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station || !currentUser) return { ok: false, error: 'Station introuvable.' };
+    const canManage = permissions.canManageStations && (
+      currentUser.role === 'super_admin' || station.ownerId === currentUser.id
+    );
+    if (!canManage) {
+      return { ok: false, error: 'Seul le propriétaire peut personnaliser l’application.' };
+    }
+    const clean = saveStoredBranding(stationId, branding);
+    updateStation((state) => ({
+      ...state,
+      stations: state.stations.map((item) => item.id === stationId
+        ? { ...item, branding: clean, updatedAt: new Date().toISOString() }
+        : item
+      ),
+    }));
+    fireToast(
+      'Personnalisation enregistrée',
+      clean.appName ? `${clean.appName} est prêt.` : 'Vos réglages sont actifs.',
+      'success',
+      'settings'
+    );
     return { ok: true, stationId };
   };
 
@@ -266,6 +298,7 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     handleUpdatePasswordSettings,
     handleWebmasterPasswordChange,
     handleUpdateStationSettings,
+    handleUpdateBranding,
     handleCreateStation,
     handleUpdatePricing,
     handleDeleteStation,

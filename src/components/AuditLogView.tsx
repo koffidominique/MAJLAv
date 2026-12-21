@@ -20,6 +20,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ticket_price_changed: 'Modification de prix',
   ticket_discount: 'Remise',
   pricing_changed: 'Modification des tarifs',
+  team_permissions_changed: 'Modification des permissions équipe',
   fleet_invoice_issued: 'Relevé flotte émis',
   fleet_invoice_paid: 'Facture flotte payée',
   cash_request_pending: 'Demande d’abonnement en attente',
@@ -42,6 +43,7 @@ const SENSITIVE_ACTIONS = new Set<AuditAction>([
   'ticket_price_changed',
   'ticket_discount',
   'pricing_changed',
+  'team_permissions_changed',
   'fleet_invoice_paid',
 ]);
 

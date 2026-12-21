@@ -20,6 +20,7 @@ import {
   StaggerItem,
 } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ThemeToggle } from './ThemeToggle';
 import { AuthConfirmBox, AuthForgotForm, AuthLoginForm, AuthRegisterForm } from './AuthForms';
 import { getAuthRoute, getRequestedPlan } from '../lib/publicRoutes';
 import { emailSchema, loginSchema, registerSchema } from '../lib/validation/schemas';
@@ -227,6 +228,7 @@ export function AuthScreen({
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <ThemeToggle variant="icon" />
           <PWAInstallButton variant="header" compact />
           <motion.button
             type="button"

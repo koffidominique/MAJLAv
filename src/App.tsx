@@ -266,6 +266,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     handleUpdatePasswordSettings,
     handleWebmasterPasswordChange,
     handleUpdateStationSettings,
+    handleUpdateBranding,
     handleCreateStation,
     handleUpdatePricing,
     handleDeleteStation,
@@ -579,6 +580,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
         users={db.users}
         stations={db.stations}
+        tickets={db.tickets}
         requests={db.subscriptionRequests}
         supportTickets={db.supportTickets}
         paymentIntents={db.paymentIntents}
@@ -620,6 +622,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           handleUpdateProfileSettings,
           handleUpdatePasswordSettings,
           handleUpdateStationSettings,
+          handleUpdateBranding,
           handleCreateStation,
           handleDeleteStation,
           handleUpdatePricing,
