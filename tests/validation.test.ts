@@ -8,6 +8,7 @@ import {
   normalizeCiPhone,
   normalizePlate,
   positiveFcfAmountSchema,
+  pricingFormulaSchema,
   ticketSchema,
 } from '../src/lib/validation/schemas.ts';
 
@@ -34,6 +35,22 @@ test('validation: FCFA amounts enforce finite non-negative integers with upper b
 
   assert.equal(positiveFcfAmountSchema.safeParse(0).success, false);
   assert.equal(positiveFcfAmountSchema.safeParse(500).success, true);
+});
+
+test('validation: service categories are optional for legacy pricing and bounded for custom services', () => {
+  const service = {
+    formulaId: 'custom_detailing',
+    name: 'Polissage carrosserie',
+    description: 'Correction légère de peinture',
+    basePrice: 20000,
+    estimatedMinutes: 90,
+    enabled: true,
+    vehiclePrices: { berline: 20000, suv: 25000 },
+  };
+  assert.equal(pricingFormulaSchema.safeParse(service).success, true);
+  assert.equal(pricingFormulaSchema.safeParse({ ...service, category: '' }).success, true);
+  assert.equal(pricingFormulaSchema.safeParse({ ...service, category: 'Detailing' }).success, true);
+  assert.equal(pricingFormulaSchema.safeParse({ ...service, category: 'x'.repeat(61) }).success, false);
 });
 
 test('validation: expense receipt URLs only allow HTTPS and ticket schema rejects bad plates', () => {

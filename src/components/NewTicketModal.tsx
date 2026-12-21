@@ -175,7 +175,7 @@ export function NewTicketModal({ open, bays, washers, station, initialPlateNumbe
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Formule de lavage</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Prestation</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {formulas.map((item) => {
                     const active = activeFormulaId === item.formulaId;
@@ -190,6 +190,7 @@ export function NewTicketModal({ open, bays, washers, station, initialPlateNumbe
                       >
                         <span className="min-w-0 pr-2">
                           <span className="block text-xs font-bold truncate">{item.name}</span>
+                          <span className="block text-[10px] font-semibold text-sky-700">{item.category || 'Autres'}</span>
                           <span className="block text-[11px] text-slate-500 tabular-nums">~{item.estimatedMinutes} min</span>
                         </span>
                         <span className="font-mono text-xs font-bold tabular-nums shrink-0">{formatFCFA(itemPrice)}</span>
