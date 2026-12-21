@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { buildAuthCallbackUrl } from '../lib/authCallback';
-import { passwordSchema } from '../lib/validation/schemas';
+import { mapSupabaseAuthError } from '../lib/authErrors';
+import { emailSchema, passwordSchema } from '../lib/validation/schemas';
 import { getEmailAvatarUrl } from '../utils/avatar';
 import { fromSupabaseRow } from './entityMapper';
 import { fetchStationDashboardMetricsRpc } from '../lib/financialRpc';
@@ -398,7 +399,7 @@ export async function signInWithSupabase(
   if (!supabase) return { error: 'Supabase non configuré.' };
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
-    return { error: error?.message ?? 'Identifiants invalides.' };
+    return { error: error ? mapSupabaseAuthError(error.message) : 'Identifiants invalides.' };
   }
   return { userId: data.user.id };
 }
@@ -436,7 +437,7 @@ export async function signUpWithSupabase(payload: {
     },
   });
   if (error || !data.user) {
-    return { error: error?.message ?? 'Impossible de créer le compte.' };
+    return { error: error ? mapSupabaseAuthError(error.message) : 'Impossible de créer le compte.' };
   }
   return {
     userId: data.user.id,
@@ -454,10 +455,14 @@ export async function requestPasswordResetSupabase(
   email: string
 ): Promise<{ ok: true } | { error: string }> {
   if (!supabase) return { error: 'Supabase non configuré.' };
+  const parsed = emailSchema.safeParse(email);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Adresse e-mail invalide.' };
+  }
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: buildAuthCallbackUrl('#/reset-password', window.location.origin),
   });
-  if (error) return { error: error.message };
+  if (error) return { error: mapSupabaseAuthError(error.message) };
   return { ok: true };
 }
 
@@ -616,7 +621,7 @@ export async function updatePasswordSupabase(password: string): Promise<{ ok: tr
   const validation = passwordSchema.safeParse(password);
   if (!validation.success) return { error: validation.error.issues[0]?.message ?? 'Mot de passe invalide.' };
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: error.message };
+  if (error) return { error: mapSupabaseAuthError(error.message) };
   return { ok: true };
 }
 
@@ -629,7 +634,7 @@ export async function resendVerificationSupabase(email: string): Promise<{ ok: t
     email: cleanEmail,
     options: { emailRedirectTo: buildAuthCallbackUrl('#/verify-email', window.location.origin) },
   });
-  if (error) return { error: error.message };
+  if (error) return { error: mapSupabaseAuthError(error.message) };
   return { ok: true };
 }
 

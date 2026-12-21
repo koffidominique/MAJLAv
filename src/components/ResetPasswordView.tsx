@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Mail, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { getSupabaseAuthUser } from '../store/supabaseRepository';
@@ -27,6 +27,12 @@ export function ResetPasswordView({ supabaseConfigured, initialError = null, onR
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(initialError ?? '');
   const [message, setMessage] = useState('');
+  const redirectTimer = useRef<number | null>(null);
+
+  // Clear any pending post-success redirect when the view unmounts.
+  useEffect(() => () => {
+    if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -61,6 +67,10 @@ export function ResetPasswordView({ supabaseConfigured, initialError = null, onR
     event.preventDefault();
     setError('');
     setMessage('');
+    if (redirectTimer.current !== null) {
+      window.clearTimeout(redirectTimer.current);
+      redirectTimer.current = null;
+    }
     const validation = passwordChangeSchema.safeParse({ password, confirmation });
     if (!validation.success) {
       setError(validation.error.issues[0]?.message ?? 'Mots de passe invalides.');
@@ -71,9 +81,11 @@ export function ResetPasswordView({ supabaseConfigured, initialError = null, onR
       const result = await onReset(validation.data.password);
       if (!result.ok) setError(result.error ?? 'Impossible de modifier le mot de passe.');
       else {
-        setMessage('Mot de passe mis à jour. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.');
+        setMessage('Mot de passe mis à jour. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe. Redirection vers la connexion…');
         setPassword('');
         setConfirmation('');
+        // Force a fresh login with the new password: close the recovery session.
+        redirectTimer.current = window.setTimeout(() => onBack(), 2500);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Impossible de modifier le mot de passe.');
