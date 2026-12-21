@@ -1,54 +1,112 @@
 import { AppModals, type AppModalsProps } from './AppModals';
-import { OwnerLayout, type OwnerLayoutProps } from './OwnerLayout';
-import { OwnerPageRenderer, type OwnerPageRendererProps } from './OwnerPageRenderer';
+import { OwnerLayout } from './OwnerLayout';
+import { OwnerPageRenderer, type OwnerActionGroups } from './OwnerPageRenderer';
+import { useOwnerNotifications } from '../hooks/useOwnerNotifications';
 import type { useDatabaseSyncBridge } from '../hooks/useDatabaseSyncBridge';
+import { PLANS } from '../constants';
+import type { SubscriptionMessage } from '../types';
+import type { OwnerTab } from '../router';
+import {
+  selectActiveStationForUser,
+  selectAuthProfile,
+  selectPlanQuotas,
+  selectStationBays,
+  selectStationTasks,
+  selectStationTickets,
+  selectStationWashers,
+  selectUserStations,
+  useAppActions,
+  useAppStore,
+  useErpDatabase,
+} from '../store/app';
+import type { PowerUpEvent } from '../types';
 
 /**
- * Shell propriétaire : état d'écran (chargement/erreur/vide + retry),
- * composition OwnerLayout > AppModals (overlays) + OwnerPageRenderer.
- * Extrait textuellement de App.tsx (renderOwnerShell) — aucun comportement
- * modifié ; App ne garde que le câblage des propriétés.
+ * Shell propriétaire : état d'écran + composition OwnerLayout > AppModals
+ * (overlays) + OwnerPageRenderer. Les valeurs déjà portées par le store
+ * (sélecteurs, état UI, actions) sont dérivées ici — mêmes expressions que
+ * dans App.tsx ; App ne transmet que le câblage non stocké (hooks d'actions
+ * groupés par domaine, pont de synchronisation, routeur, toast).
  */
-export type OwnerShellProps = Omit<OwnerLayoutProps, 'children' | 'overlays'>
-  & Omit<OwnerPageRendererProps, 'screenLoading' | 'screenError' | 'screenEmpty' | 'retryScreen'>
-  & AppModalsProps
+export type OwnerShellProps = OwnerActionGroups
+  & Pick<AppModalsProps, 'cashPlan' | 'setCashPlan'>
   & {
+    fireToast: (label: string, sublabel: string, tone?: PowerUpEvent['tone'], icon?: PowerUpEvent['icon']) => void;
+    activeTab: OwnerTab;
+    setActiveTab: (tab: OwnerTab) => void;
+    handleLogout: () => void;
+    offlineSync: ReturnType<typeof useDatabaseSyncBridge>['offlineSync'];
     idbHydrated: boolean;
     databaseQuery: ReturnType<typeof useDatabaseSyncBridge>['databaseQuery'];
+    serverTicketsMode: boolean;
+    subscriptionMessages: SubscriptionMessage[];
   };
 
 export function OwnerShell(props: OwnerShellProps) {
   const {
-    db, currentUser, idbHydrated, databaseQuery, offlineSync, setTicketRefreshKey, activeTab,
-    theme, plan, userStations, stationId, setSelectedStationId, setActiveTab, handleLogout,
-    mobileMenuOpen, setMobileMenuOpen, activeStation, setScannerOpen, notifications,
-    notificationsOpen, setNotificationsOpen, setNewTicketOpen, nowMs, stationTasks,
-    stationBays, stationTickets, handleCompleteTask,
-    cashPlan, setCashPlan, handleConfirmCashSubscription, handleCreateTicket,
-    handleStartScannedTicket, handleCompleteScannedTicket, handleMarkTicketPaid,
-    handleCancelTicket, handleUpdateTicketPrice, handleDiscountTicket, newTicketOpen,
-    stationWashers, newTicketInitialPlate, setNewTicketInitialPlate, scannerOpen,
-    auditTicket, setAuditTicketId, toast, setToast,
-    appActions, permissions, fireToast, stationInventory, stationClients, stationExpenses,
-    stationCashSessions, stationPayroll, stationInvites, userRequests, userSupport,
-    userPaymentIntents, subscriptionMessages, selectedOffer, setSelectedOffer,
-    serverTicketsMode, ticketPage, ticketQuery, ticketLoading, ticketError,
-    setTicketQuery, receiptTicket,
-    handleOpenCash, handleCloseCash, handleAddExpense, handleDeleteExpense,
-    handleUpdateProfileSettings, handleUpdatePasswordSettings, handleUpdateStationSettings,
-    handleCreateStation, handleDeleteStation, handleUpdatePricing,
-    handleAddWasher, handleRemoveWasher, handleToggleWasherStatus, handleUpdateManager,
-    handleCreatePayroll, handleMarkPayrollPaid, handleInvite, handleRevokeInvite,
-    handleDeleteSubscriptionRequest, handleRedeemCashReference, handleWaveCheckout,
-    handleAdvanceBayStatus, handleAssignTicketToBay, handleDeleteTicket,
-    handleUpdateTicketStatus, handleAddBay, handleDeleteBay, handleToggleMaintenance,
-    handleAddClient, handleRecordWash, handleRedeemFreeWash, handleRemoveClient,
-    handleAddTask, handleDeleteTask, handleToggleTask,
-    handleAddStockItem, handleDeleteStockItem, handleUpdateStock,
-    handleIssueFleetInvoice, handlePayFleetInvoice, handleSaveFleetAccount,
-    handleCreateSupportTicket, handleDeleteSupportMessage, handleDeleteSupportTicket,
-    handleReplySupportTicket, openCashConfirmation,
+    cashActions,
+    settingsActions,
+    teamActions,
+    inviteActions,
+    subscriptionActions,
+    ticketActions,
+    bayActions,
+    loyaltyActions,
+    taskActions,
+    inventoryActions,
+    fleetActions,
+    supportActions,
+    cashPlan,
+    setCashPlan,
+    fireToast,
+    activeTab,
+    setActiveTab,
+    handleLogout,
+    offlineSync,
+    idbHydrated,
+    databaseQuery,
+    serverTicketsMode,
+    subscriptionMessages,
   } = props;
+
+  // Valeurs dérivées du store (copie textuelle des calculs d'App.tsx).
+  const appState = useAppStore();
+  const appActions = useAppActions();
+  const db = useErpDatabase(appState);
+  const currentUser = selectAuthProfile(appState)!;
+  const selectedStationId = appState.station.activeStationId;
+  const activeStation = selectActiveStationForUser(appState, currentUser, selectedStationId);
+  const stationId = activeStation?.id ?? '';
+  const plan = selectPlanQuotas(appState, currentUser)?.plan ?? PLANS.free_trial;
+  const userStations = selectUserStations(appState, currentUser);
+  const stationBays = selectStationBays(appState, stationId);
+  const stationTickets = selectStationTickets(appState, stationId);
+  const stationWashers = selectStationWashers(appState, stationId);
+  const stationTasks = selectStationTasks(appState, stationId);
+  const theme = appState.ui.theme;
+  const mobileMenuOpen = appState.ui.mobileMenuOpen;
+  const notificationsOpen = appState.ui.notificationsOpen;
+  const newTicketOpen = appState.ui.modal === 'new-ticket';
+  const newTicketInitialPlate = appState.operations.newTicketInitialPlate;
+  const scannerOpen = appState.ui.modal === 'scanner';
+  const auditTicketId = appState.ui.modal === 'audit' ? appState.ui.modalTicketId : null;
+  const auditTicket = auditTicketId ? db.tickets.find((ticket) => ticket.id === auditTicketId) ?? null : null;
+  const nowMs = appState.ui.nowMs;
+  const toast = appState.ui.toast;
+  const notifications = useOwnerNotifications({ db, activeStation, currentUser, nowMs });
+  const setSelectedStationId = appActions.setSelectedStationId;
+  const setMobileMenuOpen = appActions.setMobileMenuOpen;
+  const setNotificationsOpen = appActions.setNotificationsOpen;
+  const setNewTicketOpen = appActions.setNewTicketOpen;
+  const setNewTicketInitialPlate = appActions.setNewTicketPlate;
+  const setScannerOpen = appActions.setScannerOpen;
+  const setAuditTicketId = appActions.setAuditTicketId;
+  const setToast = appActions.setToast;
+  const setTicketRefreshKey = appActions.setTicketRefreshKey;
+  const handleCompleteTask = taskActions.handleCompleteTask;
+  const handleConfirmCashSubscription = subscriptionActions.handleConfirmCashSubscription;
+  const { handleCreateTicket, handleStartScannedTicket, handleCompleteScannedTicket, handleMarkTicketPaid, handleCancelTicket, handleUpdateTicketPrice, handleDiscountTicket } = ticketActions;
+
   const hasLocalSnapshot = [
     db.stations, db.bays, db.washers, db.tickets, db.inventory, db.clients, db.tasks,
     db.subscriptionRequests, db.supportTickets, db.cashSessions, db.expenses,
@@ -128,98 +186,28 @@ export function OwnerShell(props: OwnerShellProps) {
       }
     >
       <OwnerPageRenderer
-        db={db}
-        currentUser={currentUser}
-        appActions={appActions}
-        permissions={permissions}
+        cashActions={cashActions}
+        settingsActions={settingsActions}
+        teamActions={teamActions}
+        inviteActions={inviteActions}
+        subscriptionActions={subscriptionActions}
+        ticketActions={ticketActions}
+        bayActions={bayActions}
+        loyaltyActions={loyaltyActions}
+        taskActions={taskActions}
+        inventoryActions={inventoryActions}
+        fleetActions={fleetActions}
+        supportActions={supportActions}
         fireToast={fireToast}
-        plan={plan}
-        nowMs={nowMs}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        stationId={stationId}
-        activeStation={activeStation}
         screenLoading={screenLoading}
         screenError={screenError}
         screenEmpty={screenEmpty}
         retryScreen={retryScreen}
-        stationBays={stationBays}
-        stationTickets={stationTickets}
-        stationWashers={stationWashers}
-        stationInventory={stationInventory}
-        stationClients={stationClients}
-        stationTasks={stationTasks}
-        stationExpenses={stationExpenses}
-        stationCashSessions={stationCashSessions}
-        stationPayroll={stationPayroll}
-        stationInvites={stationInvites}
-        userStations={userStations}
-        userRequests={userRequests}
-        userSupport={userSupport}
-        userPaymentIntents={userPaymentIntents}
-        subscriptionMessages={subscriptionMessages}
-        selectedOffer={selectedOffer}
-        setSelectedOffer={setSelectedOffer}
         serverTicketsMode={serverTicketsMode}
-        ticketPage={ticketPage}
-        ticketQuery={ticketQuery}
-        ticketLoading={ticketLoading}
-        ticketError={ticketError}
-        setTicketQuery={setTicketQuery}
-        setTicketRefreshKey={setTicketRefreshKey}
-        receiptTicket={receiptTicket}
-        setNewTicketOpen={setNewTicketOpen}
-        setAuditTicketId={setAuditTicketId}
-        setSelectedStationId={setSelectedStationId}
-        handleOpenCash={handleOpenCash}
-        handleCloseCash={handleCloseCash}
-        handleAddExpense={handleAddExpense}
-        handleDeleteExpense={handleDeleteExpense}
-        handleUpdateProfileSettings={handleUpdateProfileSettings}
-        handleUpdatePasswordSettings={handleUpdatePasswordSettings}
-        handleUpdateStationSettings={handleUpdateStationSettings}
-        handleCreateStation={handleCreateStation}
-        handleDeleteStation={handleDeleteStation}
-        handleUpdatePricing={handleUpdatePricing}
-        handleAddWasher={handleAddWasher}
-        handleRemoveWasher={handleRemoveWasher}
-        handleToggleWasherStatus={handleToggleWasherStatus}
-        handleUpdateManager={handleUpdateManager}
-        handleCreatePayroll={handleCreatePayroll}
-        handleMarkPayrollPaid={handleMarkPayrollPaid}
-        handleInvite={handleInvite}
-        handleRevokeInvite={handleRevokeInvite}
-        handleDeleteSubscriptionRequest={handleDeleteSubscriptionRequest}
-        handleRedeemCashReference={handleRedeemCashReference}
-        handleWaveCheckout={handleWaveCheckout}
-        handleAdvanceBayStatus={handleAdvanceBayStatus}
-        handleAssignTicketToBay={handleAssignTicketToBay}
-        handleDeleteTicket={handleDeleteTicket}
-        handleMarkTicketPaid={handleMarkTicketPaid}
-        handleUpdateTicketStatus={handleUpdateTicketStatus}
-        handleAddBay={handleAddBay}
-        handleDeleteBay={handleDeleteBay}
-        handleToggleMaintenance={handleToggleMaintenance}
-        handleAddClient={handleAddClient}
-        handleRecordWash={handleRecordWash}
-        handleRedeemFreeWash={handleRedeemFreeWash}
-        handleRemoveClient={handleRemoveClient}
-        handleAddTask={handleAddTask}
-        handleDeleteTask={handleDeleteTask}
-        handleToggleTask={handleToggleTask}
-        handleAddStockItem={handleAddStockItem}
-        handleDeleteStockItem={handleDeleteStockItem}
-        handleUpdateStock={handleUpdateStock}
-        handleIssueFleetInvoice={handleIssueFleetInvoice}
-        handlePayFleetInvoice={handlePayFleetInvoice}
-        handleSaveFleetAccount={handleSaveFleetAccount}
-        handleCreateSupportTicket={handleCreateSupportTicket}
-        handleDeleteSupportMessage={handleDeleteSupportMessage}
-        handleDeleteSupportTicket={handleDeleteSupportTicket}
-        handleReplySupportTicket={handleReplySupportTicket}
-        openCashConfirmation={openCashConfirmation}
+        subscriptionMessages={subscriptionMessages}
       />
     </OwnerLayout>
   );
-
 }

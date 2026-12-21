@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type {
   PowerUpEvent,
 } from './types';
-import { CASH_ONLY_PAYMENTS, PLANS } from './constants';
+import { CASH_ONLY_PAYMENTS } from './constants';
 import { loadSessionUserId } from './store/erpStore';
 
 import { useDatabaseSyncBridge } from './hooks/useDatabaseSyncBridge';
@@ -33,7 +33,6 @@ import { useAutoDismissToast } from './hooks/useAutoDismissToast';
 import { useSessionStorageListener } from './hooks/useSessionStorageListener';
 import { useSubscriptionWorkflowQueries } from './hooks/useSubscriptionWorkflowQueries';
 import { useTicketServerPaging } from './hooks/useTicketServerPaging';
-import { useOwnerNotifications } from './hooks/useOwnerNotifications';
 
 import { type SuperAdminTab } from './components/SuperAdminWorkspace';
 
@@ -54,21 +53,8 @@ import {
   AppStoreProvider,
   selectActiveStationForUser,
   selectAuthProfile,
-  selectPlanQuotas,
   selectStationBays,
-  selectStationCashSessions,
-  selectStationClients,
-  selectStationExpenses,
-  selectStationInventory,
-  selectStationManagerInvites,
-  selectStationPayroll,
-  selectStationTasks,
-  selectStationTickets,
-  selectStationWashers,
-  selectUserPaymentIntents,
   selectUserStations,
-  selectUserSubscriptionRequests,
-  selectUserSupportTickets,
   useAppActions,
   useAppStore,
   useErpDatabase,
@@ -130,20 +116,9 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const setActiveTab = useCallback((tab: OwnerTab) => navigate(`/app/${tab}`), [navigate]);
   const selectedStationId = appState.station.activeStationId;
   const setSelectedStationId = appActions.setSelectedStationId;
-  const mobileMenuOpen = appState.ui.mobileMenuOpen;
   const setMobileMenuOpen = appActions.setMobileMenuOpen;
-  const notificationsOpen = appState.ui.notificationsOpen;
-  const setNotificationsOpen = appActions.setNotificationsOpen;
   const theme = appState.ui.theme;
-  const newTicketOpen = appState.ui.modal === 'new-ticket';
-  const setNewTicketOpen = appActions.setNewTicketOpen;
-  const newTicketInitialPlate = appState.operations.newTicketInitialPlate;
-  const setNewTicketInitialPlate = appActions.setNewTicketPlate;
-  const scannerOpen = appState.ui.modal === 'scanner';
   const setScannerOpen = appActions.setScannerOpen;
-  const auditTicketId = appState.ui.modal === 'audit' ? appState.ui.modalTicketId : null;
-  const setAuditTicketId = appActions.setAuditTicketId;
-  const selectedOffer = appState.saas.selectedOffer;
   const setSelectedOffer = appActions.setSelectedOffer;
   const toast = appState.ui.toast;
   const setToast = appActions.setToast;
@@ -170,10 +145,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const ticketPage = appState.operations.ticketPage;
   const setTicketPage = appActions.setTicketPage;
   const ticketQuery = appState.operations.ticketQuery;
-  const setTicketQuery = appActions.setTicketQuery;
-  const ticketLoading = appState.operations.ticketLoading;
   const setTicketLoading = appActions.setTicketLoading;
-  const ticketError = appState.operations.ticketError;
   const setTicketError = appActions.setTicketError;
   const ticketRefreshKey = appState.operations.ticketRefreshKey;
   const setTicketRefreshKey = appActions.setTicketRefreshKey;
@@ -233,28 +205,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   // Shared ERP selectors stay in the component scope so existing handlers keep
   // the same dependencies; only the private JSX is rendered by the guards.
-  const plan = selectPlanQuotas(appState, currentUser)?.plan ?? PLANS.free_trial;
   const stationId = activeStation?.id ?? '';
   const stationBays = selectStationBays(appState, stationId);
-  const stationTickets = selectStationTickets(appState, stationId);
-  const stationWashers = selectStationWashers(appState, stationId);
-  const stationInventory = selectStationInventory(appState, stationId);
-  const stationClients = selectStationClients(appState, stationId);
-  const stationTasks = selectStationTasks(appState, stationId);
-  const userRequests = selectUserSubscriptionRequests(appState, currentUser?.id ?? '');
-  const userSupport = selectUserSupportTickets(appState, currentUser?.id ?? '');
   const permissions = usePermissions(currentUser, currentUser?.plan);
-  const stationExpenses = selectStationExpenses(appState, stationId);
-  const stationCashSessions = selectStationCashSessions(appState, stationId);
-  const stationPayroll = selectStationPayroll(appState, stationId);
-  const stationInvites = selectStationManagerInvites(appState, stationId);
-  const userPaymentIntents = selectUserPaymentIntents(appState, currentUser?.id ?? '');
   const canCollectPayment = permissions.canCollectPayment;
-  const notifications = useOwnerNotifications({ db, activeStation, currentUser, nowMs });
-  const auditTicket = auditTicketId ? db.tickets.find((ticket) => ticket.id === auditTicketId) ?? null : null;
-  const receiptTicket = appState.ui.modal === 'receipt'
-    ? db.tickets.find((ticket) => ticket.id === appState.ui.modalTicketId) ?? null
-    : null;
 
   const {
     handleLogin,
@@ -653,120 +607,66 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   function renderOwnerShell() {
     return (
       <OwnerShell
-        db={db}
-        currentUser={sessionUser!}
-        appActions={appActions}
-        permissions={permissions}
         fireToast={fireToast}
-        plan={plan}
-        nowMs={nowMs}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        stationId={stationId}
-        activeStation={activeStation}
+        handleLogout={handleLogout}
+        offlineSync={offlineSync}
         idbHydrated={idbHydrated}
         databaseQuery={databaseQuery}
-        stationBays={stationBays}
-        stationTickets={stationTickets}
-        stationWashers={stationWashers}
-        stationInventory={stationInventory}
-        stationClients={stationClients}
-        stationTasks={stationTasks}
-        stationExpenses={stationExpenses}
-        stationCashSessions={stationCashSessions}
-        stationPayroll={stationPayroll}
-        stationInvites={stationInvites}
-        userStations={userStations}
-        userRequests={userRequests}
-        userSupport={userSupport}
-        userPaymentIntents={userPaymentIntents}
-        subscriptionMessages={subscriptionMessages}
-        selectedOffer={selectedOffer}
-        setSelectedOffer={setSelectedOffer}
         serverTicketsMode={serverTicketsMode}
-        ticketPage={ticketPage}
-        ticketQuery={ticketQuery}
-        ticketLoading={ticketLoading}
-        ticketError={ticketError}
-        setTicketQuery={setTicketQuery}
-        setTicketRefreshKey={setTicketRefreshKey}
-        receiptTicket={receiptTicket}
-        theme={theme}
-        setSelectedStationId={setSelectedStationId}
-        handleLogout={handleLogout}
-        mobileMenuOpen={mobileMenuOpen}
-        setMobileMenuOpen={setMobileMenuOpen}
-        setScannerOpen={setScannerOpen}
-        notifications={notifications}
-        notificationsOpen={notificationsOpen}
-        setNotificationsOpen={setNotificationsOpen}
-        offlineSync={offlineSync}
-        setNewTicketOpen={setNewTicketOpen}
-        handleCompleteTask={handleCompleteTask}
+        subscriptionMessages={subscriptionMessages}
         cashPlan={cashPlan}
         setCashPlan={setCashPlan}
-        handleConfirmCashSubscription={handleConfirmCashSubscription}
-        handleCreateTicket={handleCreateTicket}
-        handleStartScannedTicket={handleStartScannedTicket}
-        handleCompleteScannedTicket={handleCompleteScannedTicket}
-        handleMarkTicketPaid={handleMarkTicketPaid}
-        handleCancelTicket={handleCancelTicket}
-        handleUpdateTicketPrice={handleUpdateTicketPrice}
-        handleDiscountTicket={handleDiscountTicket}
-        newTicketOpen={newTicketOpen}
-        newTicketInitialPlate={newTicketInitialPlate}
-        setNewTicketInitialPlate={setNewTicketInitialPlate}
-        scannerOpen={scannerOpen}
-        auditTicket={auditTicket}
-        setAuditTicketId={setAuditTicketId}
-        toast={toast}
-        setToast={setToast}
-        handleOpenCash={handleOpenCash}
-        handleCloseCash={handleCloseCash}
-        handleAddExpense={handleAddExpense}
-        handleDeleteExpense={handleDeleteExpense}
-        handleUpdateProfileSettings={handleUpdateProfileSettings}
-        handleUpdatePasswordSettings={handleUpdatePasswordSettings}
-        handleUpdateStationSettings={handleUpdateStationSettings}
-        handleCreateStation={handleCreateStation}
-        handleDeleteStation={handleDeleteStation}
-        handleUpdatePricing={handleUpdatePricing}
-        handleAddWasher={handleAddWasher}
-        handleRemoveWasher={handleRemoveWasher}
-        handleToggleWasherStatus={handleToggleWasherStatus}
-        handleUpdateManager={handleUpdateManager}
-        handleCreatePayroll={handleCreatePayroll}
-        handleMarkPayrollPaid={handleMarkPayrollPaid}
-        handleInvite={handleInvite}
-        handleRevokeInvite={handleRevokeInvite}
-        handleDeleteSubscriptionRequest={handleDeleteSubscriptionRequest}
-        handleRedeemCashReference={handleRedeemCashReference}
-        handleWaveCheckout={handleWaveCheckout}
-        handleAdvanceBayStatus={handleAdvanceBayStatus}
-        handleAssignTicketToBay={handleAssignTicketToBay}
-        handleDeleteTicket={handleDeleteTicket}
-        handleUpdateTicketStatus={handleUpdateTicketStatus}
-        handleAddBay={handleAddBay}
-        handleDeleteBay={handleDeleteBay}
-        handleToggleMaintenance={handleToggleMaintenance}
-        handleAddClient={handleAddClient}
-        handleRecordWash={handleRecordWash}
-        handleRedeemFreeWash={handleRedeemFreeWash}
-        handleRemoveClient={handleRemoveClient}
-        handleAddTask={handleAddTask}
-        handleDeleteTask={handleDeleteTask}
-        handleToggleTask={handleToggleTask}
-        handleAddStockItem={handleAddStockItem}
-        handleDeleteStockItem={handleDeleteStockItem}
-        handleUpdateStock={handleUpdateStock}
-        handleIssueFleetInvoice={handleIssueFleetInvoice}
-        handlePayFleetInvoice={handlePayFleetInvoice}
-        handleSaveFleetAccount={handleSaveFleetAccount}
-        handleCreateSupportTicket={handleCreateSupportTicket}
-        handleDeleteSupportMessage={handleDeleteSupportMessage}
-        handleDeleteSupportTicket={handleDeleteSupportTicket}
-        handleReplySupportTicket={handleReplySupportTicket}
-        openCashConfirmation={openCashConfirmation}
+        cashActions={{ handleOpenCash, handleCloseCash, handleAddExpense, handleDeleteExpense }}
+        settingsActions={{
+          handleUpdateProfileSettings,
+          handleUpdatePasswordSettings,
+          handleUpdateStationSettings,
+          handleCreateStation,
+          handleDeleteStation,
+          handleUpdatePricing,
+        }}
+        teamActions={{
+          handleAddWasher,
+          handleRemoveWasher,
+          handleToggleWasherStatus,
+          handleUpdateManager,
+          handleCreatePayroll,
+          handleMarkPayrollPaid,
+        }}
+        inviteActions={{ handleInvite, handleRevokeInvite }}
+        subscriptionActions={{
+          handleDeleteSubscriptionRequest,
+          handleRedeemCashReference,
+          handleWaveCheckout,
+          handleConfirmCashSubscription,
+          openCashConfirmation,
+        }}
+        ticketActions={{
+          handleCreateTicket,
+          handleDeleteTicket,
+          handleAssignTicketToBay,
+          handleAdvanceBayStatus,
+          handleMarkTicketPaid,
+          handleCancelTicket,
+          handleUpdateTicketPrice,
+          handleDiscountTicket,
+          handleStartScannedTicket,
+          handleCompleteScannedTicket,
+          handleUpdateTicketStatus,
+        }}
+        bayActions={{ handleAddBay, handleToggleMaintenance, handleDeleteBay }}
+        loyaltyActions={{ handleAddClient, handleRecordWash, handleRedeemFreeWash, handleRemoveClient }}
+        taskActions={{ handleToggleTask, handleAddTask, handleDeleteTask, handleCompleteTask }}
+        inventoryActions={{ handleUpdateStock, handleAddStockItem, handleDeleteStockItem }}
+        fleetActions={{ handleSaveFleetAccount, handleIssueFleetInvoice, handlePayFleetInvoice }}
+        supportActions={{
+          handleCreateSupportTicket,
+          handleDeleteSupportMessage,
+          handleDeleteSupportTicket,
+          handleReplySupportTicket,
+        }}
       />
     );
   }
