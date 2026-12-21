@@ -41,12 +41,18 @@ export default defineConfig(() => {
     },
     server: {
       // Arena proxies previews through a generated e2b.app hostname.
-      allowedHosts: true as const,
+      // Host allow-list (remplace `true` = tout domaine accepté): localhost
+      // pour le dev, `.e2b.app` pour le proxy de prévisualisation Arena
+      // (`{port}-{sandboxId}.e2b.app`).
+      allowedHosts: ['localhost', '127.0.0.1', '.e2b.app'],
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      allowedHosts: ['localhost', '127.0.0.1', '.e2b.app'],
     },
   };
 });
