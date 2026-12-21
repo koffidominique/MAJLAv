@@ -25,6 +25,7 @@
     "test:fleet": "tsx --test tests/fleet-billing.test.ts",
     "test:mapper": "tsx --test tests/security-mapper.test.ts",
     "test:routing": "tsx --test tests/routing-auth.test.ts",
+    "test:seasonal": "tsx --test tests/seasonal.test.ts tests/seasonal-rls.test.ts tests/routing-auth.test.ts",
     "test:offline": "tsx --test tests/offline-resilience.test.ts",
     "test:pwa": "tsx --test tests/pwa-resources.test.ts"
   },

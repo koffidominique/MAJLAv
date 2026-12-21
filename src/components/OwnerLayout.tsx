@@ -15,6 +15,7 @@ import { MobileBottomNav } from './MobileBottomNav';
 import { MOTION_SPRING } from './MotionPrimitives';
 import { getVisibleOwnerNavItems, OwnerNavigation } from './OwnerNavigation';
 import { ThemeToggle } from './ThemeToggle';
+import { SeasonalExperience } from '../features/seasonal-experience/components/SeasonalExperience';
 import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
 import { useEffect } from 'react';
 
@@ -266,6 +267,7 @@ export function OwnerLayout({
       />
 
         {overlays}
+        <SeasonalExperience surface={['client', 'professional']} />
     </div>
     </MotionConfig>
   );

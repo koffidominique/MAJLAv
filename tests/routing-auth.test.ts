@@ -14,6 +14,7 @@ import {
   isLandingRoute,
 } from '../src/lib/publicRoutes.ts';
 import { getRouteGuard, hasPlanAccess } from '../src/router/guards.tsx';
+import { parseRouteHash } from '../src/router/types.ts';
 import type { UserAccount } from '../src/types.ts';
 
 function makeUser(overrides: Partial<UserAccount>): UserAccount {
@@ -66,6 +67,15 @@ test('publicRoutes: parses landing, auth, plan, and legal sections safely', () =
   assert.equal(getRequestedPlan('#/register?plan=enterprise'), 'free_trial');
   assert.equal(getLegalSection('#/confidentialite'), 'privacy');
   assert.equal(getLegalSection('#/legal?section=cgu'), 'cgu');
+});
+
+test('webmaster routes: exposes seasonal campaign management only through the existing admin route', () => {
+  assert.deepEqual(parseRouteHash('#/webmaster/seasonal'), {
+    name: 'webmaster',
+    path: '/webmaster/seasonal',
+    tab: 'seasonal',
+  });
+  assert.equal(parseRouteHash('#/webmaster/seasonal').name, 'webmaster');
 });
 
 test('routeGuards: enforces auth, webmaster, onboarding, and plan restrictions', () => {

@@ -80,6 +80,7 @@ const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   support: 'support',
   access: 'access',
   password: 'password',
+  seasonal: 'seasonal',
 };
 
 export default function App(props: { initialAuthError?: string | null }) {
