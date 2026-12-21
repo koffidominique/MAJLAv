@@ -245,7 +245,7 @@ export function resolvePermissions(
   const canAccessTab = (tab: OwnerTab): boolean => {
     if (!user) return false;
     if (isSuperAdmin) return true;
-    if (tab === 'fleets') return canManageFleet;
+    if (tab === 'fleets' || tab === 'loyalty') return canManageFleet;
     if (tab === 'reports') return canExportReports;
     if (tab === 'audit') return canViewAudit;
     return true;

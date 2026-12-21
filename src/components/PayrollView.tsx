@@ -5,6 +5,7 @@ import type {
   ManagerInvite,
   ManagerPermissions,
   PayrollEntry,
+  PlanDefinition,
   Station,
   WashTicket,
   Washer,
@@ -36,6 +37,8 @@ interface Props {
   payrollEntries: PayrollEntry[];
   invites: ManagerInvite[];
   permissions: ManagerPermissions;
+  plan: PlanDefinition;
+  onUpgrade: () => void;
   onCreatePayroll: (
     washer: Washer,
     calculation: { grossCommission: number; advanceAmount: number; netPay: number },
@@ -65,6 +68,8 @@ export function PayrollView({
   payrollEntries,
   invites,
   permissions,
+  plan,
+  onUpgrade,
   onCreatePayroll,
   onMarkPayrollPaid,
   onInvite,
@@ -152,13 +157,20 @@ export function PayrollView({
   return (
     <section className="surface-elevated rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="font-display text-lg font-bold text-slate-900">Commissions & Paie</h2><p className="text-xs text-slate-500">Relevé mensuel par laveur, avances, validation des paiements et invitations</p></div>
+        <div><h2 className="font-display text-lg font-bold text-slate-900">{plan.hasCommissions ? 'Commissions & Paie' : 'Paie & Invitations'}</h2><p className="text-xs text-slate-500">{plan.hasCommissions ? 'Relevé mensuel par laveur, avances, validation des paiements et invitations' : 'Gestion des invitations d’équipe et de la paie'}</p></div>
         <div className="flex rounded-lg bg-slate-100 p-1">
           {([['payroll', 'Paie'], ['invites', 'Invitations']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
         </div>
       </div>
 
       {tab === 'payroll' && (
+        !plan.hasCommissions ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+            <p className="text-sm font-bold text-slate-900">Le calcul automatique des commissions est inclus dans Professionnel.</p>
+            <p className="mx-auto mt-2 max-w-lg text-xs text-slate-500">La paie et les invitations restent disponibles; passez au plan Professionnel pour les relevés et calculs mensuels automatiques.</p>
+            <button type="button" onClick={onUpgrade} className="mt-4 inline-flex items-center rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-bold text-white">Découvrir Professionnel</button>
+          </div>
+        ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 p-3 text-white">
             <div><p className="text-[11px] text-slate-300">Relevé mensuel</p><p className="mt-1 text-sm font-bold capitalize">{initial.start ? new Date(`${periodStart}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : ''}</p></div>
@@ -200,6 +212,7 @@ export function PayrollView({
           </div>
           {!permissions.canManageTeam && <p className="text-xs text-amber-700">Votre rôle ne permet pas de créer ou valider un versement.</p>}
         </div>
+        )
       )}
 
       {tab === 'invites' && (

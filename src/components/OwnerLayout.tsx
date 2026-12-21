@@ -13,7 +13,7 @@ import { TrialCountdownBar } from './TrialCountdownBar';
 import { UrgentTasksStack } from './UrgentTasksStack';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MOTION_SPRING } from './MotionPrimitives';
-import { OWNER_NAV_ITEMS, OwnerNavigation } from './OwnerNavigation';
+import { getVisibleOwnerNavItems, OwnerNavigation } from './OwnerNavigation';
 import { ThemeToggle } from './ThemeToggle';
 import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
 import { useEffect } from 'react';
@@ -75,7 +75,7 @@ export function OwnerLayout({
   children,
   overlays,
 }: OwnerLayoutProps) {
-  const navItems = OWNER_NAV_ITEMS;
+  const navItems = getVisibleOwnerNavItems(currentUser, plan);
   const branding = resolveStationBranding(activeStation);
   const appName = branding.appName?.trim() || DEFAULT_APP_NAME;
   const accent = getAccentPalette(branding.accentColor);
@@ -260,6 +260,7 @@ export function OwnerLayout({
 
       <MobileBottomNav
         activeTab={activeTab}
+        showLoyalty={navItems.some((item) => item.id === 'loyalty')}
         onSelectTab={(tab) => setActiveTab(tab)}
         onOpenMenu={() => setMobileMenuOpen(true)}
       />

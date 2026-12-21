@@ -12,6 +12,7 @@ export type MobilePrimaryTab = 'dashboard' | 'bays' | 'tickets' | 'loyalty';
 
 interface Props {
   activeTab: string;
+  showLoyalty: boolean;
   urgentBadgeCount?: number;
   onSelectTab: (tab: MobilePrimaryTab) => void;
   onOpenMenu: () => void;
@@ -24,20 +25,22 @@ const ITEMS: { id: MobilePrimaryTab; label: string; icon: typeof LayoutDashboard
   { id: 'loyalty', label: 'Fidélité', icon: Award },
 ];
 
-export function MobileBottomNav({ activeTab, onSelectTab, onOpenMenu }: Props) {
+export function MobileBottomNav({ activeTab, showLoyalty, onSelectTab, onOpenMenu }: Props) {
   const isSecondaryActive =
     activeTab !== 'dashboard' &&
     activeTab !== 'bays' &&
     activeTab !== 'tickets' &&
     activeTab !== 'loyalty';
 
+  const visibleItems = showLoyalty ? ITEMS : ITEMS.filter((item) => item.id !== 'loyalty');
+
   return (
     <nav
       aria-label="Navigation principale mobile"
       className="fixed bottom-0 inset-x-0 z-30 lg:hidden bottom-nav-glass pb-safe px-2 pt-1.5 no-print"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
-        {ITEMS.map((item) => {
+      <div className={`mx-auto grid max-w-md gap-1 ${showLoyalty ? 'grid-cols-5' : 'grid-cols-4'}`}>
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
