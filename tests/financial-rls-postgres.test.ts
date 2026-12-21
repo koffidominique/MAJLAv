@@ -377,9 +377,12 @@ async function setupDb() {
   await db.waitReady;
   await db.exec(bootstrapSchema);
   const migration = readFileSync('supabase/migrations/20261220000100_p0_financial_integrity_and_rls.sql', 'utf8');
+  const phase1 = readFileSync('supabase/migrations/20261220000200_p1_phase1_block_direct_payment.sql', 'utf8');
   await db.exec(migration);
   // Confirm idempotency by replaying migration twice.
   await db.exec(migration);
+  await db.exec(phase1);
+  await db.exec(phase1);
 
   await db.exec(`
     insert into auth.users(id, email) values
@@ -619,6 +622,107 @@ test('Phase 3 & 4 — Multi-station RLS isolation, trial tampering block & subsc
     );
     // Data is strictly preserved!
     assert.equal(await scalar(db, `select count(*)::int from public.wash_tickets where id = $1`, [TICKET_B1]), 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Phase 1 lot 1 — encaissement bloqué en CRUD direct, espèces imposées, ledger RPC idempotent', async () => {
+  const db = await setupDb();
+  try {
+    await asUser(db, OWNER_A);
+
+    // 1. Paid transition by direct UPDATE (offline-queue style) is rejected by SQL.
+    await assert.rejects(
+      db.query(`update public.wash_tickets set paid = true, payment_method = 'cash' where id = $1`, [TICKET_1]),
+      /pay_wash_ticket/,
+    );
+    assert.equal(await scalar(db, `select paid from public.wash_tickets where id = $1`, [TICKET_1]), false);
+
+    // 2. Inserting a ticket already paid is rejected too.
+    await assert.rejects(
+      db.query(
+        `insert into public.wash_tickets(id, ticket_number, station_id, plate_number, client_name, price, paid)
+         values ('ffffffff-ffff-4fff-8fff-fffffffffff1', 'LV-999', $1, '1111AA01', 'Client X', 1000, true)`,
+        [STATION_A1],
+      ),
+      /pay_wash_ticket/,
+    );
+    assert.equal(await scalar(db, `select count(*)::int from public.wash_tickets where station_id = $1`, [STATION_A1]), 2);
+
+    // 3. Non-cash methods are refused before any ledger write.
+    await assert.rejects(
+      db.query(`select public.pay_wash_ticket($1, 'wave', null, null, 'pay-wave-1')`, [TICKET_1]),
+      /espèces/,
+    );
+    assert.equal(await scalar(db, `select count(*)::int from public.payments`), 0);
+
+    // 4. Cash payment through the RPC writes payment + cash movement + audit atomically.
+    const paid = await scalar(db, `select public.pay_wash_ticket($1, 'cash', null, null, 'pay:offline-1')`, [TICKET_1]);
+    assert.equal(paid.duplicate, false);
+    assert.equal(paid.ticket.paid, true);
+    assert.equal(await scalar(db, `select count(*)::int from public.payments where ticket_id = $1 and status = 'confirmed'`, [TICKET_1]), 1);
+    assert.equal(await scalar(db, `select count(*)::int from public.cash_movements where idempotency_key = 'cm:pay:' || (select id::text from public.payments where ticket_id = $1 limit 1)`, [TICKET_1]), 1);
+    assert.equal(await scalar(db, `select count(*)::int from public.audit_entries where ticket_id = $1 and action = 'ticket_paid'`, [TICKET_1]), 1);
+
+    // 5. Replaying the same idempotency key (sync retry) returns duplicate, no double ledger.
+    const replay = await scalar(db, `select public.pay_wash_ticket($1, 'cash', null, null, 'pay:offline-1')`, [TICKET_1]);
+    assert.equal(replay.duplicate, true);
+    assert.equal(await scalar(db, `select count(*)::int from public.payments where ticket_id = $1`, [TICKET_1]), 1);
+
+    // 6. A paid ticket stays immutable to direct edits.
+    await assert.rejects(
+      db.query(`update public.wash_tickets set price = 1 where id = $1`, [TICKET_1]),
+      /encaissé est protégé/,
+    );
+
+    // 7. Normal (non-financial) direct updates on unpaid tickets keep working
+    //    so the offline queue can still replay status/notes changes.
+    await db.query(`update public.wash_tickets set status = 'washing' where id = $1`, [TICKET_2]);
+    assert.equal(await scalar(db, `select status from public.wash_tickets where id = $1`, [TICKET_2]), 'washing');
+  } finally {
+    await db.close();
+  }
+});
+
+test('Phase 1 lot 4 — get_station_dashboard_metrics exposes the full client contract', async () => {
+  const db = await setupDb();
+  try {
+    await asUser(db, OWNER_A);
+
+    // Ticket 1: 5000 - 1000 discount, paid cash. Ticket 2: paid then refunded.
+    await db.query(`select public.apply_ticket_discount($1, 1000, 'Remise test')`, [TICKET_1]);
+    await db.query(`select public.pay_wash_ticket($1, 'cash', null, null, 'pay:dashboard-1')`, [TICKET_1]);
+    await db.query(`insert into public.expenses(station_id, label, amount, payment_method, expense_date) values ($1, 'Savon', 1500, 'cash', now())`, [STATION_A1]);
+    await db.query(`select public.pay_wash_ticket($1, 'cash', null, null, 'pay:dashboard-2')`, [TICKET_2]);
+    const pay2 = await scalar(db, `select id from public.payments where ticket_id = $1`, [TICKET_2]);
+    await db.query(`select public.refund_payment($1, 'Erreur de saisie', 'refund:dashboard-2')`, [pay2]);
+
+    const m = await scalar(db, `select public.get_station_dashboard_metrics($1, now() - interval '1 day', now() + interval '1 day')`, [STATION_A1]);
+    for (const key of [
+      'station_id', 'from', 'to',
+      'tickets_total', 'tickets_completed', 'tickets_paid', 'tickets_cancelled',
+      'gross_revenue', 'discounts_total', 'net_revenue', 'revenue_net', 'revenue_unpaid',
+      'refunds_total', 'expenses_total', 'commissions_total', 'net_profit_estimate',
+      'by_method',
+    ]) {
+      assert.ok(Object.hasOwn(m, key), `clé manquante : ${key}`);
+    }
+
+    assert.equal(m.station_id, STATION_A1);
+    assert.equal(m.tickets_total, 2); // station A only (ticket B1 belongs to station B)
+    assert.equal(m.tickets_paid, 1); // refunded ticket is no longer paid
+    assert.equal(m.tickets_cancelled, 1);
+    assert.equal(m.gross_revenue, 5000);
+    assert.equal(m.net_revenue, 4000);
+    assert.equal(m.revenue_net, 4000);
+    assert.equal(m.revenue_unpaid, 0);
+    assert.equal(m.discounts_total, 1000);
+    assert.equal(m.refunds_total, 3000);
+    assert.equal(m.expenses_total, 1500);
+    assert.equal(m.commissions_total, 0);
+    assert.equal(m.net_profit_estimate, 4000 - 1500 - 0);
+    assert.equal(m.by_method.cash, 4000);
   } finally {
     await db.close();
   }

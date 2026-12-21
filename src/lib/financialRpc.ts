@@ -15,15 +15,20 @@ export interface StationDashboardMetrics {
   from: string;
   to: string;
   tickets_total: number;
+  tickets_completed: number;
   tickets_paid: number;
   tickets_cancelled: number;
   gross_revenue: number;
   discounts_total: number;
   net_revenue: number;
+  /** Historical alias of net_revenue (kept for existing consumers). */
+  revenue_net: number;
+  revenue_unpaid: number;
   refunds_total: number;
   expenses_total: number;
   commissions_total: number;
   net_profit_estimate: number;
+  by_method: Record<string, number>;
 }
 
 function isRpcMissingError(error: { code?: string; message?: string }): boolean {
