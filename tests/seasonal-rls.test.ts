@@ -9,6 +9,7 @@ const USER = '10000000-0000-4000-8000-000000000001';
 const ADMIN = '20000000-0000-4000-8000-000000000002';
 const INACTIVE_ADMIN = '30000000-0000-4000-8000-000000000003';
 const SEASONAL_MIGRATION = readFileSync('supabase/migrations/20261221180000_seasonal_experience.sql', 'utf8');
+const SEASONAL_CLIENT_MIGRATION = readFileSync('supabase/migrations/20261221191926_seasonal_client_surface.sql', 'utf8');
 
 async function setup() {
   const db = new PGlite({ extensions: { pgcrypto } });
@@ -38,16 +39,23 @@ async function setup() {
   `);
   await db.exec(SEASONAL_MIGRATION);
   await db.exec(SEASONAL_MIGRATION);
+  await db.exec(SEASONAL_CLIENT_MIGRATION);
   await db.exec(`
     update public.seasonal_campaigns set enabled = false;
     insert into public.seasonal_campaigns (
       slug, name, event_type, enabled, status, start_at, end_at, timezone, priority,
       animation_preset, intensity, target_surfaces, device_targets, settings
-    ) values (
-      'test-active', 'Test active', 'custom', true, 'published', now() - interval '1 hour', now() + interval '1 hour',
-      'Africa/Abidjan', 10, 'generic-premium', 'subtle', '["professional"]', '["desktop"]',
-      '{"welcomeMessage":"test","particleCount":8}'
-    );
+    ) values
+      (
+        'test-active', 'Test active', 'custom', true, 'published', now() - interval '1 hour', now() + interval '1 hour',
+        'Africa/Abidjan', 10, 'generic-premium', 'subtle', '["professional"]', '["desktop"]',
+        '{"welcomeMessage":"test","particleCount":8}'
+      ),
+      (
+        'test-client', 'Test client', 'custom', true, 'published', now() - interval '1 hour', now() + interval '1 hour',
+        'Africa/Abidjan', 9, 'generic-premium', 'subtle', '["client"]', '["desktop"]',
+        '{"welcomeMessage":"client","particleCount":8}'
+      );
   `);
   return db;
 }
@@ -82,7 +90,7 @@ test('seasonal RLS restricts direct table access to active SuperAdmins; runtime 
     await asUser(db, ADMIN);
     await db.exec('set role authenticated');
     const adminCampaigns = await db.query('select id from public.seasonal_campaigns');
-    assert.equal(adminCampaigns.rows.length, 3);
+    assert.equal(adminCampaigns.rows.length, 4);
     await db.exec('reset role');
     await asUser(db, INACTIVE_ADMIN);
     await db.exec('set role authenticated');
@@ -96,10 +104,14 @@ test('seasonal RLS restricts direct table access to active SuperAdmins; runtime 
     const disabledConfig = await db.query('select public.get_seasonal_campaign() as campaign');
     assert.equal(disabledConfig.rows[0].campaign, null);
     await db.exec('reset role');
+    await db.exec('update public.seasonal_experience_settings set global_enabled = true where singleton = true');
 
     await db.exec('set role anon');
     await assert.rejects(db.query('select id from public.seasonal_campaigns'), /permission denied/i);
-    await assert.rejects(db.query('select public.get_seasonal_campaign()'), /permission denied/i);
+    const clientCampaign = await db.query("select public.get_seasonal_campaign('client') as campaign");
+    assert.equal(clientCampaign.rows[0].campaign.slug, 'test-client');
+    const professionalCampaign = await db.query('select public.get_seasonal_campaign() as campaign');
+    assert.equal(professionalCampaign.rows[0].campaign.slug, 'test-active');
   } finally {
     await db.close();
   }
