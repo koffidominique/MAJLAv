@@ -142,7 +142,33 @@ du nom de fichier** (délai ou découpage) :
 
 Les autres fichiers : version live = horodatage du fichier, nom = slug. La migration de permissions équipe a été appliquée et vérifiée sur `erplavauto` le 2026-12-21 : fonctions/RPC et triggers présents, 0 tables publiques sans RLS, 88 policies publiques, 8 policies Storage, 7/7 vues `security_invoker`; services DB, REST, Auth et Storage sains.
 
-## 7. Restauration (voir aussi Phase 4)
+## 7. Seasonal Experience Engine (migration ajoutée au dépôt)
+
+`supabase/migrations/20261221180000_seasonal_experience.sql` ajoute les tables
+`seasonal_campaigns` / `seasonal_experience_settings`, leurs policies RLS
+SuperAdmin-only, le RPC runtime `get_seasonal_campaign()` et les seeds Noël 2026
+et Nouvel An 2027. La migration est versionnée dans le checkout; **ne pas
+considérer qu'elle est appliquée au projet distant tant que `create_migration`
+n'a pas été exécuté et que la checklist ci-dessous n'a pas été vérifiée**.
+
+Après application, vérifier les deux tables, `relrowsecurity`, les policies
+`seasonal_*`, les privilèges accordés à `authenticated`, l'exécution autorisée du
+RPC pour `authenticated` et l'absence d'accès direct aux tables pour un rôle non
+SuperAdmin. Le RPC ne doit renvoyer qu'une campagne publiée dans la fenêtre
+semi-ouverte, ou la prochaine campagne programmée; ses champs ne contiennent pas
+les colonnes d'audit internes. Voir `docs/SEASONAL_EXPERIENCE.md` pour la
+configuration et l'administration.
+
+**Application et vérification (2026-12-21)** : appliquée sur `erplavauto`
+(ref `znmhpeejclxutbicndgo`), version distante `20261221184149`, nom
+`20261221180000_seasonal_experience`. La version est visible dans
+`list_migrations`; les deux tables existent avec RLS activée, les deux policies
+SuperAdmin-only sont présentes, le RPC est exécutable par `authenticated` et
+refusé à `anon`, les deux campagnes seeds et le réglage global sont présents,
+et les services DB/REST/Auth/Storage sont sains. L'application frontend n'a pas
+été déployée.
+
+## 8. Restauration (voir aussi Phase 4)
 
 - **Drill de restauration de schéma** : reproduire la chaîne complète sur un
   projet jetable (`schema.sql` → `p1_schema` → `p2_schema` →

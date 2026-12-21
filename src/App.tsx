@@ -38,7 +38,6 @@ import { type SuperAdminTab } from './components/SuperAdminWorkspace';
 
 import { OwnerShell } from './components/OwnerShell';
 import { WebmasterShell } from './components/WebmasterShell';
-import { ChristmasSnowfall } from './components/ChristmasSnowfall';
 import {
   AuthFallback,
   EmailVerificationFallback,
@@ -81,6 +80,7 @@ const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   support: 'support',
   access: 'access',
   password: 'password',
+  seasonal: 'seasonal',
 };
 
 export default function App(props: { initialAuthError?: string | null }) {
@@ -88,7 +88,6 @@ export default function App(props: { initialAuthError?: string | null }) {
   return (
     <AppStoreProvider initialUserId={initialUserId}>
       <AppRouterProvider>
-        <ChristmasSnowfall />
         <AppContent {...props} />
       </AppRouterProvider>
     </AppStoreProvider>

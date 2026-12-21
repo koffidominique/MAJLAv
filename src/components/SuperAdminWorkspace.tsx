@@ -7,6 +7,7 @@ import {
   Lock,
   Search,
   ShieldCheck,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import type { ManagerInvite, PaymentIntent, SupportStatus, WashTicket } from '../types';
@@ -19,8 +20,9 @@ import { SuperAdminPaymentOverview } from './superadmin/PaymentOverview';
 import { SuperAdminAccessCenter } from './superadmin/AccessCenter';
 import { ThemeToggle } from './ThemeToggle';
 import { Badge, Panel, SUPPORT_STATUS_LABELS } from './superadmin/ui';
+import { SeasonalCampaignManager } from '../features/seasonal-experience/SeasonalCampaignManager';
 
-export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password';
+export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password' | 'seasonal';
 
 export interface SuperAdminWorkspaceProps extends Omit<SuperAdminViewProps, 'initialTab' | 'embedded'> {
   initialTab?: SuperAdminTab;
@@ -83,6 +85,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
     { id: 'support', label: 'Support', icon: <LifeBuoy className="h-4 w-4" />, count: openSupport.length },
     { id: 'audit', label: 'Audit', icon: <ShieldCheck className="h-4 w-4" />, count: auditEntries.length },
     { id: 'access', label: 'Accès & rôles', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'seasonal', label: 'Animations événementielles', icon: <Sparkles className="h-4 w-4" /> },
     { id: 'password', label: 'Mot de passe', icon: <Lock className="h-4 w-4" /> },
   ];
 
@@ -198,6 +201,12 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
       {tab === 'access' && <SuperAdminAccessCenter users={users} managerInvites={managerInvites} />}
 
       {tab === 'password' && <WebmasterPasswordSettings onUpdatePassword={onUpdatePassword} />}
+
+      {tab === 'seasonal' && (currentUser?.role === 'super_admin' ? (
+        <SeasonalCampaignManager currentUser={currentUser} />
+      ) : (
+        <Panel className="p-6 text-sm text-rose-700">Une session SuperAdmin est requise pour gérer les campagnes.</Panel>
+      ))}
     </div>
   );
 }
