@@ -11,6 +11,7 @@ import {
   retrySyncMutation,
 } from '../src/store/offlineDb.ts';
 import { INITIAL_DB } from '../src/store/seedData.ts';
+import { prepareQueuedTicketRow } from '../src/store/syncMappings.ts';
 import type { ERPDatabase, WashTicket } from '../src/types.ts';
 
 function installMemoryLocalStorage() {
@@ -191,4 +192,25 @@ test('offline queue: preserves conflict quarantine, retry eligibility and maxRet
   await discardSyncMutation(item.id);
   const recent = await getRecentSyncMutations(10);
   assert.equal(recent.length, 2);
+});
+
+test('offline sync: queued ticket payments are stripped from the row and replayed as RPC intent', () => {
+  const payload = { paid: true, paymentMethod: 'cash', status: 'completed', price: 5000 };
+  const row = { paid: true, payment_method: 'cash', status: 'completed', price: 5000 };
+  const prepared = prepareQueuedTicketRow('ticket', payload, row);
+  assert.equal(prepared.wantsPayment, true);
+  assert.equal(Object.hasOwn(prepared.row, 'paid'), false);
+  assert.equal(Object.hasOwn(prepared.row, 'payment_method'), false);
+  assert.equal(prepared.row.status, 'completed');
+  assert.equal(prepared.row.price, 5000);
+
+  // Unpaid ticket updates pass through untouched (status/notes sync stays direct).
+  const unpaid = prepareQueuedTicketRow('ticket', { paid: false }, { paid: false, status: 'washing' });
+  assert.equal(unpaid.wantsPayment, false);
+  assert.equal(unpaid.row.paid, false);
+
+  // Non-ticket entities are never treated as a payment intent.
+  const other = prepareQueuedTicketRow('expense', { paid: true }, { paid: true });
+  assert.equal(other.wantsPayment, false);
+  assert.equal(other.row.paid, true);
 });
