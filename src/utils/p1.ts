@@ -42,22 +42,28 @@ export const NO_PERMISSIONS: Required<ManagerPermissions> = {
 };
 
 export function defaultStationPricing(): StationPricing {
-  return {
-    formulas: WASH_FORMULAS.map((formula) => ({
-      formulaId: formula.id,
-      name: formula.name,
-      description: formula.description,
-      basePrice: formula.basePrice,
-      estimatedMinutes: formula.estimatedMinutes,
-      enabled: true,
-      vehiclePrices: Object.fromEntries(
-        VEHICLE_TYPES.map((vehicle) => [
-          vehicle.id,
-          Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100),
-        ])
-      ) as StationFormulaPricing['vehiclePrices'],
-    })),
-  };
+  const formulas = WASH_FORMULAS.map((formula) => ({
+    formulaId: formula.id,
+    category: formula.id === 'premium'
+      ? 'Detailing'
+      : formula.id === 'interieur'
+        ? 'Intérieur'
+        : formula.id === 'moteur'
+          ? 'Moteur'
+          : 'Lavage',
+    name: formula.name,
+    description: formula.description,
+    basePrice: formula.basePrice,
+    estimatedMinutes: formula.estimatedMinutes,
+    enabled: true,
+    vehiclePrices: Object.fromEntries(
+      VEHICLE_TYPES.map((vehicle) => [
+        vehicle.id,
+        Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100),
+      ])
+    ) as StationFormulaPricing['vehiclePrices'],
+  }));
+  return { formulas, categories: [...new Set(formulas.map((formula) => formula.category))] };
 }
 
 /** Existing stations keep their old prices until a station edits its tariff. */

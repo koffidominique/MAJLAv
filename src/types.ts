@@ -135,6 +135,7 @@ export interface ManagerPermissions {
 
 export interface StationFormulaPricing {
   formulaId: WashFormulaId;
+  category?: string;
   name: string;
   description: string;
   basePrice: number;
@@ -145,6 +146,8 @@ export interface StationFormulaPricing {
 
 export interface StationPricing {
   formulas: StationFormulaPricing[];
+  /** User-managed service categories; optional for compatibility with older station catalogs. */
+  categories?: string[];
 }
 
 export interface CashSession {

@@ -198,7 +198,8 @@ export const loyaltyClientSchema = z.object({
 
 export const pricingFormulaSchema = z.object({
   formulaId: z.string().trim().min(1),
-  name: z.string().trim().min(1, 'Le nom de la formule est requis.').max(100),
+  category: z.string().trim().max(60).optional(),
+  name: z.string().trim().min(1, 'Le nom de la prestation est requis.').max(100),
   description: z.string().trim().max(500).optional(),
   basePrice: fcfAmountSchema,
   estimatedMinutes: z.coerce.number().int().min(5).max(600),

@@ -372,6 +372,8 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               stations={userStations}
               plan={plan}
               canManageStations={permissions.canManageStations}
+              canManagePricing={permissions.canManagePricing}
+              onUpdatePricing={(stationId, pricing) => handleUpdatePricing(pricing, stationId)}
               employees={db.users.filter((user) => user.ownerId === activeStation?.ownerId && (user.role === 'manager' || user.role === 'cashier'))}
               canEditPermissions={currentUser.role === 'owner' || currentUser.role === 'super_admin'}
               onUpdateEmployeePermissions={handleUpdateEmployeePermissions}

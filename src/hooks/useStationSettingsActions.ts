@@ -217,25 +217,27 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     return { ok: true, stationId: newStationId };
   };
 
-  const handleUpdatePricing = (pricing: StationPricing) => {
-    if (!activeStation || !currentUser || !permissions.canManagePricing) return;
+  const handleUpdatePricing = (pricing: StationPricing, stationId = activeStation?.id) => {
+    if (!stationId || !currentUser || !permissions.canManagePricing || !userStations.some((station) => station.id === stationId)) return;
+    const station = db.stations.find((item) => item.id === stationId);
+    if (!station) return;
     const entry = createAuditEntry({
-      stationId: activeStation.id,
+      stationId: station.id,
       actorId: currentUser.id,
       actorName: currentUser.fullName,
       action: 'pricing_changed',
-      label: `Tarifs · ${activeStation.name}`,
-      oldValue: activeStation.pricing ? JSON.stringify(activeStation.pricing.formulas) : '',
-      newValue: JSON.stringify(pricing.formulas),
+      label: `Prestations & tarifs · ${station.name}`,
+      oldValue: station.pricing ? JSON.stringify({ categories: station.pricing.categories ?? [], formulas: station.pricing.formulas }) : '',
+      newValue: JSON.stringify({ categories: pricing.categories ?? [], formulas: pricing.formulas }),
     });
     setDb((previous) => ({
       ...previous,
-      stations: previous.stations.map((station) =>
-        station.id === activeStation.id ? { ...station, pricing, updatedAt: new Date().toISOString() } : station
+      stations: previous.stations.map((item) =>
+        item.id === station.id ? { ...item, pricing, updatedAt: new Date().toISOString() } : item
       ),
       auditEntries: [entry, ...previous.auditEntries],
     }));
-    fireToast('Tarifs enregistrés', 'Les nouveaux tickets utiliseront les prix de cette station.', 'success', 'settings');
+    fireToast('Prestations et tarifs enregistrés', 'Les nouveaux tickets utiliseront le catalogue de cette station.', 'success', 'settings');
   };
 
   const handleDeleteStation = (stationId: string): SettingsResult => {
