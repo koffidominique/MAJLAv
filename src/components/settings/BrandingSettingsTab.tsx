@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
 import {
   Droplets,
   ImagePlus,
@@ -9,7 +9,7 @@ import {
   Trash2,
   Type,
 } from 'lucide-react';
-import type { BrandAccentColor, StationBranding } from '../../types';
+import type { StationBranding } from '../../types';
 import {
   BRAND_ACCENT_LIST,
   DEFAULT_APP_NAME,
@@ -216,12 +216,18 @@ export function BrandingSettingsTab({
                   key={palette.id}
                   type="button"
                   disabled={!canEdit}
-                  onClick={() => onChange({ ...value, accentColor: palette.id as BrandAccentColor })}
+                  aria-pressed={selected}
+                  onClick={() => onChange({ ...value, accentColor: palette.id })}
                   className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all ${
                     selected
-                      ? 'border-sky-600 bg-sky-50 text-slate-900 shadow-sm'
+                      ? 'text-slate-900 shadow-sm ring-1 ring-inset'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                   }`}
+                  style={selected ? {
+                    borderColor: palette.swatch,
+                    backgroundColor: `color-mix(in srgb, ${palette.swatch} 9%, white)`,
+                    '--tw-ring-color': palette.swatch,
+                  } as CSSProperties : undefined}
                 >
                   <span
                     className="h-5 w-5 shrink-0 rounded-full border border-white/60 shadow-sm"

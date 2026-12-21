@@ -267,7 +267,7 @@ export function OwnerLayout({
       />
 
         {overlays}
-        <SeasonalExperience surface={['client', 'professional']} />
+        <SeasonalExperience surface="professional" />
     </div>
     </MotionConfig>
   );

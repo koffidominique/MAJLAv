@@ -33,7 +33,8 @@ function markSessionShown(key: string) {
 
 export function SeasonalExperience({ surface = 'professional', previewCampaign, previewMode = false }: SeasonalExperienceProps) {
   const targetedSurfaces = typeof surface === 'string' ? [surface] : surface;
-  const { campaign: liveCampaign } = useSeasonalCampaign();
+  const querySurface = targetedSurfaces.includes('professional') ? 'professional' : 'client';
+  const { campaign: liveCampaign } = useSeasonalCampaign(querySurface);
   const { enabled: userEnabled, toggle: toggleUserEffects } = useSeasonalPreferences();
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
@@ -41,11 +42,15 @@ export function SeasonalExperience({ surface = 'professional', previewCampaign, 
   const [specialSequenceVisible, setSpecialSequenceVisible] = useState(false);
 
   const campaign = previewMode ? previewCampaign ?? null : liveCampaign;
-  const canShow = Boolean(campaign && campaign.targetSurfaces.some((target) => targetedSurfaces.includes(target)) && (previewMode || isCampaignWithinWindow(campaign)));
-  const reducedMotion = prefersReducedMotion || detectDeviceCapabilities().lowPower;
+  const deviceCapabilities = detectDeviceCapabilities();
+  const canShow = Boolean(campaign
+    && (previewMode || campaign.targetSurfaces.some((target) => targetedSurfaces.includes(target)))
+    && (previewMode || campaign.deviceTargets.includes(deviceCapabilities.surface))
+    && (previewMode || isCampaignWithinWindow(campaign)));
+  const reducedMotion = prefersReducedMotion || deviceCapabilities.lowPower;
   const particleCount = useMemo(
-    () => campaign && canShow ? getParticleCount(campaign, detectDeviceCapabilities(), reducedMotion) : 0,
-    [campaign, canShow, reducedMotion],
+    () => campaign && canShow ? getParticleCount(campaign, deviceCapabilities, reducedMotion) : 0,
+    [campaign, canShow, deviceCapabilities.maxParticles, deviceCapabilities.surface, reducedMotion],
   );
   const particles = useMemo(() => Array.from({ length: particleCount }, (_, index) => ({
     id: index,

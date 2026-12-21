@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { getNextCampaignBoundary, isCampaignWithinWindow } from '../date-helpers';
 import { parseRpcCampaign } from '../validation';
-import type { SeasonalCampaign } from '../types';
+import type { SeasonalCampaign, SeasonalSurface } from '../types';
 
 const QUERY_KEY = ['seasonal-experience', 'campaign'] as const;
-const CACHE_KEY = 'majlav-seasonal-experience-cache-v1';
+const CACHE_KEY_PREFIX = 'majlav-seasonal-experience-cache-v1';
+const cacheKeyFor = (surface: SeasonalSurface) => `${CACHE_KEY_PREFIX}:${surface}`;
 const MAX_CACHE_AGE_MS = 4 * 60 * 60 * 1000;
 const MAX_SCHEDULER_DELAY_MS = 24 * 60 * 60 * 1000;
 
@@ -15,10 +16,10 @@ interface PersistedCampaign {
   campaign: SeasonalCampaign;
 }
 
-function readRecentCampaign(now = Date.now()): SeasonalCampaign | null {
+function readRecentCampaign(surface: SeasonalSurface, now = Date.now()): SeasonalCampaign | null {
   if (typeof window === 'undefined') return null;
   try {
-    const stored = window.localStorage.getItem(CACHE_KEY);
+    const stored = window.localStorage.getItem(cacheKeyFor(surface));
     if (!stored) return null;
     const parsed = JSON.parse(stored) as PersistedCampaign;
     if (!parsed || typeof parsed.cachedAt !== 'number' || now - parsed.cachedAt > MAX_CACHE_AGE_MS) return null;
@@ -36,37 +37,38 @@ function isCampaignWindowPossible(campaign: SeasonalCampaign, now: number): bool
   return Number.isFinite(start) && (campaign.endAt === null || Number.isFinite(end)) && end > now;
 }
 
-function persistCampaign(campaign: SeasonalCampaign | null) {
+function persistCampaign(surface: SeasonalSurface, campaign: SeasonalCampaign | null) {
   if (typeof window === 'undefined') return;
   try {
-    if (!campaign) window.localStorage.removeItem(CACHE_KEY);
-    else window.localStorage.setItem(CACHE_KEY, JSON.stringify({ cachedAt: Date.now(), campaign } satisfies PersistedCampaign));
+    const cacheKey = cacheKeyFor(surface);
+    if (!campaign) window.localStorage.removeItem(cacheKey);
+    else window.localStorage.setItem(cacheKey, JSON.stringify({ cachedAt: Date.now(), campaign } satisfies PersistedCampaign));
   } catch {
     // Cache storage is optional. A network error must never block the ERP.
   }
 }
 
-async function fetchCampaign(): Promise<SeasonalCampaign | null> {
+async function fetchCampaign(surface: SeasonalSurface): Promise<SeasonalCampaign | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.rpc('get_seasonal_campaign');
+  const { data, error } = await supabase.rpc('get_seasonal_campaign', { p_surface: surface });
   if (error) {
-    const cached = readRecentCampaign();
+    const cached = readRecentCampaign(surface);
     if (cached) return cached;
     throw error;
   }
   const campaign = parseRpcCampaign(data);
   if (campaign && isCampaignWindowPossible(campaign, Date.now())) {
-    persistCampaign(campaign);
+    persistCampaign(surface, campaign);
     return campaign;
   }
-  persistCampaign(null);
+  persistCampaign(surface, null);
   return null;
 }
 
-export function useSeasonalCampaign() {
+export function useSeasonalCampaign(surface: SeasonalSurface = 'professional') {
   const query = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: fetchCampaign,
+    queryKey: [...QUERY_KEY, surface],
+    queryFn: () => fetchCampaign(surface),
     staleTime: 30_000,
     gcTime: 30 * 60_000,
     retry: false,

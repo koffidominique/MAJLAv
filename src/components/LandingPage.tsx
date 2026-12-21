@@ -15,6 +15,7 @@ import {
 import { HERO_STATION_IMAGE, PLANS } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { ThemeToggle } from './ThemeToggle';
+import { SeasonalExperience } from '../features/seasonal-experience/components/SeasonalExperience';
 
 const features = [
   {
@@ -65,6 +66,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen canvas-futuristic text-slate-900">
+      <SeasonalExperience surface="client" />
       <header className="sticky top-0 z-40 surface-glass pt-safe">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <a href="#/" className="flex shrink-0 items-center gap-2.5" aria-label="LavePro CI — accueil">

@@ -11,7 +11,9 @@ import { normalizeCampaign, parseRpcCampaign } from '../src/features/seasonal-ex
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const MIGRATION_PATH = join(ROOT, 'supabase', 'migrations', '20261221180000_seasonal_experience.sql');
+const CLIENT_MIGRATION_PATH = join(ROOT, 'supabase', 'migrations', '20261221191926_seasonal_client_surface.sql');
 const MIGRATION = readFileSync(MIGRATION_PATH, 'utf8');
+const CLIENT_MIGRATION = readFileSync(CLIENT_MIGRATION_PATH, 'utf8');
 
 function createCampaign(options: Partial<SeasonalCampaign> & { eventType: SeasonalEventType; animationPreset: SeasonalPreset }): SeasonalCampaign {
   const { eventType, animationPreset, ...overrides } = options;
@@ -116,6 +118,12 @@ test('RPC campaign parser ignores unknown presets and accepts the safe public fi
   assert.equal(parsed?.slug, christmas.slug);
   assert.equal(parsed?.targetSurfaces[0], 'professional');
   assert.equal(parseRpcCampaign({ ...christmas, animation_preset: 'run arbitrary code' }), null);
+});
+
+test('public client runtime reads only campaigns targeting its surface', () => {
+  assert.match(CLIENT_MIGRATION, /get_seasonal_campaign\(p_surface text default 'professional'\)/i);
+  assert.match(CLIENT_MIGRATION, /c\.target_surfaces \? p_surface/i);
+  assert.match(CLIENT_MIGRATION, /grant execute on function public\.get_seasonal_campaign\(text\) to anon, authenticated/i);
 });
 
 test('particle budget respects intensity, device limits and reduced motion', () => {

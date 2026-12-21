@@ -115,6 +115,7 @@ export function AccountSettingsView({
   const [submitting, setSubmitting] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const selectedStation = stations.find((station) => station.id === selectedId);
 
   useEffect(() => {
     setProfile({ fullName: user.fullName, phone: user.phone, city: user.city });
@@ -127,12 +128,11 @@ export function AccountSettingsView({
   }, [stations, selectedId]);
 
   useEffect(() => {
-    const station = stations.find((item) => item.id === selectedId);
-    if (station) {
-      setDraft(stationInput(station));
-      setBrandingDraft(resolveStationBranding(station));
+    if (selectedStation) {
+      setDraft(stationInput(selectedStation));
+      setBrandingDraft(resolveStationBranding(selectedStation));
     }
-  }, [selectedId, stations]);
+  }, [selectedId, selectedStation]);
 
   const run = async (key: string, action: () => Promise<SettingsResult> | SettingsResult, success: string) => {
     setSubmitting(key);
@@ -226,7 +226,6 @@ export function AccountSettingsView({
     }, 'Nouvelle station créée.');
   };
 
-  const selectedStation = stations.find((station) => station.id === selectedId);
   const canCreate = canManageStations && (plan.maxStations === -1 || stations.length < plan.maxStations);
   const cities = CI_CITIES_COMMUNES;
 

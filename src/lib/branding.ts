@@ -229,8 +229,8 @@ export function resolveStationBranding(station?: Station | null) {
   const stored = loadStoredBranding(station?.id);
   const merged = {
     ...getDefaultBranding(),
-    ...(stored ?? {}),
     ...(station?.branding ?? {}),
+    ...(stored ?? {}),
   };
   return sanitizeBranding(merged) as ReturnType<typeof getDefaultBranding>;
 }
