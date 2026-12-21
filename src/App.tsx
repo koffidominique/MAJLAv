@@ -1,4 +1,4 @@
-import { lazy, useCallback, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import type {
@@ -37,10 +37,8 @@ import { useOwnerNotifications } from './hooks/useOwnerNotifications';
 
 import { type SuperAdminTab } from './components/SuperAdminWorkspace';
 
-import { OwnerLayout } from './components/OwnerLayout';
-import { OwnerPageRenderer } from './components/OwnerPageRenderer';
-import { WebmasterLayout } from './components/WebmasterLayout';
-import { AppModals } from './components/AppModals';
+import { OwnerShell } from './components/OwnerShell';
+import { WebmasterShell } from './components/WebmasterShell';
 import {
   AuthFallback,
   EmailVerificationFallback,
@@ -86,8 +84,6 @@ import {
   type OwnerTab,
   type WebmasterTab,
 } from './router';
-
-const SuperAdminWorkspace = lazy(() => import('./components/SuperAdminWorkspace').then((module) => ({ default: module.SuperAdminWorkspace })));
 
 const WEBMASTER_TAB_MAP: Record<WebmasterTab, SuperAdminTab> = {
   console: 'dashboard',
@@ -621,127 +617,44 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   function renderWebmasterShell() {
     const currentUser = sessionUser!;
-
     return (
-      <WebmasterLayout
+      <WebmasterShell
         theme={theme}
         currentUser={currentUser}
         handleLogout={handleLogout}
         toast={toast}
         setToast={setToast}
-      >
-              <SuperAdminWorkspace
-                initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
-                onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
-                users={db.users}
-                stations={db.stations}
-                requests={db.subscriptionRequests}
-                supportTickets={db.supportTickets}
-                paymentIntents={db.paymentIntents}
-                managerInvites={db.managerInvites}
-                nowMs={nowMs}
-                auditEntries={db.auditEntries}
-                currentUser={currentUser}
-                cashOnly={CASH_ONLY_PAYMENTS}
-                onRejectRequest={handleRejectSubscriptionRequest}
-                onIssueReference={handleIssueCashReference}
-                onTransmitReference={handleTransmitCashReference}
-                onRevokeReference={handleRevokeCashReference}
-                onUpdatePassword={handleWebmasterPasswordChange}
-                messages={subscriptionMessages}
-                cashReferences={cashReferences}
-                onUpdateUserStatus={handleUpdateUserStatus}
-                onExtendTrial={handleExtendTrial}
-                onReplySupport={handleWebmasterReplySupport}
-                onUpdateSupportStatus={handleWebmasterUpdateSupportStatus}
-              />
-      </WebmasterLayout>
+        initialTab={location.route.name === 'webmaster' ? WEBMASTER_TAB_MAP[location.route.tab] : 'dashboard'}
+        onTabChange={(next) => navigate(next === 'dashboard' ? '/webmaster' : `/webmaster/${next}`)}
+        users={db.users}
+        stations={db.stations}
+        requests={db.subscriptionRequests}
+        supportTickets={db.supportTickets}
+        paymentIntents={db.paymentIntents}
+        managerInvites={db.managerInvites}
+        nowMs={nowMs}
+        auditEntries={db.auditEntries}
+        cashOnly={CASH_ONLY_PAYMENTS}
+        onRejectRequest={handleRejectSubscriptionRequest}
+        onIssueReference={handleIssueCashReference}
+        onTransmitReference={handleTransmitCashReference}
+        onRevokeReference={handleRevokeCashReference}
+        onUpdatePassword={handleWebmasterPasswordChange}
+        messages={subscriptionMessages}
+        cashReferences={cashReferences}
+        onUpdateUserStatus={handleUpdateUserStatus}
+        onExtendTrial={handleExtendTrial}
+        onReplySupport={handleWebmasterReplySupport}
+        onUpdateSupportStatus={handleWebmasterUpdateSupportStatus}
+      />
     );
   }
 
   function renderOwnerShell() {
-  const currentUser = sessionUser!;
-  const hasLocalSnapshot = [
-    db.stations, db.bays, db.washers, db.tickets, db.inventory, db.clients, db.tasks,
-    db.subscriptionRequests, db.supportTickets, db.cashSessions, db.expenses,
-    db.payrollEntries, db.managerInvites, db.paymentIntents, db.fleetAccounts,
-    db.fleetInvoices, db.auditEntries,
-  ].some((collection) => collection.length > 0);
-  const screenLoading = !idbHydrated || (!hasLocalSnapshot && databaseQuery.isLoading);
-  const screenError = !hasLocalSnapshot && (
-    databaseQuery.errorMessage
-    || (!offlineSync.isOnline ? 'Vous êtes hors ligne et aucune copie locale n’est disponible.' : null)
-  );
-  const screenEmpty = activeTab === 'reports'
-    ? db.tickets.length === 0 && db.expenses.length === 0 && db.cashSessions.length === 0 && db.payrollEntries.length === 0
-    : activeTab === 'audit'
-      ? db.auditEntries.length === 0 && db.tickets.length === 0
-      : false;
-  const retryScreen = () => {
-    void databaseQuery.refetch();
-    setTicketRefreshKey((key) => key + 1);
-    void offlineSync.syncNow(true).catch(() => undefined);
-  };
-
-  return (
-    <OwnerLayout
-      theme={theme}
-      plan={plan}
-      userStations={userStations}
-      stationId={stationId}
-      setSelectedStationId={setSelectedStationId}
-      activeTab={activeTab}
-      setActiveTab={setActiveTab}
-      currentUser={currentUser}
-      handleLogout={handleLogout}
-      mobileMenuOpen={mobileMenuOpen}
-      setMobileMenuOpen={setMobileMenuOpen}
-      activeStation={activeStation}
-      setScannerOpen={setScannerOpen}
-      notifications={notifications}
-      notificationsOpen={notificationsOpen}
-      setNotificationsOpen={setNotificationsOpen}
-      offlineSync={offlineSync}
-      setNewTicketOpen={setNewTicketOpen}
-      nowMs={nowMs}
-      stationTasks={stationTasks}
-      stationBays={stationBays}
-      stationTickets={stationTickets}
-      handleCompleteTask={handleCompleteTask}
-      overlays={
-        <AppModals
-          cashPlan={cashPlan}
-          currentUser={currentUser}
-          setCashPlan={setCashPlan}
-          handleConfirmCashSubscription={handleConfirmCashSubscription}
-          handleCreateTicket={handleCreateTicket}
-          handleStartScannedTicket={handleStartScannedTicket}
-          handleCompleteScannedTicket={handleCompleteScannedTicket}
-          handleMarkTicketPaid={handleMarkTicketPaid}
-          handleCancelTicket={handleCancelTicket}
-          handleUpdateTicketPrice={handleUpdateTicketPrice}
-          handleDiscountTicket={handleDiscountTicket}
-          newTicketOpen={newTicketOpen}
-          stationBays={stationBays}
-          stationWashers={stationWashers}
-          activeStation={activeStation}
-          newTicketInitialPlate={newTicketInitialPlate}
-          setNewTicketOpen={setNewTicketOpen}
-          setNewTicketInitialPlate={setNewTicketInitialPlate}
-          scannerOpen={scannerOpen}
-          stationTickets={stationTickets}
-          stationId={stationId}
-          setScannerOpen={setScannerOpen}
-          auditTicket={auditTicket}
-          setAuditTicketId={setAuditTicketId}
-          toast={toast}
-          setToast={setToast}
-        />
-      }
-    >
-      <OwnerPageRenderer
+    return (
+      <OwnerShell
         db={db}
-        currentUser={currentUser}
+        currentUser={sessionUser!}
         appActions={appActions}
         permissions={permissions}
         fireToast={fireToast}
@@ -751,10 +664,8 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         setActiveTab={setActiveTab}
         stationId={stationId}
         activeStation={activeStation}
-        screenLoading={screenLoading}
-        screenError={screenError}
-        screenEmpty={screenEmpty}
-        retryScreen={retryScreen}
+        idbHydrated={idbHydrated}
+        databaseQuery={databaseQuery}
         stationBays={stationBays}
         stationTickets={stationTickets}
         stationWashers={stationWashers}
@@ -780,9 +691,36 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         setTicketQuery={setTicketQuery}
         setTicketRefreshKey={setTicketRefreshKey}
         receiptTicket={receiptTicket}
-        setNewTicketOpen={setNewTicketOpen}
-        setAuditTicketId={setAuditTicketId}
+        theme={theme}
         setSelectedStationId={setSelectedStationId}
+        handleLogout={handleLogout}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        setScannerOpen={setScannerOpen}
+        notifications={notifications}
+        notificationsOpen={notificationsOpen}
+        setNotificationsOpen={setNotificationsOpen}
+        offlineSync={offlineSync}
+        setNewTicketOpen={setNewTicketOpen}
+        handleCompleteTask={handleCompleteTask}
+        cashPlan={cashPlan}
+        setCashPlan={setCashPlan}
+        handleConfirmCashSubscription={handleConfirmCashSubscription}
+        handleCreateTicket={handleCreateTicket}
+        handleStartScannedTicket={handleStartScannedTicket}
+        handleCompleteScannedTicket={handleCompleteScannedTicket}
+        handleMarkTicketPaid={handleMarkTicketPaid}
+        handleCancelTicket={handleCancelTicket}
+        handleUpdateTicketPrice={handleUpdateTicketPrice}
+        handleDiscountTicket={handleDiscountTicket}
+        newTicketOpen={newTicketOpen}
+        newTicketInitialPlate={newTicketInitialPlate}
+        setNewTicketInitialPlate={setNewTicketInitialPlate}
+        scannerOpen={scannerOpen}
+        auditTicket={auditTicket}
+        setAuditTicketId={setAuditTicketId}
+        toast={toast}
+        setToast={setToast}
         handleOpenCash={handleOpenCash}
         handleCloseCash={handleCloseCash}
         handleAddExpense={handleAddExpense}
@@ -807,7 +745,6 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         handleAdvanceBayStatus={handleAdvanceBayStatus}
         handleAssignTicketToBay={handleAssignTicketToBay}
         handleDeleteTicket={handleDeleteTicket}
-        handleMarkTicketPaid={handleMarkTicketPaid}
         handleUpdateTicketStatus={handleUpdateTicketStatus}
         handleAddBay={handleAddBay}
         handleDeleteBay={handleDeleteBay}
@@ -831,8 +768,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         handleReplySupportTicket={handleReplySupportTicket}
         openCashConfirmation={openCashConfirmation}
       />
-    </OwnerLayout>
-  );
+    );
   }
 
   const renderOnboardingFallback = () => (
