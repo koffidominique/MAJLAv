@@ -38,6 +38,7 @@ import { type SuperAdminTab } from './components/SuperAdminWorkspace';
 
 import { OwnerShell } from './components/OwnerShell';
 import { WebmasterShell } from './components/WebmasterShell';
+import { ChristmasSnowfall } from './components/ChristmasSnowfall';
 import {
   AuthFallback,
   EmailVerificationFallback,
@@ -87,6 +88,7 @@ export default function App(props: { initialAuthError?: string | null }) {
   return (
     <AppStoreProvider initialUserId={initialUserId}>
       <AppRouterProvider>
+        <ChristmasSnowfall />
         <AppContent {...props} />
       </AppRouterProvider>
     </AppStoreProvider>

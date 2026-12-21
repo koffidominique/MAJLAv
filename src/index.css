@@ -609,3 +609,47 @@ html.dark .sidebar-obsidian select {
   color: #ffffff;
 }
 
+
+/*
+ * Christmas snowfall: purely decorative and non-interactive. The component is
+ * rendered only during Dec 1–26, 2026, in each visitor's local time.
+ */
+.christmas-snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.christmas-snowflake {
+  position: absolute;
+  display: block;
+  color: rgba(255, 255, 255, 0.94);
+  line-height: 1;
+  text-shadow: 0 1px 8px rgba(56, 189, 248, 0.7);
+  will-change: transform;
+  animation-name: christmas-snowfall-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes christmas-snowfall-drift {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 48vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-10px, 110vh, 0) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-snowflake {
+    animation: none;
+    will-change: auto;
+  }
+}
