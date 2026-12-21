@@ -6,6 +6,7 @@ import {
   prepareAuthCallback,
   sanitizeAuthRoute,
 } from '../src/lib/authCallback.ts';
+import { mapSupabaseAuthError } from '../src/lib/authErrors.ts';
 import {
   getAuthRoute,
   getLegalSection,
@@ -89,4 +90,36 @@ test('routeGuards: enforces auth, webmaster, onboarding, and plan restrictions',
     getRouteGuard({ name: 'app', path: '/app/fleets', tab: 'fleets' }, makeUser({ plan: 'pro' }), 1),
     null
   );
+});
+
+test('mapSupabaseAuthError translates known auth errors to French', () => {
+  assert.equal(
+    mapSupabaseAuthError('For security purposes, you can only request this after 60 seconds.'),
+    'Trop de demandes répétées. Patientez une minute puis réessayez.'
+  );
+  assert.equal(
+    mapSupabaseAuthError('New password should be different from the old password.'),
+    'Le nouveau mot de passe doit être différent de l’ancien.'
+  );
+  assert.equal(
+    mapSupabaseAuthError('Invalid login credentials'),
+    'E-mail ou mot de passe incorrect.'
+  );
+  assert.equal(
+    mapSupabaseAuthError('User already registered'),
+    'Un compte existe déjà avec cette adresse e-mail.'
+  );
+  assert.equal(
+    mapSupabaseAuthError('Invalid Refresh Token: Refresh Token Not Found'),
+    'Le lien de réinitialisation a expiré ou n’est plus valide. Demandez un nouveau lien.'
+  );
+  assert.equal(
+    mapSupabaseAuthError('Auth session missing!'),
+    'Le lien de réinitialisation a expiré ou n’est plus valide. Demandez un nouveau lien.'
+  );
+});
+
+test('mapSupabaseAuthError passes unknown messages through unchanged', () => {
+  assert.equal(mapSupabaseAuthError('Some brand new Supabase message'), 'Some brand new Supabase message');
+  assert.equal(mapSupabaseAuthError(''), '');
 });
