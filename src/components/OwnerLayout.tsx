@@ -1,0 +1,232 @@
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { Menu, ScanLine, Plus, WifiOff } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { AppTheme } from '../store/app/types';
+import type { UserAccount, PlanDefinition, Station, Bay, WashTicket, DailyTask } from '../types';
+import type { AppNotification } from '../lib/p2';
+import type { OwnerTab } from '../router';
+import type { useDatabaseSyncBridge } from '../hooks/useDatabaseSyncBridge';
+import { NotificationsDrawer } from './NotificationsDrawer';
+import { OfflineSyncPanel } from './OfflineSyncPanel';
+import { PWAInstallButton } from './PWAInstallButton';
+import { TrialCountdownBar } from './TrialCountdownBar';
+import { UrgentTasksStack } from './UrgentTasksStack';
+import { MobileBottomNav } from './MobileBottomNav';
+import { MOTION_SPRING } from './MotionPrimitives';
+import { OWNER_NAV_ITEMS, OwnerNavigation } from './OwnerNavigation';
+
+type OfflineSync = ReturnType<typeof useDatabaseSyncBridge>['offlineSync'];
+
+export interface OwnerLayoutProps {
+  theme: AppTheme;
+  plan: PlanDefinition;
+  userStations: Station[];
+  stationId: string;
+  setSelectedStationId: (id: string) => void;
+  activeTab: OwnerTab;
+  setActiveTab: (tab: OwnerTab) => void;
+  currentUser: UserAccount;
+  handleLogout: () => void;
+  mobileMenuOpen: boolean;
+  setMobileMenuOpen: (open: boolean) => void;
+  activeStation: Station | null;
+  setScannerOpen: (open: boolean) => void;
+  notifications: AppNotification[];
+  notificationsOpen: boolean;
+  setNotificationsOpen: (open: boolean) => void;
+  offlineSync: OfflineSync;
+  setNewTicketOpen: (open: boolean) => void;
+  nowMs: number;
+  stationTasks: DailyTask[];
+  stationBays: Bay[];
+  stationTickets: WashTicket[];
+  handleCompleteTask: (id: string) => void;
+  children: ReactNode;
+  overlays: ReactNode;
+}
+
+export function OwnerLayout({
+  theme,
+  plan,
+  userStations,
+  stationId,
+  setSelectedStationId,
+  activeTab,
+  setActiveTab,
+  currentUser,
+  handleLogout,
+  mobileMenuOpen,
+  setMobileMenuOpen,
+  activeStation,
+  setScannerOpen,
+  notifications,
+  notificationsOpen,
+  setNotificationsOpen,
+  offlineSync,
+  setNewTicketOpen,
+  nowMs,
+  stationTasks,
+  stationBays,
+  stationTickets,
+  handleCompleteTask,
+  children,
+  overlays,
+}: OwnerLayoutProps) {
+  const navItems = OWNER_NAV_ITEMS;
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen canvas-futuristic flex text-slate-900" data-theme={theme}>
+        {/* Desktop Obsidian Sidebar */}
+        <OwnerNavigation
+          variant="desktop"
+          plan={plan}
+          userStations={userStations}
+          stationId={stationId}
+          setSelectedStationId={setSelectedStationId}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          currentUser={currentUser}
+          handleLogout={handleLogout}
+          setMobileMenuOpen={setMobileMenuOpen}
+        />
+
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 lg:hidden flex"
+          >
+            <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <OwnerNavigation
+            variant="mobile"
+            plan={plan}
+            userStations={userStations}
+            stationId={stationId}
+            setSelectedStationId={setSelectedStationId}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            currentUser={currentUser}
+            handleLogout={handleLogout}
+            setMobileMenuOpen={setMobileMenuOpen}
+          />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Compact Glass Top Bar */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 py-2.5 sm:py-3.5 pt-safe surface-glass no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden rounded-xl p-2 text-slate-600 hover:bg-slate-100 min-h-[40px] min-w-[40px] inline-flex items-center justify-center"
+              aria-label="Menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <p className="hidden sm:block text-[11px] font-medium text-slate-500 truncate leading-none">
+                {activeStation?.name ?? 'LavePro CI'}
+              </p>
+              <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
+                {navItems.find((n) => n.id === activeTab)?.label}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="Scanner une plaque ou un QR ticket"
+              title="Scanner plaque / QR"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-50"
+            >
+              <ScanLine className="h-5 w-5" />
+            </button>
+            <NotificationsDrawer
+              notifications={notifications}
+              onOpenTab={(tab) => setActiveTab(tab as OwnerTab)}
+              open={notificationsOpen}
+              onOpenChange={setNotificationsOpen}
+              userId={currentUser?.id}
+              stationId={activeStation?.id}
+            />
+            <PWAInstallButton variant="header" compact />
+            <OfflineSyncPanel
+              isOnline={offlineSync.isOnline}
+              pendingCount={offlineSync.pendingCount}
+              recentItems={offlineSync.recentItems}
+              syncing={offlineSync.syncing}
+              lastSyncedAt={offlineSync.lastSyncedAt}
+              lastSavedAt={offlineSync.lastSavedAt}
+              storageEngine={offlineSync.storageEngine}
+              isPersistent={offlineSync.isPersistent}
+              onSyncNow={() => void offlineSync.syncNow(false)}
+              onRetryItem={(id) => void offlineSync.retryItem(id)}
+              onRetryAllFailed={() => void offlineSync.retryAllFailed()}
+              onDiscardItem={(id) => void offlineSync.discardItem(id)}
+            />
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03, y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              transition={MOTION_SPRING}
+              onClick={() => setNewTicketOpen(true)}
+              className="btn-primary-elevated inline-flex items-center gap-1.5 rounded-xl px-3 sm:px-4 py-2 min-h-[38px] text-xs font-bold text-white whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Ticket rapide</span>
+              <span className="sm:hidden">Ticket</span>
+            </motion.button>
+          </div>
+        </header>
+
+        {/* Compact offline station warning bar */}
+        {!offlineSync.isOnline && (
+          <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm no-print">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span>Hors ligne — vos données sont enregistrées localement dans IndexedDB.</span>
+          </div>
+        )}
+
+        {/* Live 5-day trial countdown bar */}
+        {currentUser.plan === 'free_trial' && (
+          <TrialCountdownBar
+            trialEndsAt={currentUser.trialEndsAt}
+            nowMs={nowMs}
+            onUpgrade={() => setActiveTab('subscription')}
+          />
+        )}
+
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-8 max-w-7xl w-full mx-auto">
+          {children}
+        </main>
+      </div>
+
+      {activeStation && (
+        <UrgentTasksStack
+          tasks={stationTasks}
+          bays={stationBays}
+          tickets={stationTickets}
+          nowMs={nowMs}
+          onCompleteTask={handleCompleteTask}
+          onGoToBays={() => setActiveTab('bays')}
+        />
+      )}
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+      />
+
+        {overlays}
+    </div>
+    </MotionConfig>
+  );
+}
