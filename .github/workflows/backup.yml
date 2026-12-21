@@ -122,9 +122,14 @@ jobs:
           pg_restore --no-owner --no-acl --dbname=restore_test restore.dump > restore.log 2>&1
           rc=$?
           set -e
-          echo "pg_restore exit=$rc (erreurs connues rôles/extensions Supabase tolérées) :"
-          grep -E 'error|FATAL' restore.log | head -n 40 || true
-          test -s restore.log
+          echo "pg_restore exit=$rc (les erreurs de rôles/extensions propres à Supabase seront contrôlées par les assertions SQL) :"
+          if [ -s restore.log ]; then
+            grep -Ei 'error|fatal|warning' restore.log | head -n 40 || true
+          else
+            echo "pg_restore n'a retourné aucun message : restauration sans erreur signalée."
+          fi
+          # Ne pas tester la taille du journal : pg_restore est silencieux en cas de succès.
+          # Les assertions SQL de l'étape suivante valident réellement le contenu restauré.
 
       - name: Vérifier le schéma et les données restaurés (assertions)
         env:
@@ -144,7 +149,7 @@ jobs:
              where ns.nspname = 'public' and c.relkind = 'r'
                and c.relname not like 'pg_%' and not c.relrowsecurity;
             if n <> 0 then
-              raise exception 'RLS absent sur %s tables restaurées', n;
+              raise exception 'RLS absent sur % tables restaurées', n;
             end if;
           end $$;
           -- 2) Toutes les vues publiques sont security_invoker.
@@ -171,7 +176,7 @@ jobs:
                  join pg_namespace ns on ns.oid = p.pronamespace
                 where ns.nspname = 'public' and p.proname = v.name);
             if missing <> 0 then
-              raise exception '%s RPC critiques manquantes après restauration', missing;
+              raise exception '% RPC critiques manquantes après restauration', missing;
             end if;
           end $$;
           -- 4) Les données métier et l'authentification sont restaurées.
@@ -234,14 +239,14 @@ jobs:
              where ns.nspname = 'public' and c.relkind = 'r'
                and c.relname not like 'pg_%' and not c.relrowsecurity;
             if n <> 0 then
-              raise exception 'RLS perdu après rejeu sur %s tables', n;
+              raise exception 'RLS perdu après rejeu sur % tables', n;
             end if;
             select count(*) into n from pg_class c
               join pg_namespace ns on ns.oid = c.relnamespace
              where ns.nspname = 'public' and c.relkind = 'r'
                and c.relname not like 'pg_%';
             if n < 33 then
-              raise exception 'tables publiques = %s après rejeu (attendu >= 33)', n;
+              raise exception 'tables publiques = % après rejeu (attendu >= 33)', n;
             end if;
             raise notice 'invariants OK après rejeu de la chaîne de migrations';
           end $$;
