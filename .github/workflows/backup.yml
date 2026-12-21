@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: supabase-backup
@@ -55,3 +56,193 @@ jobs:
             erplavauto-backup.dump.enc.sha256
           if-no-files-found: error
           retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Test de restauration réel (Phase 4) : le dump chiffré du run est restauré
+  # dans un PostgreSQL 17 éphémère, puis (1) le schéma et les données sont
+  # vérifiés par assertions SQL et (2) toute la chaîne de migrations du dépôt
+  # (supabase/migrations/) est rejetée par-dessus pour prouver son caractère
+  # idempotent. Les rôles/extensions Supabase absents d'un PostgreSQL vanilla
+  # produisent des erreurs pg_restore connues et tolérées : les assertions
+  # ci-dessous font foi.
+  # ---------------------------------------------------------------------------
+  restore-test:
+    needs: backup
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restore_test
+          POSTGRES_DB: restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Vérifier le dépôt (chaîne de migrations)
+        uses: actions/checkout@v4
+
+      - name: Installer le client PostgreSQL et OpenSSL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client openssl
+
+      - name: Télécharger l'artefact de sauvegarde de ce run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "${{ github.run_id }}" \
+            --repo "${{ github.repository }}" \
+            --name "erplavauto-backup-${{ github.run_id }}" \
+            --dir backup
+
+      - name: Restaurer le dump dans le PostgreSQL éphémère
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: restore_test
+          PGDATABASE: restore_test
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_PASSPHRASE"
+          (cd backup && sha256sum -c erplavauto-backup.dump.enc.sha256)
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -pass env:BACKUP_PASSPHRASE \
+            -in backup/erplavauto-backup.dump.enc -out restore.dump
+          set +e
+          pg_restore --no-owner --no-acl --dbname=restore_test restore.dump > restore.log 2>&1
+          rc=$?
+          set -e
+          echo "pg_restore exit=$rc (erreurs connues rôles/extensions Supabase tolérées) :"
+          grep -E 'error|FATAL' restore.log | head -n 40 || true
+          test -s restore.log
+
+      - name: Vérifier le schéma et les données restaurés (assertions)
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: restore_test
+          PGDATABASE: restore_test
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          \set QUIET on
+          -- 1) Toutes les tables publiques ont la RLS activée.
+          do $$ declare n int; begin
+            select count(*) into n from pg_class c
+              join pg_namespace ns on ns.oid = c.relnamespace
+             where ns.nspname = 'public' and c.relkind = 'r'
+               and c.relname not like 'pg_%' and not c.relrowsecurity;
+            if n <> 0 then
+              raise exception 'RLS absent sur %s tables restaurées', n;
+            end if;
+          end $$;
+          -- 2) Toutes les vues publiques sont security_invoker.
+          do $$ declare total int; invoker int; begin
+            select count(*) into total from pg_class c
+              join pg_namespace ns on ns.oid = c.relnamespace
+             where ns.nspname = 'public' and c.relkind = 'v';
+            select count(*) into invoker from pg_class c
+              join pg_namespace ns on ns.oid = c.relnamespace
+             where ns.nspname = 'public' and c.relkind = 'v'
+               and coalesce(c.reloptions::text,'') like '%security_invoker=true%';
+            if total <> invoker then
+              raise exception 'vues non-security_invoker : %/%', total - invoker, total;
+            end if;
+          end $$;
+          -- 3) Les RPC critiques existent.
+          do $$ declare missing int; begin
+            select count(*) into missing
+              from (values ('pay_wash_ticket'), ('close_cash_session'),
+                           ('complete_onboarding'), ('is_super_admin'),
+                           ('get_station_dashboard_metrics')) as v(name)
+             where not exists (
+               select 1 from pg_proc p
+                 join pg_namespace ns on ns.oid = p.pronamespace
+                where ns.nspname = 'public' and p.proname = v.name);
+            if missing <> 0 then
+              raise exception '%s RPC critiques manquantes après restauration', missing;
+            end if;
+          end $$;
+          -- 4) Les données métier et l'authentification sont restaurées.
+          do $$ declare s int; t int; u int; begin
+            select count(*) into s from public.stations;
+            select count(*) into t from public.wash_tickets;
+            select count(*) into u from auth.users;
+            if s = 0 then raise exception 'aucune station restaurée'; end if;
+            if t = 0 then raise exception 'aucun ticket restauré'; end if;
+            if u = 0 then raise exception 'aucun utilisateur auth restauré'; end if;
+            raise notice 'restauration OK : % stations, % tickets, % utilisateurs', s, t, u;
+          end $$;
+          SQL
+
+      - name: Rejouer toute la chaîne de migrations du dépôt (idempotence)
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: restore_test
+          PGDATABASE: restore_test
+        run: |
+          set -euo pipefail
+          # Fichiers legacy racine exclus : restauration de référence uniquement
+          # (docs/MIGRATIONS.md §1). pg_cron indisponible sur PostgreSQL vanilla :
+          # ces deux fichiers sont les seuls tolérés en échec.
+          allowlist="20261219184543_p2_pg_cron_extension.sql 20261219184555_p2_pg_cron_jobs.sql"
+          failed=""
+          for f in supabase/migrations/*.sql; do
+            base="$(basename "$f")"
+            if ! psql -v ON_ERROR_STOP=1 -q -f "$f" > "replay-$base.log" 2>&1; then
+              if echo " $allowlist " | grep -q " $base "; then
+                echo "TOLÉRÉ (pg_cron vanilla) : $base"
+              else
+                failed="$failed $base"
+                echo "ÉCHEC DE REJEU : $base"
+                tail -n 15 "replay-$base.log"
+              fi
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Migrations non idempotentes :$failed"
+            exit 1
+          fi
+          echo "Toute la chaîne supabase/migrations/ a été rejetée avec succès."
+
+      - name: Re-vérifier les invariants après rejeu
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: restore_test
+          PGDATABASE: restore_test
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          do $$ declare n int; begin
+            select count(*) into n from pg_class c
+              join pg_namespace ns on ns.oid = c.relnamespace
+             where ns.nspname = 'public' and c.relkind = 'r'
+               and c.relname not like 'pg_%' and not c.relrowsecurity;
+            if n <> 0 then
+              raise exception 'RLS perdu après rejeu sur %s tables', n;
+            end if;
+            select count(*) into n from pg_class c
+              join pg_namespace ns on ns.oid = c.relnamespace
+             where ns.nspname = 'public' and c.relkind = 'r'
+               and c.relname not like 'pg_%';
+            if n < 33 then
+              raise exception 'tables publiques = %s après rejeu (attendu >= 33)', n;
+            end if;
+            raise notice 'invariants OK après rejeu de la chaîne de migrations';
+          end $$;
+          SQL

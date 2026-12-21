@@ -22,6 +22,7 @@ jobs:
             npm install --no-audit --no-fund
           fi
       - run: npm run lint
+      - run: npm run test:migrations
       - run: npm run test:p1
       - run: npm run test:edge
       - run: npm run test:cash
@@ -34,8 +35,30 @@ jobs:
       - run: npm run test:fleet
       - run: npm run test:mapper
       - run: npm run test:routing
+      - run: npm run test:pwa
       - run: npm run test:cash:postgres
       - run: npm run test:financial:postgres
       - run: bash scripts/check-edge-functions.sh
       - run: npm run build
       - run: git diff --check
+
+  # Tests E2E (Phase 4) : parcours réels sur le build de production avec
+  # Supabase intercepté au niveau réseau (e2e/supabase-mock.ts).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Install Chromium Playwright
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
