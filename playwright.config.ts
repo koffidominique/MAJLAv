@@ -13,6 +13,12 @@ import { defineConfig } from '@playwright/test';
  */
 const executablePath = process.env.E2E_EXECUTABLE_PATH;
 const libraryPath = process.env.E2E_LD_LIBRARY_PATH;
+/**
+ * Cible distante (staging/preview) : E2E_BASE_URL=https://… npm run test:e2e
+ * saute le webServer local et exécute les mêmes parcours contre la cible —
+ * les interceptions Supabase restent valables quelle que soit l'origine.
+ */
+const remoteBaseUrl = process.env.E2E_BASE_URL;
 
 export default defineConfig({
   testDir: './e2e',
@@ -23,7 +29,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: remoteBaseUrl ?? 'http://localhost:4173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...(executablePath
@@ -39,15 +45,19 @@ export default defineConfig({
         }
       : {}),
   },
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: true,
-    timeout: 240_000,
-    env: {
-      // Cible interceptée par e2e/supabase-mock.ts — aucune sortie réseau réelle.
-      VITE_SUPABASE_URL: 'https://mock.supabase.co',
-      VITE_SUPABASE_ANON_KEY: 'e2e-anon-key',
-    },
-  },
+  ...(remoteBaseUrl
+    ? {}
+    : {
+        webServer: {
+          command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+          url: 'http://localhost:4173',
+          reuseExistingServer: true,
+          timeout: 240_000,
+          env: {
+            // Cible interceptée par e2e/supabase-mock.ts — aucune sortie réseau réelle.
+            VITE_SUPABASE_URL: 'https://mock.supabase.co',
+            VITE_SUPABASE_ANON_KEY: 'e2e-anon-key',
+          },
+        },
+      }),
 });
