@@ -92,16 +92,21 @@ l'annulation. Conséquence : buckets privés en deny-all total (aucun accès
 client possible), sans erreur visible. **La checklist §4 aurait détecté le
 drift le jour de l'application.**
 
-**Statut de la correction (2026-12-20)** : le fichier
-`20261220100000_p0_storage_rls_reapply.sql` rejoue le contenu d'origine
-(idempotent). **Il ne peut PAS être appliqué via le connecteur API** : celui-ci
-s'exécute en rôle `postgres`, ni propriétaire ni membre de
-`supabase_storage_admin` (propriétaire de `storage.objects`) — `create policy`
-échoue en « must be owner of table objects » (cause exacte de l'incident
-initial). Application à faire une fois via le dashboard Supabase
-(SQL editor privilégié ou Storage > Policies), puis rejouer la checklist §4
-(probes storage : 8 policies + 2 fonctions). En attendant, les buckets restent
-en deny-all : **sécurisé**, et l'application n'utilise pas encore le Storage.
+**Statut de la correction (2026-12-21)** : le rejeu
+`20261220100000_p0_storage_rls_reapply.sql` est enregistré sur `erplavauto`
+(version distante `20261221161002`). Les 8 policies `p2_*` (4 `SELECT`, 4
+`ALL`) et les 2 fonctions helpers sont vérifiées dans la base. La RLS était
+déjà active : l'instruction inconditionnelle `alter table … enable row level
+security` a renvoyé `must be owner of table objects` sous `postgres`, mais les
+`create policy` et `drop policy` ont réussi séparément. Le rejeu distant a donc
+conservé la RLS existante sans réexécuter cet `ALTER`.
+
+Le `REVOKE` des privilèges de table `anon` accordés par
+`supabase_storage_admin` reste réservé au propriétaire : le connecteur ne peut
+pas révoquer au nom de ce rôle (`grantor must be current user`). Les quatre
+buckets restent privés ; aucune policy ne cible `anon` ou `PUBLIC`, et une
+sonde `set role anon` a confirmé qu'aucun objet n'est lisible. Voir
+`docs/STORAGE_POLICIES_DASHBOARD.md` pour le `REVOKE` et les vérifications.
 
 ## 6. Carte fichier ↔ historique live (2026-12-20)
 
@@ -132,6 +137,7 @@ du nom de fichier** (délai ou découpage) :
 | `20261219235900_owner_superadmin_cash_chat` | 20261220071124 |
 | `20261220000100_p0_financial_integrity_and_rls` | 20261221024415 → 024740 (`_part1`…`_part4`, découpage 4×) |
 | `20261220000200_p1_phase1_block_direct_payment` | 20261221024831 (nom sans horodatage) |
+| `20261220100000_p0_storage_rls_reapply` | 20261221161002 (nom complet du fichier) |
 
 Les autres fichiers : version live = horodatage du fichier, nom = slug.
 
