@@ -154,15 +154,13 @@ export function LandingFallback({ toast, setToast }: ToastDeps) {
 
 type AuthScreenHandlers = Pick<
   ReturnType<typeof useAuthActions>,
-  'handleLogin' | 'handleQuickLogin' | 'handleRegister' | 'handleForgotPassword' | 'handleResendVerification'
+  'handleLogin' | 'handleRegister' | 'handleForgotPassword' | 'handleResendVerification'
 >;
 
 export function AuthFallback({
-  db,
   initialMode,
   initialAuthError,
   handleLogin,
-  handleQuickLogin,
   handleRegister,
   handleForgotPassword,
   handleResendVerification,
@@ -170,22 +168,18 @@ export function AuthFallback({
   setToast,
 }: ToastDeps &
   AuthScreenHandlers & {
-    db: ERPDatabase;
     initialMode: 'login' | 'register';
     initialAuthError: string | null;
   }) {
   return (
     <FallbackFrame toast={toast} setToast={setToast}>
       <AuthScreen
-        users={db.users}
         initialMode={initialMode}
         initialError={initialAuthError}
         onLogin={handleLogin}
-        onQuickLogin={handleQuickLogin}
         onRegister={handleRegister}
         onForgotPassword={handleForgotPassword}
         onResendVerification={handleResendVerification}
-        allowDemo={import.meta.env.DEV && !isSupabaseConfigured}
       />
     </FallbackFrame>
   );

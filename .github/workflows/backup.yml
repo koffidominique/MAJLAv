@@ -21,25 +21,210 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Installer PostgreSQL client et OpenSSL
+      - name: Installer PostgreSQL client 17 et OpenSSL
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y postgresql-client openssl
-      - name: Créer le dump et le chiffrer
+          sudo apt-get install -y curl ca-certificates gnupg openssl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Résoudre la connexion IPv4 Supabase, créer le dump et le chiffrer
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_DB_URL"
-          test -n "$BACKUP_PASSPHRASE"
+          test -n "${SUPABASE_DB_URL:-}" || { echo "::error::Secret SUPABASE_DB_URL manquant ou vide."; exit 1; }
+          test -n "${BACKUP_PASSPHRASE:-}" || { echo "::error::Secret BACKUP_PASSPHRASE manquant ou vide."; exit 1; }
+
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
-          pg_dump --dbname="$SUPABASE_DB_URL" --format=custom --file="$work/erplavauto.dump"
+
+          # Résout proprement la cible PostgreSQL IPv4 (compatible runners GitHub Actions sans IPv6)
+          # et passe les identifiants via variables libpq (PG*) sans exposer le mot de passe.
+          python3 - "$work" <<'PY'
+          import os, re, socket, subprocess, sys, urllib.parse
+
+          work = sys.argv[1]
+          raw = os.environ["SUPABASE_DB_URL"].strip()
+          if not raw.startswith(("postgres://", "postgresql://")):
+              print("::error::SUPABASE_DB_URL doit commencer par postgresql:// ou postgres://")
+              sys.exit(1)
+
+          scheme, rest = raw.split("://", 1)
+          # Sépare authority et path/query
+          slash_idx = rest.find("/")
+          q_idx = rest.find("?")
+          cut_candidates = [i for i in (slash_idx, q_idx) if i != -1]
+          cut = min(cut_candidates) if cut_candidates else len(rest)
+          authority = rest[:cut]
+          tail = rest[cut:]
+
+          # rsplit('@', 1) tolère un '@' non encodé dans le mot de passe
+          if "@" not in authority:
+              print("::error::SUPABASE_DB_URL invalide : identifiants ou hôte manquants.")
+              sys.exit(1)
+          userinfo, hostport = authority.rsplit("@", 1)
+          if ":" in userinfo:
+              raw_user, raw_pass = userinfo.split(":", 1)
+          else:
+              raw_user, raw_pass = userinfo, ""
+
+          user = urllib.parse.unquote(raw_user)
+          password = urllib.parse.unquote(raw_pass)
+
+          # Support IPv6 entre crochets [host]:port ou host:port
+          if hostport.startswith("["):
+              end_bracket = hostport.find("]")
+              host = hostport[1:end_bracket]
+              port_str = hostport[end_bracket + 1:].lstrip(":")
+          elif ":" in hostport:
+              host, port_str = hostport.rsplit(":", 1)
+          else:
+              host, port_str = hostport, "5432"
+
+          port = int(port_str) if port_str.isdigit() else 5432
+          path_part, _, query_part = tail.partition("?")
+          dbname = urllib.parse.unquote(path_part.lstrip("/")) or "postgres"
+
+          if not host:
+              print("::error::SUPABASE_DB_URL invalide : hôte manquant.")
+              sys.exit(1)
+
+          # Masque explicitement le mot de passe dans les logs GitHub Actions
+          if password:
+              for line in password.splitlines():
+                  if line:
+                      print(f"::add-mask::{line}", flush=True)
+
+          # Transaction pooler (6543) incompatible avec pg_dump -> bascule auto vers Session pooler (5432)
+          if port == 6543:
+              print("::notice::Port 6543 détecté (Transaction pooler) — bascule automatique vers le port 5432 (Session pooler).")
+              port = 5432
+
+          def has_ipv4(h, p):
+              try:
+                  return bool(socket.getaddrinfo(h, p, socket.AF_INET, socket.SOCK_STREAM))
+              except socket.gaierror:
+                  return False
+
+          def test_conn(h, p, u):
+              env = os.environ.copy()
+              env.update({
+                  "PGHOST": h,
+                  "PGPORT": str(p),
+                  "PGUSER": u,
+                  "PGPASSWORD": password,
+                  "PGDATABASE": dbname,
+                  "PGSSLMODE": "require",
+                  "PGCONNECT_TIMEOUT": "8",
+              })
+              res = subprocess.run(
+                  ["psql", "-Atqc", "select 1"],
+                  env=env,
+                  capture_output=True,
+                  text=True,
+              )
+              return res.returncode == 0, (res.stderr or "").strip()
+
+          selected = None
+
+          if has_ipv4(host, port):
+              ok, err = test_conn(host, port, user)
+              if ok:
+                  selected = (host, port, user)
+              else:
+                  print(f"::error::Échec de connexion à {host}:{port} : {err.splitlines()[0] if err else 'erreur inconnue'}")
+                  sys.exit(1)
+          else:
+              # Hôte IPv6 uniquement (ex: db.<ref>.supabase.co) -> bascule auto vers Session pooler IPv4 Supabase
+              m = re.match(r"^db\.([a-z0-9]+)\.supabase\.(co|in)$", host, re.IGNORECASE)
+              if not m:
+                  print(f"::error::Aucun enregistrement IPv4 pour '{host}'. Les runners GitHub Actions ne supportent pas IPv6. Utilisez l'URI Session pooler (port 5432) de Supabase.")
+                  sys.exit(1)
+
+              ref = m.group(1)
+              pooler_user = user if "." in user else f"{user}.{ref}"
+              regions = [
+                  "eu-west-3",
+                  "eu-central-1",
+                  "eu-west-1",
+                  "eu-west-2",
+                  "eu-central-2",
+                  "eu-north-1",
+                  "us-east-1",
+                  "us-east-2",
+                  "us-west-1",
+                  "us-west-2",
+                  "ap-southeast-1",
+                  "ap-southeast-2",
+                  "ap-northeast-1",
+                  "ap-northeast-2",
+                  "ap-south-1",
+                  "sa-east-1",
+                  "ca-central-1",
+              ]
+              print(f"::notice::{host} est IPv6 uniquement — recherche automatique du Session pooler IPv4 Supabase (utilisateur {pooler_user})…")
+              last_err = ""
+              for region in regions:
+                  for cluster in ("aws-0", "aws-1"):
+                      cand_host = f"{cluster}-{region}.pooler.supabase.com"
+                      if not has_ipv4(cand_host, 5432):
+                          continue
+                      ok, err = test_conn(cand_host, 5432, pooler_user)
+                      if ok:
+                          selected = (cand_host, 5432, pooler_user)
+                          print(f"Session pooler IPv4 détecté : {cand_host}:5432")
+                          break
+                      last_err = err
+                      low = err.lower()
+                      if "password authentication failed" in low or "authentication failed" in low:
+                          print(f"::error::Hôte Session pooler trouvé ({cand_host}:5432) mais mot de passe refusé pour '{pooler_user}'. Vérifiez le mot de passe dans SUPABASE_DB_URL.")
+                          sys.exit(1)
+                  if selected:
+                      break
+
+              if not selected:
+                  detail = last_err.splitlines()[0] if last_err else "aucun cluster pooler n'a répondu"
+                  print(f"::error::Impossible de trouver automatiquement le Session pooler IPv4 pour '{host}' ({detail}). Mettez à jour le secret SUPABASE_DB_URL avec l'URI exacte 'Session pooler' (port 5432) depuis Supabase > Connect.")
+                  sys.exit(1)
+
+          sel_host, sel_port, sel_user = selected
+          # Exécute pg_dump directement via l'environnement libpq (sans exposer le mot de passe en CLI)
+          dump_env = os.environ.copy()
+          dump_env.update({
+              "PGHOST": sel_host,
+              "PGPORT": str(sel_port),
+              "PGUSER": sel_user,
+              "PGPASSWORD": password,
+              "PGDATABASE": dbname,
+              "PGSSLMODE": "require",
+              "PGCONNECT_TIMEOUT": "20",
+          })
+          dump_path = os.path.join(work, "erplavauto.dump")
+          proc = subprocess.run(
+              ["pg_dump", "--format=custom", "--no-sync", f"--file={dump_path}"],
+              env=dump_env,
+          )
+          if proc.returncode != 0:
+              print(f"::error::pg_dump a échoué (code {proc.returncode}) sur {sel_host}:{sel_port}.")
+              sys.exit(proc.returncode)
+          PY
+
+          test -s "$work/erplavauto.dump"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
             -pass env:BACKUP_PASSPHRASE \
             -in "$work/erplavauto.dump" -out "$work/erplavauto.dump.enc"
           test -s "$work/erplavauto.dump.enc"
+
           # Vérification immédiate : déchiffrement + lecture du catalogue pg_restore sans écrire en base.
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -pass env:BACKUP_PASSPHRASE \
@@ -48,6 +233,7 @@ jobs:
           test -s "$work/restore-catalog.txt"
           cp "$work/erplavauto.dump.enc" erplavauto-backup.dump.enc
           sha256sum erplavauto-backup.dump.enc > erplavauto-backup.dump.enc.sha256
+
       - uses: actions/upload-artifact@v4
         with:
           name: erplavauto-backup-${{ github.run_id }}
@@ -61,7 +247,7 @@ jobs:
   # Test de restauration réel (Phase 4) : le dump chiffré du run est restauré
   # dans un PostgreSQL 17 éphémère, puis (1) le schéma et les données sont
   # vérifiés par assertions SQL et (2) toute la chaîne de migrations du dépôt
-  # (supabase/migrations/) est rejetée par-dessus pour prouver son caractère
+  # (supabase/migrations/) est rejouée par-dessus pour prouver son caractère
   # idempotent. Les rôles/extensions Supabase absents d'un PostgreSQL vanilla
   # produisent des erreurs pg_restore connues et tolérées : les assertions
   # ci-dessous font foi.
@@ -88,20 +274,62 @@ jobs:
       - name: Vérifier le dépôt (chaîne de migrations)
         uses: actions/checkout@v4
 
-      - name: Installer le client PostgreSQL et OpenSSL
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client openssl
-
-      - name: Télécharger l'artefact de sauvegarde de ce run
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Installer PostgreSQL client 17 et OpenSSL
         run: |
           set -euo pipefail
-          gh run download "${{ github.run_id }}" \
-            --repo "${{ github.repository }}" \
-            --name "erplavauto-backup-${{ github.run_id }}" \
-            --dir backup
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates gnupg openssl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_restore --version
+
+      - name: Télécharger l'artefact de sauvegarde de ce run
+        uses: actions/download-artifact@v4
+        with:
+          name: erplavauto-backup-${{ github.run_id }}
+          path: backup
+
+      - name: Préparer les rôles et schémas Supabase minimaux
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: restore_test
+          PGDATABASE: restore_test
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare r text;
+          begin
+            foreach r in array array[
+              'anon',
+              'authenticated',
+              'service_role',
+              'authenticator',
+              'dashboard_user',
+              'pgbouncer',
+              'supabase_admin',
+              'supabase_auth_admin',
+              'supabase_storage_admin',
+              'supabase_realtime_admin',
+              'supabase_read_only_user'
+            ] loop
+              if not exists (select 1 from pg_roles where rolname = r) then
+                execute format('create role %I nologin', r);
+              end if;
+            end loop;
+          end $$;
+          create schema if not exists extensions;
+          create extension if not exists pgcrypto with schema extensions;
+          create extension if not exists "uuid-ossp" with schema extensions;
+          SQL
 
       - name: Restaurer le dump dans le PostgreSQL éphémère
         env:
@@ -115,21 +343,15 @@ jobs:
           set -euo pipefail
           test -n "$BACKUP_PASSPHRASE"
           (cd backup && sha256sum -c erplavauto-backup.dump.enc.sha256)
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -pass env:BACKUP_PASSPHRASE \
             -in backup/erplavauto-backup.dump.enc -out restore.dump
           set +e
           pg_restore --no-owner --no-acl --dbname=restore_test restore.dump > restore.log 2>&1
           rc=$?
           set -e
-          echo "pg_restore exit=$rc (les erreurs de rôles/extensions propres à Supabase seront contrôlées par les assertions SQL) :"
-          if [ -s restore.log ]; then
-            grep -Ei 'error|fatal|warning' restore.log | head -n 40 || true
-          else
-            echo "pg_restore n'a retourné aucun message : restauration sans erreur signalée."
-          fi
-          # Ne pas tester la taille du journal : pg_restore est silencieux en cas de succès.
-          # Les assertions SQL de l'étape suivante valident réellement le contenu restauré.
+          echo "pg_restore exit=$rc (erreurs connues extensions Supabase absentes tolérées) :"
+          grep -E 'error|FATAL' restore.log | head -n 40 || true
 
       - name: Vérifier le schéma et les données restaurés (assertions)
         env:
@@ -221,7 +443,7 @@ jobs:
             echo "Migrations non idempotentes :$failed"
             exit 1
           fi
-          echo "Toute la chaîne supabase/migrations/ a été rejetée avec succès."
+          echo "Toute la chaîne supabase/migrations/ a été rejouée avec succès."
 
       - name: Re-vérifier les invariants après rejeu
         env:

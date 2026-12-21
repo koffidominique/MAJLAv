@@ -4,14 +4,11 @@ import {
   Droplets,
   ArrowRight,
   Check,
-  Building2,
-  UserCheck,
-  Clock,
   AlertCircle,
   MailCheck,
   Database,
 } from 'lucide-react';
-import type { PlanId, UserAccount } from '../types';
+import type { PlanId } from '../types';
 import { HERO_STATION_IMAGE, PLAN_LIST } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -44,26 +41,20 @@ export interface AuthResult {
 }
 
 interface Props {
-  users: UserAccount[];
   initialMode?: 'login' | 'register';
   onLogin: (email: string, password: string) => Promise<AuthResult> | AuthResult;
-  onQuickLogin: (userId: string) => void;
   onRegister: (payload: RegisterPayload) => Promise<AuthResult> | AuthResult;
   onForgotPassword: (email: string) => Promise<AuthResult> | AuthResult;
   onResendVerification?: (email: string) => Promise<AuthResult> | AuthResult;
-  allowDemo?: boolean;
   initialError?: string | null;
 }
 
 export function AuthScreen({
-  users,
   initialMode = 'register',
   onLogin,
-  onQuickLogin,
   onRegister,
   onForgotPassword,
   onResendVerification,
-  allowDemo = false,
   initialError = null,
 }: Props) {
   const router = useOptionalAppRouter();
@@ -211,24 +202,6 @@ export function AuthScreen({
     }
   };
 
-  const demoAccounts = allowDemo
-    ? users
-        .filter((user) => user.role === 'owner')
-        .slice(0, 3)
-        .map((user, index) => ({
-          id: user.id,
-          label: PLAN_LIST.find((plan) => plan.id === user.plan)?.name ?? 'Compte démo',
-          detail: `${user.fullName} · ${user.email}`,
-          icon: [Building2, UserCheck, Clock][index] ?? Building2,
-          accent:
-            index === 0
-              ? 'text-sky-700 bg-sky-100/90'
-              : index === 1
-                ? 'text-emerald-700 bg-emerald-100/90'
-                : 'text-amber-700 bg-amber-100/90',
-        }))
-    : [];
-
   return (
     <div className="min-h-screen canvas-futuristic text-slate-900 flex flex-col">
       {/* Mobile-first Glass Header */}
@@ -251,11 +224,6 @@ export function AuthScreen({
           <a href="#/" className="hover:text-sky-700 transition-colors whitespace-nowrap">
             Vitrine
           </a>
-          {allowDemo && (
-            <button type="button" onClick={() => document.getElementById('acces-rapide')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-sky-700 transition-colors whitespace-nowrap">
-              Espaces démo
-            </button>
-          )}
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -471,54 +439,6 @@ export function AuthScreen({
             </div>
           </motion.div>
         </section>
-
-        {/* Quick access demo strip (development only) */}
-        {allowDemo && (
-        <motion.section
-          id="acces-rapide"
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.38, ease: MOTION_EASE }}
-          className="surface-elevated rounded-3xl p-5 sm:p-7"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-            <h2 className="font-display text-lg font-extrabold text-slate-900">
-              Tester immédiatement les espaces démo
-            </h2>
-            <span className="text-xs text-slate-500">Accès direct en 1 clic</span>
-          </div>
-          <StaggerGrid className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            {demoAccounts.map((acc) => {
-              const Icon = acc.icon;
-              return (
-                <StaggerItem key={acc.id}>
-                  <motion.button
-                    type="button"
-                    whileHover={{ y: -3, scale: 1.015 }}
-                    whileTap={{ scale: 0.975 }}
-                    transition={MOTION_SPRING}
-                    onClick={() => onQuickLogin(acc.id)}
-                    className="group w-full flex items-center gap-3.5 rounded-2xl surface-elevated surface-elevated-interactive p-4 text-left min-h-[72px]"
-                  >
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 ${acc.accent}`}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold text-slate-900 group-hover:text-sky-800 truncate">
-                        {acc.label}
-                      </div>
-                      <div className="text-xs text-slate-500 truncate">{acc.detail}</div>
-                    </div>
-                  </motion.button>
-                </StaggerItem>
-              );
-            })}
-          </StaggerGrid>
-        </motion.section>
-        )}
 
         {/* 3 Plans */}
         <section id="plans" className="space-y-5">

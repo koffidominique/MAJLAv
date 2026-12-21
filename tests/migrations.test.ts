@@ -96,3 +96,11 @@ test('la procédure canonique est documentée', () => {
   assert.match(doc, /p2_storage_rls/, 'docs/MIGRATIONS.md doit référencer lincident de drift storage');
   assert.match(doc, /create_migration/, 'docs/MIGRATIONS.md doit documenter loutil dapplication');
 });
+
+test('la migration de durcissement search_path place pg_temp en dernier', () => {
+  const sql = readFileSync(join(MIGRATIONS_DIR, '20261221120000_p0_lock_security_definer_search_path.sql'), 'utf8');
+  assert.match(sql, /to_regprocedure\(/i, 'chaque alter function doit rester gardé par to_regprocedure');
+  assert.match(sql, /public\.process_mobile_money_webhook\(text, text, text, jsonb\)/i);
+  assert.match(sql, /public, extensions, pg_catalog, pg_temp/i);
+  assert.doesNotMatch(sql, /pg_temp\s*,/i, 'pg_temp ne doit jamais précéder un autre schéma');
+});

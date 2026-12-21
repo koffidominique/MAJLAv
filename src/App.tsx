@@ -213,7 +213,6 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
   const {
     handleLogin,
     handleWebmasterLogin,
-    handleQuickLogin,
     handleLogout,
     handleRegister,
     handleForgotPassword,
@@ -536,11 +535,9 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
 
   const renderAuthFallback = () => (
     <AuthFallback
-      db={db}
       initialMode={location.route.name === 'login' ? 'login' : 'register'}
       initialAuthError={initialAuthError}
       handleLogin={handleLogin}
-      handleQuickLogin={handleQuickLogin}
       handleRegister={handleRegister}
       handleForgotPassword={handleForgotPassword}
       handleResendVerification={handleResendVerification}
