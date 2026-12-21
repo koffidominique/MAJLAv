@@ -92,6 +92,17 @@ l'annulation. Conséquence : buckets privés en deny-all total (aucun accès
 client possible), sans erreur visible. **La checklist §4 aurait détecté le
 drift le jour de l'application.**
 
+**Statut de la correction (2026-12-20)** : le fichier
+`20261220100000_p0_storage_rls_reapply.sql` rejoue le contenu d'origine
+(idempotent). **Il ne peut PAS être appliqué via le connecteur API** : celui-ci
+s'exécute en rôle `postgres`, ni propriétaire ni membre de
+`supabase_storage_admin` (propriétaire de `storage.objects`) — `create policy`
+échoue en « must be owner of table objects » (cause exacte de l'incident
+initial). Application à faire une fois via le dashboard Supabase
+(SQL editor privilégié ou Storage > Policies), puis rejouer la checklist §4
+(probes storage : 8 policies + 2 fonctions). En attendant, les buckets restent
+en deny-all : **sécurisé**, et l'application n'utilise pas encore le Storage.
+
 ## 6. Carte fichier ↔ historique live (2026-12-20)
 
 Versions live créées **sans fichier** dans le dépôt (système legacy) :
