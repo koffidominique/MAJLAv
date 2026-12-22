@@ -250,7 +250,7 @@ export function CashRegisterView({
               </div>
               <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full min-w-[650px] text-left text-xs">
-                  <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-3 py-2">Moyen</th><th className="px-3 py-2 text-right">Théorique</th><th className="px-3 py-2 text-right">Attendu</th><th className="px-3 py-2 text-right">Réel compté</th><th className="px-3 py-2 text-right">Écart</th></tr></thead>
+                  <thead className="bg-slate-50 text-[0.625rem] uppercase tracking-wider text-slate-500"><tr><th className="px-3 py-2">Moyen</th><th className="px-3 py-2 text-right">Théorique</th><th className="px-3 py-2 text-right">Attendu</th><th className="px-3 py-2 text-right">Réel compté</th><th className="px-3 py-2 text-right">Écart</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {PAYMENT_METHODS.filter(
                       (method) =>
@@ -298,7 +298,7 @@ export function CashRegisterView({
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 p-5"><h2 className="font-display text-lg font-bold">Dépenses de {station.name}</h2><p className="mt-1 text-xs text-slate-500">{stationExpenses.length} dépense(s) · {permissions.canViewProfit ? formatFCFA(stationExpenses.reduce((sum, item) => sum + item.amount, 0)) : '•••'}</p></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-xs"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Libellé</th><th className="px-5 py-3">Catégorie</th><th className="px-5 py-3">Moyen</th><th className="px-5 py-3 text-right">Montant</th></tr></thead><tbody className="divide-y divide-slate-100">{stationExpenses.length === 0 ? <tr><td colSpan={5} className="px-5 py-8 text-center text-slate-400">Aucune dépense enregistrée.</td></tr> : stationExpenses.map((item) => <tr key={item.id}><td className="px-5 py-3 text-slate-500">{new Date(item.expenseDate).toLocaleString('fr-FR')}</td><td className="px-5 py-3 font-semibold text-slate-800">{item.label}{item.receiptUrl && canViewCash && <a href={item.receiptUrl} target="_blank" rel="noreferrer" className="ml-2 text-xs font-medium text-sky-700 underline">Justificatif</a>}</td><td className="px-5 py-3 text-slate-600">{EXPENSE_LABELS[item.category]}</td><td className="px-5 py-3 text-slate-600">{getPaymentLabel(item.paymentMethod)}</td><td className="px-5 py-3 text-right font-bold text-slate-900">{permissions.canViewProfit ? formatFCFA(item.amount) : '•••'}</td></tr>)}</tbody></table></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-xs"><thead className="bg-slate-50 text-[0.625rem] uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Libellé</th><th className="px-5 py-3">Catégorie</th><th className="px-5 py-3">Moyen</th><th className="px-5 py-3 text-right">Montant</th></tr></thead><tbody className="divide-y divide-slate-100">{stationExpenses.length === 0 ? <tr><td colSpan={5} className="px-5 py-8 text-center text-slate-400">Aucune dépense enregistrée.</td></tr> : stationExpenses.map((item) => <tr key={item.id}><td className="px-5 py-3 text-slate-500">{new Date(item.expenseDate).toLocaleString('fr-FR')}</td><td className="px-5 py-3 font-semibold text-slate-800">{item.label}{item.receiptUrl && canViewCash && <a href={item.receiptUrl} target="_blank" rel="noreferrer" className="ml-2 text-xs font-medium text-sky-700 underline">Justificatif</a>}</td><td className="px-5 py-3 text-slate-600">{EXPENSE_LABELS[item.category]}</td><td className="px-5 py-3 text-slate-600">{getPaymentLabel(item.paymentMethod)}</td><td className="px-5 py-3 text-right font-bold text-slate-900">{permissions.canViewProfit ? formatFCFA(item.amount) : '•••'}</td></tr>)}</tbody></table></div>
       </section>
     </div>
   );
@@ -306,5 +306,5 @@ export function CashRegisterView({
 
 function Metric({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'green' | 'amber' }) {
   const colors = { default: 'text-slate-900', green: 'text-emerald-700', amber: 'text-amber-700' };
-  return <div className="rounded-2xl bg-slate-50 p-4"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className={`mt-2 text-lg font-extrabold ${colors[tone]}`}>{value}</p></div>;
+  return <div className="rounded-2xl bg-slate-50 p-4"><p className="text-[0.625rem] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className={`mt-2 text-lg font-extrabold ${colors[tone]}`}>{value}</p></div>;
 }

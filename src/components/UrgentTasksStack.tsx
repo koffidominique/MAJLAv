@@ -157,7 +157,7 @@ export function UrgentTasksStack({
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-slate-900 leading-snug">{item.title}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-600 line-clamp-2">{item.subtitle}</p>
+                      <p className="mt-0.5 text-[0.6875rem] text-slate-600 line-clamp-2">{item.subtitle}</p>
                       <div className="mt-2">
                         {item.kind === 'bay_overdue' ? (
                           <button
@@ -166,7 +166,7 @@ export function UrgentTasksStack({
                               setExpanded(false);
                               onGoToBays();
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[0.6875rem] font-semibold text-white hover:bg-amber-700"
                           >
                             Voir la baie
                             <ArrowRight className="h-3 w-3" />
@@ -175,7 +175,7 @@ export function UrgentTasksStack({
                           <button
                             type="button"
                             onClick={() => item.taskId && onCompleteTask(item.taskId)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[0.6875rem] font-semibold text-white hover:bg-emerald-700"
                           >
                             <CheckCircle2 className="h-3 w-3" />
                             Valider
@@ -242,7 +242,7 @@ export function UrgentTasksStack({
               {entries.length}
             </span>
           </div>
-          <p className="text-[10px] text-slate-300 whitespace-nowrap">
+          <p className="text-[0.625rem] text-slate-300 whitespace-nowrap">
             {expanded ? 'Cliquer pour replier' : 'Cliquer pour déplier'}
           </p>
         </div>

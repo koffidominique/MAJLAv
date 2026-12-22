@@ -4,7 +4,16 @@ import App from './App.tsx';
 import { initializeSupabaseAuth, shouldAwaitSupabaseAuth } from './lib/supabase';
 import { queryClient } from './lib/queryClient';
 import { AlertDialogProvider } from './components/ui/AlertDialogProvider';
+import { initMonitoring } from './lib/monitoring.setup';
+import { initWebVitals } from './lib/performance';
 import './index.css';
+
+// Initialise l'observabilité (driver Sentry si VITE_SENTRY_DSN est présent,
+// sinon le driver console par défaut reste actif).
+initMonitoring();
+// Initialise la collecte des Web Vitals (LCP, CLS, INP, TTFB, FCP) et de la
+// latence des RPC financières critiques.
+initWebVitals();
 
 const root = createRoot(document.getElementById('root')!);
 const renderApp = (error: string | null = null) => root.render(

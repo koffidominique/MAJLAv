@@ -152,7 +152,7 @@ export function OwnerLayout({
                 />
               )}
               <div className="min-w-0">
-                <p className="hidden sm:block text-[11px] font-medium text-slate-500 truncate leading-none">
+                <p className="hidden sm:block text-[0.6875rem] font-medium text-slate-500 truncate leading-none">
                   {activeStation?.name ?? appName}
                 </p>
                 <p className="text-sm font-extrabold text-slate-900 truncate leading-tight">
@@ -215,7 +215,7 @@ export function OwnerLayout({
 
         {/* Compact offline station warning bar */}
         {!offlineSync.isOnline && (
-          <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm no-print">
+          <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-[0.6875rem] font-bold text-white shadow-sm no-print">
             <WifiOff className="h-3.5 w-3.5 shrink-0" />
             <span>Hors ligne — vos données sont enregistrées localement dans IndexedDB.</span>
           </div>

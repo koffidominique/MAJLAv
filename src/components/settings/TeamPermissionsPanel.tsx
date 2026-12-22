@@ -83,7 +83,7 @@ export function TeamPermissionsPanel({ employees, canEdit, onUpdate }: Props) {
                 <div className="mt-3 grid gap-4 lg:grid-cols-3">
                   {groups.map((group) => (
                     <fieldset key={group} className="space-y-2">
-                      <legend className="mb-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">{PERMISSION_GROUP_LABELS[group]}</legend>
+                      <legend className="mb-2 text-[0.6875rem] font-extrabold uppercase tracking-wide text-slate-500">{PERMISSION_GROUP_LABELS[group]}</legend>
                       {GRANULAR_PERMISSION_DESCRIPTORS.filter((item) => item.group === group).map((permission) => (
                         <label key={permission.key} className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-slate-50">
                           <input type="checkbox" disabled={!canEdit || savingId === employee.id} checked={Boolean(permissions[permission.key])} onChange={(event) => {
@@ -94,7 +94,7 @@ export function TeamPermissionsPanel({ employees, canEdit, onUpdate }: Props) {
                             if (permission.key === 'canCloseCash' && event.target.checked) next.canAccessCash = true;
                             setDrafts((current) => ({ ...current, [employee.id]: next }));
                           }} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-sky-700 focus:ring-sky-600 disabled:opacity-50" />
-                          <span><span className="block text-xs font-bold text-slate-800">{permission.label}</span><span className="mt-0.5 block text-[10px] leading-relaxed text-slate-500">{permission.description}</span></span>
+                          <span><span className="block text-xs font-bold text-slate-800">{permission.label}</span><span className="mt-0.5 block text-[0.625rem] leading-relaxed text-slate-500">{permission.description}</span></span>
                         </label>
                       ))}
                     </fieldset>

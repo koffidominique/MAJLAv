@@ -220,6 +220,11 @@ export const inventoryItemSchema = z.object({
   unit: z.string().trim().min(1, 'L’unité est requise.').max(40),
   minThreshold: z.coerce.number().int().min(0).optional(),
   unitCost: fcfAmountSchema.optional(),
+  supplierName: z.string().trim().max(120).optional(),
+  supplierPhone: optionalCiPhoneSchema,
+  supplierEmail: z.union([z.literal(''), emailSchema]).optional(),
+  supplierAddress: z.string().trim().max(240).optional(),
+  reorderQuantity: z.coerce.number().int().min(0).max(100_000).optional(),
 });
 
 export const taskSchema = z.object({

@@ -101,7 +101,7 @@ export function OfflineSyncPanel({
                   : 'Synchronisé'}
         </span>
         {pendingCount > 0 && (
-          <span className="sm:hidden font-mono text-[11px] font-extrabold tabular-nums">
+          <span className="sm:hidden font-mono text-[0.6875rem] font-extrabold tabular-nums">
             {pendingCount}
           </span>
         )}
@@ -163,27 +163,27 @@ export function OfflineSyncPanel({
               {/* Storage Health Cards */}
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                  <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
                     <HardDrive className="h-3.5 w-3.5 text-sky-600" />
                     Base locale
                   </div>
                   <p className="mt-1 font-display text-sm font-extrabold text-slate-900">
                     {storageEngine === 'indexeddb' ? 'IndexedDB' : 'LocalStorage'}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 flex items-center gap-1">
+                  <p className="mt-0.5 text-[0.6875rem] text-slate-500 flex items-center gap-1">
                     {isPersistent && <ShieldCheck className="h-3 w-3 text-emerald-600" />}
                     {isPersistent ? 'Stockage protégé' : 'Sauvegarde active'}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                  <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
                     <Clock className="h-3.5 w-3.5 text-sky-600" />
                     File d’attente
                   </div>
                   <p className="mt-1 font-mono text-lg font-extrabold text-slate-900 tabular-nums leading-tight">
                     {pendingCount}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[0.6875rem] text-slate-500">
                     Sauvé : {formatTime(lastSavedAt)}
                   </p>
                 </div>
@@ -206,7 +206,7 @@ export function OfflineSyncPanel({
               </motion.button>
 
               {lastSyncedAt && (
-                <p className="mt-2 text-center text-[11px] text-slate-500">
+                <p className="mt-2 text-center text-[0.6875rem] text-slate-500">
                   Dernière synchronisation : <strong className="text-slate-700">{formatTime(lastSyncedAt)}</strong>
                 </p>
               )}
@@ -227,7 +227,7 @@ export function OfflineSyncPanel({
                 <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/80 p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-900">Installer sur le téléphone</p>
-                    <p className="text-[11px] text-slate-600">
+                    <p className="text-[0.6875rem] text-slate-600">
                       Accès rapide en plein écran sans internet.
                     </p>
                   </div>
@@ -292,14 +292,14 @@ export function OfflineSyncPanel({
                           <div className="min-w-0">
                             <span className="block truncate font-medium text-slate-800">{item.label}</span>
                             {item.lastError && (item.status === 'error' || item.status === 'failed' || item.status === 'conflict') && (
-                              <span className="block truncate text-[10px] text-rose-600">
+                              <span className="block truncate text-[0.625rem] text-rose-600">
                                 {item.status === 'conflict' ? 'Conflit : ' : item.status === 'failed' ? 'Échec définitif : ' : ''}
                                 {item.lastError}
                               </span>
                             )}
                           </div>
                         </div>
-                        <span className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
+                        <span className="shrink-0 font-mono text-[0.625rem] text-slate-500 tabular-nums">
                           {formatTime(item.createdAt)}
                         </span>
                         {(item.status === 'error' || item.status === 'failed' || item.status === 'conflict' || item.status === 'retry') && (
@@ -310,7 +310,7 @@ export function OfflineSyncPanel({
                                 onClick={() => onRetryItem(item.id)}
                                 title={item.lastError ?? 'Erreur de synchronisation'}
                                 disabled={syncing}
-                                className="rounded-md bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-700 disabled:opacity-50"
+                                className="rounded-md bg-sky-100 px-2 py-1 text-[0.625rem] font-bold text-sky-700 disabled:opacity-50"
                               >
                                 Réessayer
                               </button>
@@ -320,7 +320,7 @@ export function OfflineSyncPanel({
                                 type="button"
                                 onClick={() => onDiscardItem(item.id)}
                                 disabled={syncing}
-                                className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 disabled:opacity-50"
+                                className="rounded-md bg-slate-100 px-2 py-1 text-[0.625rem] font-bold text-slate-600 disabled:opacity-50"
                               >
                                 Retirer
                               </button>

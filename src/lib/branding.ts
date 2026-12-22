@@ -146,10 +146,11 @@ export function isSafeLogoDataUrl(value?: string): boolean {
 
 export function sanitizeBranding(input: StationBranding): StationBranding {
   const requestedAccent = typeof input.accentColor === 'string' ? input.accentColor.trim() : '';
+  const normalized = normalizeHex(requestedAccent);
   const accent = requestedAccent && Object.hasOwn(BRAND_ACCENTS, requestedAccent)
     ? requestedAccent as BrandAccentColor
-    : requestedAccent && /^#[0-9a-f]{6}$/i.test(requestedAccent)
-      ? requestedAccent.toLowerCase() as BrandAccentColor
+    : normalized
+      ? normalized as BrandAccentColor
       : 'sky';
   const safeLogo = isSafeLogoDataUrl(input.logoDataUrl) ? (input.logoDataUrl ?? '') : '';
   const safeMapsUrl = isSafeHttpUrl(input.googleMapsUrl ?? '') ? (input.googleMapsUrl?.trim() ?? '') : '';
@@ -194,8 +195,11 @@ export function sanitizeBranding(input: StationBranding): StationBranding {
 export function loadStoredBranding(stationId?: string | null): StationBranding | null {
   if (typeof window === 'undefined') return null;
   try {
+    // Sans station connue on retombe sur la clé globale ; avec un stationId on
+    // ne lit QUE le cache de cette station pour éviter toute fuite entre
+    // stations (le cache global correspond à la dernière station modifiée).
     const key = stationId ? `${BRANDING_STORAGE_PREFIX}${stationId}` : GLOBAL_BRANDING_KEY;
-    const raw = window.localStorage.getItem(key) ?? window.localStorage.getItem(GLOBAL_BRANDING_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StationBranding;
     return parsed && typeof parsed === 'object' ? sanitizeBranding(parsed) : null;
@@ -238,6 +242,16 @@ export function resolveStationBranding(station?: Station | null) {
   return sanitizeBranding(merged) as ReturnType<typeof getDefaultBranding>;
 }
 
+function normalizeHex(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^#([0-9a-f]{3}){1,2}$/i.test(trimmed)) return null;
+  const hex = trimmed.toLowerCase();
+  if (hex.length === 4) {
+    return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`;
+  }
+  return hex;
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const value = hex.replace('#', '');
   return [0, 2, 4].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16)) as [number, number, number];
@@ -253,8 +267,9 @@ function blendHex(hex: string, target: number, amount: number): string {
 
 export function getAccentPalette(accent?: BrandAccentColor): AccentPalette {
   if (accent && Object.hasOwn(BRAND_ACCENTS, accent)) return BRAND_ACCENTS[accent as keyof typeof BRAND_ACCENTS]!;
-  if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
-    const swatch = accent.toLowerCase();
+  const normalized = normalizeHex(accent ?? '');
+  if (normalized) {
+    const swatch = normalized;
     const [red, green, blue] = hexToRgb(swatch);
     return {
       id: swatch as BrandAccentColor,

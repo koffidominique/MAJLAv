@@ -20,6 +20,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ticket_price_changed: 'Modification de prix',
   ticket_discount: 'Remise',
   pricing_changed: 'Modification des tarifs',
+  branding_changed: 'Modification de l’identité visuelle',
   team_permissions_changed: 'Modification des permissions équipe',
   fleet_invoice_issued: 'Relevé flotte émis',
   fleet_invoice_paid: 'Facture flotte payée',
@@ -182,17 +183,17 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
         <div className="surface-elevated rounded-2xl p-4">
           <p className="text-xs font-medium text-slate-500">Entrées visibles</p>
           <p className="mt-2 font-display text-2xl font-extrabold tabular-nums text-slate-900">{scope.entries.length}</p>
-          <p className="mt-1 text-[11px] text-slate-400">Avant filtres</p>
+          <p className="mt-1 text-[0.6875rem] text-slate-400">Avant filtres</p>
         </div>
         <div className="surface-elevated-sky rounded-2xl p-4">
           <p className="text-xs font-medium text-sky-700">Résultats filtrés</p>
           <p className="mt-2 font-display text-2xl font-extrabold tabular-nums text-sky-950">{filteredEntries.length}</p>
-          <p className="mt-1 text-[11px] text-sky-700">{scope.stations.length} station(s) dans le périmètre</p>
+          <p className="mt-1 text-[0.6875rem] text-sky-700">{scope.stations.length} station(s) dans le périmètre</p>
         </div>
         <div className="surface-elevated-amber rounded-2xl p-4">
           <p className="text-xs font-medium text-amber-700">Actions sensibles</p>
           <p className="mt-2 font-display text-2xl font-extrabold tabular-nums text-amber-950">{sensitiveCount}</p>
-          <p className="mt-1 text-[11px] text-amber-700">Annulations, prix, remises et paiements</p>
+          <p className="mt-1 text-[0.6875rem] text-amber-700">Annulations, prix, remises et paiements</p>
         </div>
       </section>
 
@@ -259,7 +260,7 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
         <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Actions enregistrées">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-[0.625rem] uppercase tracking-wider text-slate-500">
                 <th className="px-5 py-3 font-semibold">Date & heure</th>
                 <th className="px-4 py-3 font-semibold">Station</th>
                 <th className="px-4 py-3 font-semibold">Action</th>
@@ -276,12 +277,12 @@ export function AuditLogView({ entries, stations, currentUser }: Props) {
                   <tr key={entry.id} className="align-top transition-colors hover:bg-slate-50/70">
                     <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">{formatDate(entry.createdAt)}</td>
                     <td className="px-4 py-4"><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"><Building2 className="h-3.5 w-3.5 text-slate-400" />{entry.stationId ? stationNames.get(entry.stationId) ?? 'Station supprimée' : 'Réseau / abonnement'}</span></td>
-                    <td className="px-4 py-4"><span className={`inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold ${sensitive ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-800'}`}>{AUDIT_ACTION_LABELS[entry.action]}</span></td>
+                    <td className="px-4 py-4"><span className={`inline-flex rounded-lg px-2.5 py-1 text-[0.6875rem] font-bold ${sensitive ? 'bg-amber-100 text-amber-800' : 'bg-sky-50 text-sky-800'}`}>{AUDIT_ACTION_LABELS[entry.action]}</span></td>
                     <td className="px-4 py-4 text-xs font-semibold text-slate-700">{entry.actorName}</td>
                     <td className="max-w-[280px] px-4 py-4">
                       <p className="text-xs font-semibold text-slate-800">{entry.label}</p>
-                      {entry.ticketId && <p className="mt-1 font-mono text-[10px] text-slate-400">{entry.ticketId}</p>}
-                      {hasChanges && <p className="mt-1 break-words text-[11px] text-slate-500">{String(entry.oldValue ?? '—')} → {String(entry.newValue ?? '—')}{entry.field ? ` · ${entry.field}` : ''}</p>}
+                      {entry.ticketId && <p className="mt-1 font-mono text-[0.625rem] text-slate-400">{entry.ticketId}</p>}
+                      {hasChanges && <p className="mt-1 break-words text-[0.6875rem] text-slate-500">{String(entry.oldValue ?? '—')} → {String(entry.newValue ?? '—')}{entry.field ? ` · ${entry.field}` : ''}</p>}
                     </td>
                     <td className="max-w-[240px] px-5 py-4 text-xs text-slate-500">
                       {entry.reason && <p className="leading-relaxed">{entry.reason}</p>}

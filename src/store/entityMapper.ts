@@ -69,6 +69,7 @@ const FIELD_MAP: Record<SyncEntity, Record<string, string>> = {
     managerPhone: 'manager_phone',
     commissionRate: 'commission_rate',
     pricing: 'pricing',
+    branding: 'branding',
     createdAt: 'created_at',
   },
   bay: {
@@ -129,6 +130,12 @@ const FIELD_MAP: Record<SyncEntity, Record<string, string>> = {
     unit: 'unit',
     minThreshold: 'min_threshold',
     unitCost: 'unit_cost',
+    supplierName: 'supplier_name',
+    supplierPhone: 'supplier_phone',
+    supplierEmail: 'supplier_email',
+    supplierAddress: 'supplier_address',
+    reorderQuantity: 'reorder_quantity',
+    lastOrderedAt: 'last_ordered_at',
   },
   loyalty: {
     stationId: 'station_id',

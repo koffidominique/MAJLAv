@@ -13,6 +13,7 @@ import type {
 import { resolveQueuedItem } from './syncMappings';
 import { getSupabaseSyncUserId, pushQueuedMutationToSupabase } from './supabaseSyncRepository';
 import { SyncConflictError } from './syncErrors';
+import { captureException, type ErrorSeverity } from '../lib/monitoring';
 
 export type { SyncEntity } from './entityMapper';
 export type { SyncAction, SyncItemStatus, SyncMutationInput, SyncQueueItem } from './syncTypes';
@@ -614,7 +615,7 @@ export async function getPendingSyncMutations(): Promise<SyncQueueItem[]> {
       .filter((item) => isRetryablePendingStatus(item.status))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   } catch (err) {
-    console.warn('[LavePro Sync] Lecture IndexedDB échouée :', err);
+    captureException(err, { errorType: 'indexeddb_read', severity: 'high' });
     return [];
   }
 }
@@ -784,6 +785,17 @@ async function finishSyncItem(
   if (outcome === 'error') {
     const nextRetries = current.retries + 1;
     const maxRetries = current.maxRetries ?? MAX_SYNC_RETRIES;
+    const permanentlyFailed = nextRetries >= maxRetries;
+    const severity: ErrorSeverity = error instanceof SyncConflictError || permanentlyFailed ? 'high' : 'medium';
+    captureException(error, {
+      stationId: item.stationId ?? undefined,
+      userId: item.userId ?? undefined,
+      entity: item.entity,
+      action: item.action,
+      errorType: error instanceof SyncConflictError ? 'sync_conflict' : 'sync_error',
+      severity,
+      extra: { retries: nextRetries, permanentlyFailed },
+    });
     if (error instanceof SyncConflictError) {
       await patchQueueItem(item.id, {
         status: 'conflict',
@@ -793,7 +805,6 @@ async function finishSyncItem(
       });
       return;
     }
-    const permanentlyFailed = nextRetries >= maxRetries;
     const backoffMs = Math.min(1_000 * 2 ** Math.min(nextRetries, 6), 60_000);
     await patchQueueItem(item.id, {
       status: permanentlyFailed ? 'failed' : 'error',

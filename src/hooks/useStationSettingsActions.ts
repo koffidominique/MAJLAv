@@ -2,10 +2,17 @@ import { isUuid } from '../store/entityMapper';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   updateProfileSupabase,
+  updateStationBrandingSupabase,
   updateStationSupabase,
 } from '../store/supabaseRepository';
 import { createAuditEntry } from '../lib/p2';
-import { clearStoredBranding, saveStoredBranding } from '../lib/branding';
+import {
+  clearStoredBranding,
+  isSafeHttpUrl,
+  isSafeLogoDataUrl,
+  sanitizeBranding,
+  saveStoredBranding,
+} from '../lib/branding';
 import { generateId, sanitizeText } from '../utils/format';
 import { PLANS } from '../constants';
 import {
@@ -285,14 +292,59 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     if (!canManage) {
       return { ok: false, error: 'Seul le propriétaire peut personnaliser l’application.' };
     }
-    const clean = saveStoredBranding(stationId, branding);
-    updateStation((state) => ({
-      ...state,
-      stations: state.stations.map((item) => item.id === stationId
+    // Sanitise avant persistance : couleur, logo (data URL), URLs et longueurs.
+    const clean = sanitizeBranding(branding);
+    if (!isSafeLogoDataUrl(clean.logoDataUrl)) {
+      return { ok: false, error: 'Le logo fourni est invalide ou trop volumineux.' };
+    }
+    if (!isSafeHttpUrl(clean.googleMapsUrl ?? '')) {
+      return { ok: false, error: 'Le lien Google Maps est invalide.' };
+    }
+
+    let remoteUpdated = false;
+    if (isSupabaseConfigured && offlineSync.isOnline && isUuid(station.id)) {
+      const result = await updateStationBrandingSupabase(
+        station.id,
+        clean as unknown as Record<string, unknown>
+      );
+      if ('error' in result) return { ok: false, error: result.error };
+      remoteUpdated = true;
+    }
+
+    const entry = createAuditEntry({
+      stationId: station.id,
+      actorId: currentUser.id,
+      actorName: currentUser.fullName,
+      action: 'branding_changed',
+      label: `Identité & App · ${station.name}`,
+      oldValue: station.branding ? JSON.stringify({ appName: station.branding.appName, accentColor: station.branding.accentColor, logoDataUrl: '' }) : '',
+      newValue: JSON.stringify({ appName: clean.appName, accentColor: clean.accentColor, logoDataUrl: '' }),
+    });
+    const applyBranding = (previous: ERPDatabase): ERPDatabase => ({
+      ...previous,
+      stations: previous.stations.map((item) => item.id === stationId
         ? { ...item, branding: clean, updatedAt: new Date().toISOString() }
         : item
       ),
-    }));
+      auditEntries: [entry, ...previous.auditEntries],
+    });
+    if (remoteUpdated) {
+      replaceDatabaseWithoutQueue(applyBranding);
+    } else {
+      // updateStation porte sur la tranche stations ; on n'y injecte que les
+      // stations et les entrées d'audit (auditEntries vit dans ERPDatabase).
+      updateStation((state) => ({
+        ...state,
+        stations: applyBranding({ ...db, ...state }).stations,
+      }));
+      setDb((previous) => ({
+        ...previous,
+        auditEntries: [entry, ...previous.auditEntries],
+      }));
+    }
+    // Le cache local reflète exactement l'état persisté (évite les divergences
+    // entre le brouillon d'édition, localStorage et l'état du store).
+    saveStoredBranding(stationId, clean);
     fireToast(
       'Personnalisation enregistrée',
       clean.appName ? `${clean.appName} est prêt.` : 'Vos réglages sont actifs.',

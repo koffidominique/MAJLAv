@@ -75,7 +75,7 @@ export function LandingPage() {
             </span>
             <span>
               <span className="block font-display text-lg font-extrabold tracking-tight">LavePro CI</span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Station, simplifiée</span>
+              <span className="block text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Station, simplifiée</span>
             </span>
           </a>
 
@@ -107,7 +107,7 @@ export function LandingPage() {
       <main>
         <section className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-10 sm:px-6 sm:py-16 lg:grid-cols-12 lg:px-8 lg:py-20">
           <div className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-bold text-sky-800">
+            <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-[0.6875rem] font-bold text-sky-800">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Conçu pour les stations de lavage en Côte d’Ivoire
             </div>
@@ -144,11 +144,11 @@ export function LandingPage() {
               />
               <div className="grid grid-cols-2 gap-px bg-white/10">
                 <div className="bg-slate-900/95 p-4 text-white sm:p-5">
-                  <p className="text-[11px] font-medium text-slate-400">Opérations</p>
+                  <p className="text-[0.6875rem] font-medium text-slate-400">Opérations</p>
                   <p className="mt-1 font-display text-lg font-extrabold">Tickets & statut</p>
                 </div>
                 <div className="bg-slate-900/95 p-4 text-white sm:p-5">
-                  <p className="text-[11px] font-medium text-slate-400">Pilotage</p>
+                  <p className="text-[0.6875rem] font-medium text-slate-400">Pilotage</p>
                   <p className="mt-1 font-display text-lg font-extrabold">Baies & équipe</p>
                 </div>
               </div>
@@ -159,7 +159,7 @@ export function LandingPage() {
               </span>
               <div>
                 <p className="text-xs font-bold text-slate-900">Prêt en 5 jours</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Pour tester votre station</p>
+                <p className="mt-0.5 text-[0.6875rem] text-slate-500">Pour tester votre station</p>
               </div>
             </div>
           </div>
@@ -217,7 +217,7 @@ export function LandingPage() {
                 const isPro = plan.id === 'pro';
                 return (
                   <article key={plan.id} className={`relative flex flex-col rounded-3xl border p-6 sm:p-8 ${isPro ? 'border-sky-400/60 bg-gradient-to-br from-slate-900 to-slate-800 shadow-2xl shadow-sky-950/30' : 'border-white/15 bg-white/10'}`}>
-                    {isPro && <span className="absolute right-6 top-6 rounded-full bg-amber-300 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide text-slate-900">Recommandé</span>}
+                    {isPro && <span className="absolute right-6 top-6 rounded-full bg-amber-300 px-3 py-1 text-[0.625rem] font-extrabold uppercase tracking-wide text-slate-900">Recommandé</span>}
                     <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-300">{isPro ? 'Pour les réseaux de stations' : 'Pour une station indépendante'}</p>
                     <h3 className="mt-3 font-display text-2xl font-extrabold">{plan.name}</h3>
                     <p className="mt-2 min-h-10 text-sm leading-relaxed text-slate-300">{plan.tagline}</p>
@@ -271,7 +271,7 @@ export function LandingPage() {
             <a href="#/legal?section=privacy" className="hover:text-sky-700">Confidentialité</a>
             <a href="#/legal?section=legal" className="hover:text-sky-700">Mentions légales</a>
           </nav>
-          <p className="text-[11px] text-slate-400">Gestion de station · Côte d’Ivoire</p>
+          <p className="text-[0.6875rem] text-slate-400">Gestion de station · Côte d’Ivoire</p>
         </div>
       </footer>
     </div>

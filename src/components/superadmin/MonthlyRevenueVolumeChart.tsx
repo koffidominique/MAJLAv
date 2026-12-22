@@ -302,7 +302,7 @@ export function MonthlyRevenueVolumeChart({
         {/* Summary Metrics */}
         <div className="grid grid-cols-2 gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5 lg:grid-cols-4">
           <div>
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+            <p className="flex items-center gap-1.5 text-[0.6875rem] font-medium text-slate-500">
               <Wallet className="h-3.5 w-3.5 text-sky-600" />
               Revenus ({rangeMonths} mois)
             </p>
@@ -310,7 +310,7 @@ export function MonthlyRevenueVolumeChart({
               {formatFCFA(totalRevenue)}
             </p>
             {revDelta !== null && (
-              <p className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold ${revDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+              <p className={`mt-0.5 inline-flex items-center gap-1 text-[0.6875rem] font-semibold ${revDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {revDelta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                 {revDelta >= 0 ? '+' : ''}{revDelta}% ce mois
               </p>
@@ -318,7 +318,7 @@ export function MonthlyRevenueVolumeChart({
           </div>
 
           <div>
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+            <p className="flex items-center gap-1.5 text-[0.6875rem] font-medium text-slate-500">
               <CarFront className="h-3.5 w-3.5 text-violet-600" />
               Volume lavages
             </p>
@@ -326,7 +326,7 @@ export function MonthlyRevenueVolumeChart({
               {totalVolume.toLocaleString('fr-FR')}
             </p>
             {volDelta !== null && (
-              <p className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold ${volDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+              <p className={`mt-0.5 inline-flex items-center gap-1 text-[0.6875rem] font-semibold ${volDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {volDelta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                 {volDelta >= 0 ? '+' : ''}{volDelta}% ce mois
               </p>
@@ -334,19 +334,19 @@ export function MonthlyRevenueVolumeChart({
           </div>
 
           <div>
-            <p className="text-[11px] font-medium text-slate-500">Ticket moyen / lavage</p>
+            <p className="text-[0.6875rem] font-medium text-slate-500">Ticket moyen / lavage</p>
             <p className="mt-1 font-display text-lg font-extrabold tabular-nums text-slate-900">
               {formatFCFA(avgBasket)}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">Sur tickets payés</p>
+            <p className="mt-0.5 text-[0.6875rem] text-slate-400">Sur tickets payés</p>
           </div>
 
           <div>
-            <p className="text-[11px] font-medium text-slate-500">Mois record</p>
+            <p className="text-[0.6875rem] font-medium text-slate-500">Mois record</p>
             <p className="mt-1 font-display text-lg font-extrabold tabular-nums text-slate-900">
               {bestMonth && bestMonth.displayRevenue > 0 ? bestMonth.label : '—'}
             </p>
-            <p className="mt-0.5 text-[11px] font-mono text-slate-500">
+            <p className="mt-0.5 text-[0.6875rem] font-mono text-slate-500">
               {bestMonth && bestMonth.displayRevenue > 0 ? formatFCFA(bestMonth.displayRevenue) : 'En attente de données'}
             </p>
           </div>
@@ -377,7 +377,7 @@ export function MonthlyRevenueVolumeChart({
               )}
             </div>
             {!hasAnyData && (
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[0.6875rem] text-slate-400">
                 Aucun ticket ou paiement enregistré sur la période sélectionnée.
               </span>
             )}
@@ -399,14 +399,14 @@ export function MonthlyRevenueVolumeChart({
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 12, fill: axisTickColor }}
+                  tick={{ fontSize: '0.75rem', fill: axisTickColor }}
                   axisLine={{ stroke: gridStroke }}
                   tickLine={false}
                 />
                 <YAxis
                   yAxisId="revenue"
                   tickFormatter={formatCompactFCFA}
-                  tick={{ fontSize: 11, fill: axisTickColor }}
+                  tick={{ fontSize: '0.6875rem', fill: axisTickColor }}
                   axisLine={false}
                   tickLine={false}
                   width={52}
@@ -415,7 +415,7 @@ export function MonthlyRevenueVolumeChart({
                   yAxisId="volume"
                   orientation="right"
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: axisTickColor }}
+                  tick={{ fontSize: '0.6875rem', fill: axisTickColor }}
                   axisLine={false}
                   tickLine={false}
                   width={36}
@@ -455,7 +455,7 @@ export function MonthlyRevenueVolumeChart({
                               {point.volume}
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-4 text-[11px]">
+                          <div className="flex items-baseline justify-between gap-4 text-[0.6875rem]">
                             <span className="text-slate-400">Terminés · Panier moy.</span>
                             <span className="font-mono tabular-nums text-slate-200">
                               {point.completedVolume} · {formatFCFA(point.avgTicket)}

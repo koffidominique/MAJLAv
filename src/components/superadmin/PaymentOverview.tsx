@@ -44,9 +44,9 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
   return (
     <div className="min-w-0 space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Panel className="p-4"><p className="text-xs text-slate-500">Encaissé vérifié</p><p className="mt-2 font-display text-xl font-extrabold text-emerald-700">{formatFCFA(collected)}</p><p className="mt-1 text-[11px] text-slate-400">{successful.length} paiement(s) réussi(s)</p></Panel>
-        <Panel className="p-4"><p className="text-xs text-slate-500">Paiements en attente</p><p className="mt-2 font-display text-xl font-extrabold text-amber-700">{paymentIntents.filter((intent) => intent.status === 'pending').length}</p><p className="mt-1 text-[11px] text-slate-400">À contrôler avec le provider</p></Panel>
-        <Panel className="p-4"><p className="text-xs text-slate-500">Références cash actives</p><p className="mt-2 font-display text-xl font-extrabold text-sky-700">{activeReferences.length}</p><p className="mt-1 text-[11px] text-slate-400">Usage unique et expirantes</p></Panel>
+        <Panel className="p-4"><p className="text-xs text-slate-500">Encaissé vérifié</p><p className="mt-2 font-display text-xl font-extrabold text-emerald-700">{formatFCFA(collected)}</p><p className="mt-1 text-[0.6875rem] text-slate-400">{successful.length} paiement(s) réussi(s)</p></Panel>
+        <Panel className="p-4"><p className="text-xs text-slate-500">Paiements en attente</p><p className="mt-2 font-display text-xl font-extrabold text-amber-700">{paymentIntents.filter((intent) => intent.status === 'pending').length}</p><p className="mt-1 text-[0.6875rem] text-slate-400">À contrôler avec le provider</p></Panel>
+        <Panel className="p-4"><p className="text-xs text-slate-500">Références cash actives</p><p className="mt-2 font-display text-xl font-extrabold text-sky-700">{activeReferences.length}</p><p className="mt-1 text-[0.6875rem] text-slate-400">Usage unique et expirantes</p></Panel>
       </div>
 
       <Panel className="overflow-hidden">
@@ -57,7 +57,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
         </div>
         <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Paiements et transactions">
           <table className="w-full min-w-[850px] text-left text-sm">
-            <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Date</th><th className="px-4 py-3">Client</th><th className="px-4 py-3">Référence</th><th className="px-4 py-3">Moyen</th><th className="px-4 py-3">Montant</th><th className="px-5 py-3">Statut</th></tr></thead>
+            <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[0.625rem] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Date</th><th className="px-4 py-3">Client</th><th className="px-4 py-3">Référence</th><th className="px-4 py-3">Moyen</th><th className="px-4 py-3">Montant</th><th className="px-5 py-3">Statut</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {filteredIntents.map((intent) => {
                 const user = usersById.get(intent.userId);
@@ -66,7 +66,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
                   <tr key={intent.id} className="hover:bg-slate-50/60">
                     <td className="px-5 py-3 text-xs text-slate-500">{formatDateTime(intent.startedAt)}</td>
                     <td className="px-4 py-3"><p className="font-semibold text-slate-800">{user?.fullName ?? 'Client inconnu'}</p><p className="text-xs text-slate-500">{user?.email ?? intent.userId}</p></td>
-                    <td className="px-4 py-3"><code className="text-xs font-semibold text-slate-700">{intent.reference}</code>{intent.transactionId && <p className="mt-1 max-w-[180px] truncate text-[10px] text-slate-400">{intent.transactionId}</p>}</td>
+                    <td className="px-4 py-3"><code className="text-xs font-semibold text-slate-700">{intent.reference}</code>{intent.transactionId && <p className="mt-1 max-w-[180px] truncate text-[0.625rem] text-slate-400">{intent.transactionId}</p>}</td>
                     <td className="px-4 py-3 text-xs text-slate-600">{method ? getPaymentLabel(method) : '—'}</td>
                     <td className="px-4 py-3 font-bold tabular-nums">{formatFCFA(intent.amount)}</td>
                     <td className="px-5 py-3"><Badge tone={intent.status === 'succeeded' ? 'emerald' : intent.status === 'pending' ? 'amber' : 'rose'}>{INTENT_STATUS_LABELS[intent.status]}</Badge></td>
@@ -94,7 +94,7 @@ export function SuperAdminPaymentOverview({ paymentIntents, cashReferences, user
             );
           })}
         </div>
-        <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3 text-[11px] text-slate-500"><Wallet className="h-3.5 w-3.5" />L’émission et la révocation restent disponibles dans l’onglet Demandes d’abonnement.</div>
+        <div className="flex items-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3 text-[0.6875rem] text-slate-500"><Wallet className="h-3.5 w-3.5" />L’émission et la révocation restent disponibles dans l’onglet Demandes d’abonnement.</div>
       </Panel>
     </div>
   );

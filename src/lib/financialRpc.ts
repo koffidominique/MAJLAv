@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from './supabase';
 import { isUuid } from '../store/entityMapper';
+import { measureRpcLatency } from './performance';
 import type { PaymentMethod } from '../types';
 
 export interface FinancialRpcResult<T = Record<string, unknown>> {
@@ -54,18 +55,21 @@ async function invokeRpc<T>(
   params: Record<string, unknown>
 ): Promise<FinancialRpcResult<T>> {
   if (!supabase) return { ok: false, rpcUnavailable: true, error: 'Supabase non configuré.' };
-  const { data, error } = await supabase.rpc(fnName, params);
-  if (error) {
-    if (isRpcMissingError(error)) {
-      return {
-        ok: false,
-        rpcUnavailable: true,
-        error: `Fonction serveur ${fnName} absente (migration SQL à déployer).`,
-      };
+  const client = supabase;
+  return measureRpcLatency(fnName, async () => {
+    const { data, error } = await client.rpc(fnName, params);
+    if (error) {
+      if (isRpcMissingError(error)) {
+        return {
+          ok: false,
+          rpcUnavailable: true,
+          error: `Fonction serveur ${fnName} absente (migration SQL à déployer).`,
+        };
+      }
+      return { ok: false, error: error.message || 'Opération refusée par le serveur.' };
     }
-    return { ok: false, error: error.message || 'Opération refusée par le serveur.' };
-  }
-  return { ok: true, data: data as T };
+    return { ok: true, data: data as T };
+  });
 }
 
 export async function payWashTicketRpc(input: {

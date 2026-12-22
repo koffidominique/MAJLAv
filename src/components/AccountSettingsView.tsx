@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -122,6 +122,9 @@ export function AccountSettingsView({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const selectedStation = stations.find((station) => station.id === selectedId);
+  // On ne suit que l'identité de la station sélectionnée (id) : les updates du
+  // store (sync, autres champs) ne doivent pas écraser un brouillon en cours.
+  const selectedStationRef = useRef(selectedId);
 
   useEffect(() => {
     setProfile({ fullName: user.fullName, phone: user.phone, city: user.city });
@@ -134,9 +137,12 @@ export function AccountSettingsView({
   }, [stations, selectedId]);
 
   useEffect(() => {
-    if (selectedStation) {
-      setDraft(stationInput(selectedStation));
-      setBrandingDraft(resolveStationBranding(selectedStation));
+    if (selectedStationRef.current !== selectedId) {
+      selectedStationRef.current = selectedId;
+      if (selectedStation) {
+        setDraft(stationInput(selectedStation));
+        setBrandingDraft(resolveStationBranding(selectedStation));
+      }
     }
   }, [selectedId, selectedStation]);
 
@@ -208,7 +214,12 @@ export function AccountSettingsView({
       setError('Sélectionnez d’abord une station pour enregistrer la personnalisation.');
       return;
     }
-    await run('branding', () => onUpdateBranding(selectedId, next), successText);
+    const result = await run('branding', () => onUpdateBranding(selectedId, next), successText);
+    // Resynchronise le brouillon avec l'état persisté (sanitisation, cache) pour
+    // que l'UI affiche exactement ce qui a été enregistré.
+    if (result?.ok && selectedStation) {
+      setBrandingDraft(resolveStationBranding(selectedStation));
+    }
   };
 
   const addStation = (event: FormEvent) => {
@@ -502,7 +513,7 @@ export function AccountSettingsView({
               <label className="block text-xs font-semibold text-slate-600">
                 E-mail
                 <input value={user.email} readOnly className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal text-slate-500" />
-                <span className="mt-1 block text-[10px] font-normal text-slate-400">L’e-mail de connexion est géré par Supabase Auth.</span>
+                <span className="mt-1 block text-[0.625rem] font-normal text-slate-400">L’e-mail de connexion est géré par Supabase Auth.</span>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-slate-600">
@@ -564,7 +575,7 @@ export function AccountSettingsView({
                 />
               </label>
               {password.length > 0 && (
-                <p className={`text-[11px] font-medium ${password.length >= 10 ? 'text-emerald-700' : password.length >= 6 ? 'text-amber-700' : 'text-rose-700'}`}>
+                <p className={`text-[0.6875rem] font-medium ${password.length >= 10 ? 'text-emerald-700' : password.length >= 6 ? 'text-amber-700' : 'text-rose-700'}`}>
                   Sécurité : {password.length >= 10 ? 'Forte' : password.length >= 6 ? 'Moyenne (ajoutez des caractères pour renforcer)' : 'Trop court (min. 6 caractères)'}
                 </p>
               )}

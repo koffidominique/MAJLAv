@@ -376,7 +376,7 @@ export function SubscriptionView({
               {referenceLoading ? 'Vérification…' : 'Valider ma souscription'}
             </button>
           </form>
-          <p id="cash-reference-help" className="mt-2 text-[11px] text-sky-700">
+          <p id="cash-reference-help" className="mt-2 text-[0.6875rem] text-sky-700">
             La référence est liée à votre compte, à une demande et à un plan. Elle expire et ne peut être utilisée qu’une fois.
           </p>
           {referenceError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{referenceError}</p>}
@@ -399,7 +399,7 @@ export function SubscriptionView({
               <div key={message.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <p className="text-xs font-bold text-slate-800">{message.title}</p>
                 <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">{message.body}</p>
-                <p className="mt-1 text-[10px] text-slate-400">{new Date(message.createdAt).toLocaleString('fr-FR')}</p>
+                <p className="mt-1 text-[0.625rem] text-slate-400">{new Date(message.createdAt).toLocaleString('fr-FR')}</p>
               </div>
             ))}
           </div>

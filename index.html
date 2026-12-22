@@ -29,14 +29,14 @@
       (function () {
         try {
           var saved = localStorage.getItem('lavepro_theme');
-          var theme = saved === 'dark' || saved === 'light'
+          var theme = saved === 'dark' || saved === 'light' || saved === 'contrast'
             ? saved
             : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
           document.documentElement.classList.toggle('dark', theme === 'dark');
           document.documentElement.dataset.theme = theme;
-          document.documentElement.style.colorScheme = theme;
+          document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#020617' : '#0f172a');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#020617' : theme === 'contrast' ? '#ffffff' : '#0f172a');
         } catch (e) {}
       })();
     </script>

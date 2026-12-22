@@ -258,7 +258,7 @@ export function AuthScreen({
                   <Droplets className="h-4 w-4 shrink-0" />
                   <span>Côte d’Ivoire · Mobile-first</span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-slate-500">
                   <Database className="h-3 w-3 text-emerald-600" />
                   {isSupabaseConfigured ? 'Supabase Auth' : 'Supabase Auth requis'}
                 </span>
@@ -281,7 +281,7 @@ export function AuthScreen({
 
               {/* 3-step Workflow Indicator */}
               {mode !== 'forgot' && (
-                <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-bold">
                   <span className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2 py-1 text-white shadow-sm whitespace-nowrap">
                     1. Inscription
                   </span>

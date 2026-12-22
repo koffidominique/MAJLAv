@@ -536,9 +536,9 @@ export function BaysView({
                         >
                           <div>
                             <p className="font-semibold text-xs">{w.fullName}</p>
-                            <p className="text-[11px] text-slate-500">{w.specialty}</p>
+                            <p className="text-[0.6875rem] text-slate-500">{w.specialty}</p>
                           </div>
-                          <span className="text-[11px] font-semibold">
+                          <span className="text-[0.6875rem] font-semibold">
                             {checked ? 'Sélectionné' : w.status === 'disponible' ? 'Disponible' : 'Occupé'}
                           </span>
                         </motion.button>

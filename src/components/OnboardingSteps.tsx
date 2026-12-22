@@ -470,7 +470,7 @@ export function PaymentStep({
                   <div className="space-y-2.5">
                     <div>
                       <p className="text-xs font-bold text-slate-800">Plan de départ</p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                      <p className="mt-0.5 text-[0.6875rem] leading-snug text-slate-500">
                         Pour toute nouvelle inscription, le plan gratuit est obligatoire. Les autres plans pourront être choisis après l’onboarding.
                       </p>
                     </div>
@@ -491,13 +491,13 @@ export function PaymentStep({
                                 : 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed'
                             }`}
                           >
-                            <p className={`text-[11px] font-extrabold truncate ${isFree ? 'text-slate-900' : 'text-slate-400'}`}>
+                            <p className={`text-[0.6875rem] font-extrabold truncate ${isFree ? 'text-slate-900' : 'text-slate-400'}`}>
                               {p.name.replace('Professionnel', 'Pro').replace('Gratuit (Essai)', 'Gratuit')}
                             </p>
-                            <p className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
+                            <p className={`mt-0.5 font-mono text-[0.625rem] font-bold tabular-nums ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
                               {p.priceMonthly === 0 ? '0 F' : `${(p.priceMonthly / 1000).toFixed(0)}k F`}
                             </p>
-                            <p className={`mt-1 text-[9px] font-bold ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
+                            <p className={`mt-1 text-[0.5625rem] font-bold ${isFree ? 'text-sky-700' : 'text-slate-400'}`}>
                               {isFree ? 'Sélectionné' : 'Indisponible'}
                             </p>
                           </button>

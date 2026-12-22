@@ -47,7 +47,7 @@ const DEFAULT_VALUES: TicketValues = {
 };
 
 function FieldError({ message }: { message?: string }) {
-  return message ? <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600">{message}</p> : null;
+  return message ? <p role="alert" className="mt-1 text-[0.6875rem] font-medium text-rose-600">{message}</p> : null;
 }
 
 export function NewTicketModal({ open, bays, washers, station, initialPlateNumber = '', onClose, onCreate }: Props) {
@@ -190,8 +190,8 @@ export function NewTicketModal({ open, bays, washers, station, initialPlateNumbe
                       >
                         <span className="min-w-0 pr-2">
                           <span className="block text-xs font-bold truncate">{item.name}</span>
-                          <span className="block text-[10px] font-semibold text-sky-700">{item.category || 'Autres'}</span>
-                          <span className="block text-[11px] text-slate-500 tabular-nums">~{item.estimatedMinutes} min</span>
+                          <span className="block text-[0.625rem] font-semibold text-sky-700">{item.category || 'Autres'}</span>
+                          <span className="block text-[0.6875rem] text-slate-500 tabular-nums">~{item.estimatedMinutes} min</span>
                         </span>
                         <span className="font-mono text-xs font-bold tabular-nums shrink-0">{formatFCFA(itemPrice)}</span>
                       </button>

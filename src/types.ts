@@ -45,6 +45,7 @@ export type AuditAction =
   | 'ticket_price_changed'
   | 'ticket_discount'
   | 'pricing_changed'
+  | 'branding_changed'
   | 'team_permissions_changed'
   | 'fleet_invoice_issued'
   | 'fleet_invoice_paid'
@@ -381,6 +382,13 @@ export interface InventoryItem {
   unit: string;
   minThreshold: number;
   unitCost: number;
+  supplierName?: string;
+  supplierPhone?: string;
+  supplierEmail?: string;
+  supplierAddress?: string;
+  /** Preferred quantity to order when the item is at or below its threshold. */
+  reorderQuantity?: number;
+  lastOrderedAt?: string;
   updatedAt: string;
 }
 
@@ -396,6 +404,37 @@ export interface FleetClient {
   totalSpent: number;
   freeWashThreshold: number;
   lastVisit: string;
+  updatedAt?: string;
+}
+
+export type AttendanceStatus = 'present' | 'absent' | 'late';
+
+export interface WasherAttendance {
+  id: string;
+  washerId: string;
+  stationId: string;
+  date: string;
+  checkInAt?: string;
+  checkOutAt?: string;
+  status: AttendanceStatus;
+  hoursWorked?: number;
+  note?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface WasherPerformance {
+  id: string;
+  washerId: string;
+  stationId: string;
+  periodStart: string;
+  periodEnd: string;
+  washesCount: number;
+  revenueGenerated: number;
+  avgRating?: number;
+  onTimeRate?: number;
+  efficiencyScore?: number;
+  createdAt: string;
   updatedAt?: string;
 }
 
@@ -543,6 +582,8 @@ export interface ERPDatabase {
   cashSessions: CashSession[];
   expenses: Expense[];
   payrollEntries: PayrollEntry[];
+  attendances: WasherAttendance[];
+  washerPerformances: WasherPerformance[];
   managerInvites: ManagerInvite[];
   paymentIntents: PaymentIntent[];
   supportTickets: SupportTicket[];

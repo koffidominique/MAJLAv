@@ -3,6 +3,7 @@ import { buildAuthCallbackUrl } from '../lib/authCallback';
 import { mapSupabaseAuthError } from '../lib/authErrors';
 import { emailSchema, passwordSchema } from '../lib/validation/schemas';
 import { getEmailAvatarUrl } from '../utils/avatar';
+import { captureMessage } from '../lib/monitoring';
 import { fromSupabaseRow } from './entityMapper';
 import { fetchStationDashboardMetricsRpc } from '../lib/financialRpc';
 import type {
@@ -29,6 +30,8 @@ import type {
   SupportTicket,
   TicketStatus,
   UserAccount,
+  VehicleType,
+  WashFormulaId,
   WashTicket,
   Washer,
 } from '../types';
@@ -61,7 +64,11 @@ function handleOptionalTableResult<T>(
     if (isMissingTableError(result.error)) {
       return undefined;
     }
-    console.warn(`[LavePro Supabase] Échec de lecture de ${table} :`, result.error.message ?? result.error.code);
+    captureMessage(`Échec de lecture de ${table} : ${result.error.message ?? result.error.code}`, {
+      errorType: 'supabase_read',
+      entity: table,
+      severity: 'medium',
+    });
     return undefined;
   }
   return ((result.data ?? []) as Record<string, unknown>[]).map(mapper);
@@ -222,6 +229,12 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     unit: i.unit,
     minThreshold: Number(i.min_threshold),
     unitCost: i.unit_cost,
+    supplierName: i.supplier_name ?? undefined,
+    supplierPhone: i.supplier_phone ?? undefined,
+    supplierEmail: i.supplier_email ?? undefined,
+    supplierAddress: i.supplier_address ?? undefined,
+    reorderQuantity: i.reorder_quantity === null || i.reorder_quantity === undefined ? undefined : Number(i.reorder_quantity),
+    lastOrderedAt: i.last_ordered_at ?? undefined,
     updatedAt: i.updated_at,
   }));
 
@@ -713,6 +726,20 @@ export async function updateStationSupabase(
   return { ok: true };
 }
 
+/** Persist the station branding JSONB column (session app identity). */
+export async function updateStationBrandingSupabase(
+  stationId: string,
+  branding: Record<string, unknown>
+): Promise<{ ok: true } | { error: string }> {
+  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  const { error } = await supabase
+    .from('stations')
+    .update({ branding, updated_at: new Date().toISOString() })
+    .eq('id', stationId);
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
 export async function signOutFromSupabase(): Promise<void> {
   if (!supabase) return;
   await supabase.auth.signOut();
@@ -761,6 +788,32 @@ function cleanFilter(value: string): string {
   return value.trim().replace(/[%_,().\\*]/g, '').replace(/\s+/g, ' ').slice(0, 80);
 }
 
+function readString(value: unknown, fallback = ''): string {
+  return value === null || value === undefined ? fallback : String(value);
+}
+
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function readNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function readOptionalNumber(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
 function dateBoundary(value: string, end = false): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return `${value}T${end ? '23:59:59.999' : '00:00:00.000'}Z`;
@@ -769,34 +822,36 @@ function dateBoundary(value: string, end = false): string {
 }
 
 /** Map one wash_tickets row without relying on the 200-row cache query. */
-export function mapTicketRow(t: any): WashTicket {
+export function mapTicketRow(t: Record<string, unknown>): WashTicket {
   return {
-    id: t.id,
-    ticketNumber: t.ticket_number,
-    stationId: t.station_id,
-    plateNumber: t.plate_number,
-    clientName: t.client_name,
-    clientPhone: t.client_phone,
-    vehicleType: t.vehicle_type,
-    formulaId: t.formula_id,
-    formulaName: t.formula_name,
-    price: t.price,
-    paymentMethod: t.payment_method as PaymentMethod,
-    paid: t.paid,
-    status: t.status,
-    bayId: t.bay_id ?? undefined,
-    washerIds: t.washer_ids ?? [],
-    notes: t.notes ?? undefined,
-    createdAt: t.created_at,
-    startedAt: t.started_at ?? undefined,
-    completedAt: t.completed_at ?? undefined,
-    estimatedMinutes: t.estimated_minutes,
-    originalPrice: t.original_price ?? undefined,
-    discountAmount: t.discount_amount ?? undefined,
-    readyAt: t.ready_at ?? undefined,
-    cancelledAt: t.cancelled_at ?? undefined,
-    cancelReason: t.cancel_reason ?? undefined,
-    updatedAt: t.updated_at ?? undefined,
+    id: readString(t.id),
+    ticketNumber: readString(t.ticket_number),
+    stationId: readString(t.station_id),
+    plateNumber: readString(t.plate_number),
+    clientName: readString(t.client_name),
+    clientPhone: readString(t.client_phone),
+    vehicleType: String(t.vehicle_type ?? '') as VehicleType,
+    formulaId: String(t.formula_id ?? '') as WashFormulaId,
+    formulaName: readString(t.formula_name),
+    price: readNumber(t.price),
+    paymentMethod: String(t.payment_method ?? 'cash') as PaymentMethod,
+    paid: Boolean(t.paid),
+    status: String(t.status ?? '') as TicketStatus,
+    bayId: readOptionalString(t.bay_id),
+    washerIds: Array.isArray(t.washer_ids)
+      ? t.washer_ids.filter((id): id is string => typeof id === 'string')
+      : [],
+    notes: readOptionalString(t.notes),
+    createdAt: readString(t.created_at),
+    startedAt: readOptionalString(t.started_at),
+    completedAt: readOptionalString(t.completed_at),
+    estimatedMinutes: readNumber(t.estimated_minutes),
+    originalPrice: readOptionalNumber(t.original_price),
+    discountAmount: readOptionalNumber(t.discount_amount),
+    readyAt: readOptionalString(t.ready_at),
+    cancelledAt: readOptionalString(t.cancelled_at),
+    cancelReason: readOptionalString(t.cancel_reason),
+    updatedAt: readOptionalString(t.updated_at),
   };
 }
 

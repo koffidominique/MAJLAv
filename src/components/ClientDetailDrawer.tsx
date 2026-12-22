@@ -97,7 +97,7 @@ export function ClientDetailDrawer({
                 <Gift className={`h-6 w-6 ${canRedeem ? 'text-amber-600' : 'text-slate-300'}`} />
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.min(100, (client.washesCount / threshold) * 100)}%` }} /></div>
-              {companyKey && <div className="mt-3 flex flex-wrap gap-2">{companyClients.map((item) => <span key={item.id} className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-[10px] font-bold text-slate-600">{item.plateNumber}</span>)}</div>}
+              {companyKey && <div className="mt-3 flex flex-wrap gap-2">{companyClients.map((item) => <span key={item.id} className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-[0.625rem] font-bold text-slate-600">{item.plateNumber}</span>)}</div>}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -110,21 +110,21 @@ export function ClientDetailDrawer({
             </section>
 
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-100 p-4"><div><h3 className="text-sm font-bold text-slate-900">Historique complet des lavages</h3><p className="mt-1 text-[11px] text-slate-500">{history.length} ticket(s){companyKey ? ' · plaque et entreprise' : ' · plaque'}</p></div><ReceiptText className="h-5 w-5 text-slate-400" /></div>
+              <div className="flex items-center justify-between border-b border-slate-100 p-4"><div><h3 className="text-sm font-bold text-slate-900">Historique complet des lavages</h3><p className="mt-1 text-[0.6875rem] text-slate-500">{history.length} ticket(s){companyKey ? ' · plaque et entreprise' : ' · plaque'}</p></div><ReceiptText className="h-5 w-5 text-slate-400" /></div>
               {history.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">Aucun ticket rattaché à cette plaque ou entreprise.</p> : (
                 <div className="divide-y divide-slate-100">
                   {history.map((ticket) => {
                     const bay = bays.find((item) => item.id === ticket.bayId);
                     const assignedWashers = washers.filter((washer) => ticket.washerIds.includes(washer.id)).map((washer) => washer.fullName).join(', ');
                     return <article key={ticket.id} className="p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold text-slate-900">{ticket.ticketNumber} · {ticket.formulaName}</p><p className="mt-1 text-[11px] text-slate-500">{new Date(ticket.completedAt || ticket.createdAt).toLocaleString('fr-FR')}{bay ? ` · ${bay.name}` : ''}{assignedWashers ? ` · ${assignedWashers}` : ''}</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${ticket.status === 'cancelled' ? 'bg-red-50 text-red-700' : ticket.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>{STATUS_LABELS[ticket.status]}</span></div>
+                      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold text-slate-900">{ticket.ticketNumber} · {ticket.formulaName}</p><p className="mt-1 text-[0.6875rem] text-slate-500">{new Date(ticket.completedAt || ticket.createdAt).toLocaleString('fr-FR')}{bay ? ` · ${bay.name}` : ''}{assignedWashers ? ` · ${assignedWashers}` : ''}</p></div><span className={`rounded-full px-2.5 py-1 text-[0.625rem] font-bold ${ticket.status === 'cancelled' ? 'bg-red-50 text-red-700' : ticket.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>{STATUS_LABELS[ticket.status]}</span></div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-slate-500">{getPaymentLabel(ticket.paymentMethod)} · {ticket.paid ? 'payé' : 'non payé'}</span><span className="font-mono font-bold text-slate-900">{formatFCFA(netTicketAmount(ticket))}</span></div>
                     </article>;
                   })}
                 </div>
               )}
             </section>
-            <p className="text-[11px] leading-relaxed text-slate-500">Le montant cumulé est recalculé depuis les tickets payés et non annulés. Le total fidélité enregistré reste affiché séparément pour faciliter le contrôle des écarts.</p>
+            <p className="text-[0.6875rem] leading-relaxed text-slate-500">Le montant cumulé est recalculé depuis les tickets payés et non annulés. Le total fidélité enregistré reste affiché séparément pour faciliter le contrôle des écarts.</p>
           </div>
         </motion.aside>
       </motion.div>
@@ -133,7 +133,7 @@ export function ClientDetailDrawer({
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-slate-200 bg-white p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 text-sm font-extrabold text-slate-900">{value}</p></div>;
+  return <div className="rounded-2xl border border-slate-200 bg-white p-3"><p className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 text-sm font-extrabold text-slate-900">{value}</p></div>;
 }
 
 /** View alias for integrations that prefer a full-page client detail component. */

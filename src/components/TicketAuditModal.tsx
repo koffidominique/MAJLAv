@@ -72,7 +72,7 @@ export function TicketAuditModal({ ticket, onClose, onCancel, onPriceChange, onD
                 Enregistrer
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">La modification sera tracée dans le journal d’audit.</p>
+            <p className="mt-2 text-[0.6875rem] text-slate-400">La modification sera tracée dans le journal d’audit.</p>
           </section>
 
           <section className={`rounded-2xl border border-slate-200 p-4 ${isLocked ? 'opacity-60' : ''}`}>
@@ -113,7 +113,7 @@ export function TicketAuditModal({ ticket, onClose, onCancel, onPriceChange, onD
                 Appliquer
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">Net actuel : {formatFCFA(currentNet)}. Le motif est obligatoire.</p>
+            <p className="mt-2 text-[0.6875rem] text-slate-400">Net actuel : {formatFCFA(currentNet)}. Le motif est obligatoire.</p>
           </section>
 
           <section className={`rounded-2xl border border-red-100 bg-red-50/50 p-4 ${isLocked ? 'opacity-60' : ''}`}>

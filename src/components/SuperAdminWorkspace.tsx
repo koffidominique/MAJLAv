@@ -114,7 +114,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
           >
             {item.icon}
             <span>{item.label}</span>
-            {item.count !== undefined && <span className={`rounded-full px-2 py-0.5 text-[10px] ${tab === item.id ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'}`}>{item.count}</span>}
+            {item.count !== undefined && <span className={`rounded-full px-2 py-0.5 text-[0.625rem] ${tab === item.id ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'}`}>{item.count}</span>}
           </button>
         ))}
       </nav>

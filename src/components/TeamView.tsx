@@ -360,7 +360,7 @@ export function TeamView({
                 <div className="text-right font-mono tabular-nums">
                   <p className="font-bold text-slate-900">{w.washesToday} lav.</p>
                   {plan.hasCommissions && (
-                    <p className="text-[11px] font-semibold text-emerald-700">
+                    <p className="text-[0.6875rem] font-semibold text-emerald-700">
                       {formatFCFA(w.earnedToday)} ({w.commissionPercent}%)
                     </p>
                   )}

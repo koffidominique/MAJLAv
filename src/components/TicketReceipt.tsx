@@ -80,7 +80,7 @@ export function TicketReceipt({
      -------------------------------------------------------------------------- */
   if (template === 'thermal') {
     return (
-      <article className="receipt-print-sheet mx-auto w-full max-w-[320px] rounded-xl border border-slate-300 bg-white px-5 py-5 font-mono text-[11px] leading-relaxed text-slate-900 shadow-sm">
+      <article className="receipt-print-sheet mx-auto w-full max-w-[320px] rounded-xl border border-slate-300 bg-white px-5 py-5 font-mono text-[0.6875rem] leading-relaxed text-slate-900 shadow-sm">
         {/* Header */}
         <div className="text-center">
           {showLogo && branding.logoDataUrl && (
@@ -94,17 +94,17 @@ export function TicketReceipt({
             {displayName}
           </p>
           {branding.tagline && (
-            <p className="mt-0.5 text-[10px] text-slate-600">{branding.tagline}</p>
+            <p className="mt-0.5 text-[0.625rem] text-slate-600">{branding.tagline}</p>
           )}
-          <p className="mt-1 text-[10px] text-slate-600">
+          <p className="mt-1 text-[0.625rem] text-slate-600">
             {station.commune}, {station.city}
           </p>
           {branding.address && (
-            <p className="text-[10px] text-slate-500">{branding.address}</p>
+            <p className="text-[0.625rem] text-slate-500">{branding.address}</p>
           )}
-          <p className="text-[10px] text-slate-600">Tél : {station.phone}</p>
+          <p className="text-[0.625rem] text-slate-600">Tél : {station.phone}</p>
           {branding.receiptHeaderNote && (
-            <p className="mt-1.5 text-[10px] italic text-slate-500">
+            <p className="mt-1.5 text-[0.625rem] italic text-slate-500">
               « {branding.receiptHeaderNote} »
             </p>
           )}
@@ -129,7 +129,7 @@ export function TicketReceipt({
         </div>
 
         <div className="my-3 border-y border-dashed border-slate-400 py-2 text-center">
-          <p className="text-[10px] uppercase tracking-widest text-slate-500">Immatriculation</p>
+          <p className="text-[0.625rem] uppercase tracking-widest text-slate-500">Immatriculation</p>
           <p className="text-base font-extrabold tracking-widest text-slate-950 tabular-nums">
             {ticket.plateNumber}
           </p>
@@ -179,7 +179,7 @@ export function TicketReceipt({
             <span className="uppercase">{taxLabel}</span>
             <span className="tabular-nums">{formatFCFA(netAmount)}</span>
           </div>
-          <div className="flex justify-between gap-2 text-[10px] text-slate-600">
+          <div className="flex justify-between gap-2 text-[0.625rem] text-slate-600">
             <span>PAIEMENT</span>
             <span>{getPaymentLabel(ticket.paymentMethod).toUpperCase()}</span>
           </div>
@@ -190,23 +190,23 @@ export function TicketReceipt({
             <div className="rounded-md bg-white p-1.5 border border-slate-200">
               <TicketQrCode ticket={ticket} size={112} />
             </div>
-            <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">
+            <p className="mt-1 text-[0.5625rem] uppercase tracking-wider text-slate-500">
               Code de vérification ticket
             </p>
           </div>
         )}
 
         {branding.wifiName && (
-          <div className="mt-3 border-t border-dashed border-slate-400 pt-2 text-center text-[10px]">
+          <div className="mt-3 border-t border-dashed border-slate-400 pt-2 text-center text-[0.625rem]">
             <p className="font-bold">WIFI : {branding.wifiName}</p>
             {branding.wifiPassword && <p>CODE : {branding.wifiPassword}</p>}
           </div>
         )}
 
-        <div className="mt-3 border-t border-dashed border-slate-400 pt-2.5 text-center text-[10px] text-slate-600">
+        <div className="mt-3 border-t border-dashed border-slate-400 pt-2.5 text-center text-[0.625rem] text-slate-600">
           <p className="font-semibold text-slate-800">{footerText}</p>
           {branding.instagramHandle && <p className="mt-0.5">{branding.instagramHandle}</p>}
-          <p className="mt-1 text-[9px] text-slate-400">
+          <p className="mt-1 text-[0.5625rem] text-slate-400">
             *** {displayName} ***
           </p>
         </div>
@@ -246,16 +246,16 @@ export function TicketReceipt({
                   {displayName}
                 </h3>
                 {branding.tagline && (
-                  <p className="truncate text-[11px] font-medium text-slate-500">{branding.tagline}</p>
+                  <p className="truncate text-[0.6875rem] font-medium text-slate-500">{branding.tagline}</p>
                 )}
               </div>
             </div>
-            <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold tracking-wider ${statusClass}`}>
+            <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[0.625rem] font-extrabold tracking-wider ${statusClass}`}>
               {statusLabel}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.6875rem] text-slate-500">
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3 shrink-0" />
               {branding.address || `${station.commune}, ${station.city}`}
@@ -267,7 +267,7 @@ export function TicketReceipt({
           </div>
 
           {branding.receiptHeaderNote && (
-            <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] italic text-slate-600">
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-[0.6875rem] italic text-slate-600">
               {branding.receiptHeaderNote}
             </p>
           )}
@@ -275,11 +275,11 @@ export function TicketReceipt({
           {/* Reference strip */}
           <div className="flex items-center justify-between border-y border-slate-100 py-3.5">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Reçu N°</p>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Reçu N°</p>
               <p className="font-mono text-lg font-extrabold tabular-nums text-slate-950">{ticket.ticketNumber}</p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Plaque</p>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Plaque</p>
               <p className="font-mono text-base font-extrabold tabular-nums" style={{ color: accent.swatch }}>
                 {ticket.plateNumber}
               </p>
@@ -289,24 +289,24 @@ export function TicketReceipt({
           {/* Structured Details */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Client</p>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Client</p>
               <p className="mt-0.5 truncate font-semibold text-slate-900">{ticket.clientName}</p>
-              {showClientPhone && <p className="text-[11px] text-slate-500 tabular-nums">{ticket.clientPhone}</p>}
+              {showClientPhone && <p className="text-[0.6875rem] text-slate-500 tabular-nums">{ticket.clientPhone}</p>}
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Véhicule</p>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Véhicule</p>
               <p className="mt-0.5 font-semibold text-slate-900">{getVehicleLabel(ticket.vehicleType)}</p>
-              <p className="text-[11px] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
+              <p className="text-[0.6875rem] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Date &amp; heure</p>
+              <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Date &amp; heure</p>
               <p className="mt-0.5 font-medium text-slate-800 tabular-nums">
                 {formatDateShort(ticket.createdAt)} · {formatTimeShort(ticket.createdAt)}
               </p>
             </div>
             {showWashers && (
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Baie &amp; équipe</p>
+                <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Baie &amp; équipe</p>
                 <p className="mt-0.5 truncate font-medium text-slate-800">
                   {bayName || 'File d’attente'}{washerNames ? ` · ${washerNames}` : ''}
                 </p>
@@ -319,7 +319,7 @@ export function TicketReceipt({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="font-bold text-slate-900">{ticket.formulaName}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[0.6875rem] text-slate-500">
                   Durée est. ~{ticket.estimatedMinutes || branding.estimatedWaitMinutes || 30} min · {getPaymentLabel(ticket.paymentMethod)}
                 </p>
               </div>
@@ -349,7 +349,7 @@ export function TicketReceipt({
               </div>
               <div className="min-w-0 text-left">
                 <p className="text-xs font-bold text-slate-800">Suivi rapide QR</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                <p className="mt-0.5 text-[0.6875rem] leading-snug text-slate-500">
                   Présentez ce code au comptoir pour ouvrir ou clôturer le ticket.
                 </p>
               </div>
@@ -357,7 +357,7 @@ export function TicketReceipt({
           )}
 
           {branding.wifiName && (
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800">
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[0.6875rem] text-sky-800">
               <Wifi className="h-3.5 w-3.5 shrink-0" />
               <span>
                 <strong>{branding.wifiName}</strong>
@@ -369,7 +369,7 @@ export function TicketReceipt({
           <div className="text-center space-y-1">
             <p className="text-xs font-medium text-slate-600">{footerText}</p>
             {(branding.instagramHandle || branding.googleMapsUrl) && (
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.6875rem] text-slate-400">
                 {branding.instagramHandle && <span>{branding.instagramHandle}</span>}
                 {branding.instagramHandle && branding.googleMapsUrl && ' · '}
                 {branding.googleMapsUrl && (
@@ -422,15 +422,15 @@ export function TicketReceipt({
                 {displayName}
               </h3>
               {branding.tagline && (
-                <p className="truncate text-[11px] text-white/85">{branding.tagline}</p>
+                <p className="truncate text-[0.6875rem] text-white/85">{branding.tagline}</p>
               )}
-              <p className="mt-0.5 truncate text-[10px] text-white/80">
+              <p className="mt-0.5 truncate text-[0.625rem] text-white/80">
                 {station.commune}, {station.city} · {station.phone}
               </p>
             </div>
           </div>
 
-          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-wide shadow-sm ${
+          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[0.625rem] font-extrabold tracking-wide shadow-sm ${
             isCancelled
               ? 'bg-rose-600 text-white'
               : isPaid
@@ -443,7 +443,7 @@ export function TicketReceipt({
         </div>
 
         {branding.address && (
-          <p className="mt-2.5 flex items-center gap-1 text-[10px] text-white/85">
+          <p className="mt-2.5 flex items-center gap-1 text-[0.625rem] text-white/85">
             <MapPin className="h-3 w-3 shrink-0" />
             <span className="truncate">{branding.address}</span>
           </p>
@@ -453,7 +453,7 @@ export function TicketReceipt({
       {/* Body */}
       <div className="p-5 space-y-4">
         {branding.receiptHeaderNote && (
-          <p className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-50 px-3 py-1.5 text-center text-[11px] italic text-slate-600">
+          <p className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-50 px-3 py-1.5 text-center text-[0.6875rem] italic text-slate-600">
             <Sparkles className="h-3 w-3 shrink-0" style={{ color: accent.swatch }} />
             <span>{branding.receiptHeaderNote}</span>
           </p>
@@ -462,13 +462,13 @@ export function TicketReceipt({
         {/* Prominent Ticket & Plate Pair */}
         <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-2xl border border-slate-200 bg-slate-50/80 py-3">
           <div className="px-3 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">N° Ticket</p>
+            <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">N° Ticket</p>
             <p className="mt-0.5 font-mono text-lg font-extrabold tabular-nums text-slate-900">
               {ticket.ticketNumber}
             </p>
           </div>
           <div className="px-3 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Plaque CI</p>
+            <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Plaque CI</p>
             <p className="mt-0.5 font-mono text-base font-extrabold tabular-nums" style={{ color: accent.swatch }}>
               {ticket.plateNumber}
             </p>
@@ -480,10 +480,10 @@ export function TicketReceipt({
           <div className="flex items-start gap-2 min-w-0">
             <UserRound className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
             <div className="min-w-0">
-              <p className="text-[10px] font-medium text-slate-400">Client</p>
+              <p className="text-[0.625rem] font-medium text-slate-400">Client</p>
               <p className="truncate font-semibold text-slate-800">{ticket.clientName}</p>
               {showClientPhone && (
-                <p className="truncate text-[10px] text-slate-500 tabular-nums">{ticket.clientPhone}</p>
+                <p className="truncate text-[0.625rem] text-slate-500 tabular-nums">{ticket.clientPhone}</p>
               )}
             </div>
           </div>
@@ -491,16 +491,16 @@ export function TicketReceipt({
           <div className="flex items-start gap-2 min-w-0">
             <CarFront className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
             <div className="min-w-0">
-              <p className="text-[10px] font-medium text-slate-400">Véhicule</p>
+              <p className="text-[0.625rem] font-medium text-slate-400">Véhicule</p>
               <p className="truncate font-semibold text-slate-800">{getVehicleLabel(ticket.vehicleType)}</p>
-              <p className="text-[10px] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
+              <p className="text-[0.625rem] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
             </div>
           </div>
 
           <div className="flex items-start gap-2 min-w-0">
             <Calendar className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
             <div className="min-w-0">
-              <p className="text-[10px] font-medium text-slate-400">Date &amp; heure</p>
+              <p className="text-[0.625rem] font-medium text-slate-400">Date &amp; heure</p>
               <p className="font-semibold text-slate-800 tabular-nums">
                 {formatDateShort(ticket.createdAt)} · {formatTimeShort(ticket.createdAt)}
               </p>
@@ -511,16 +511,16 @@ export function TicketReceipt({
             <div className="flex items-start gap-2 min-w-0">
               <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
               <div className="min-w-0">
-                <p className="text-[10px] font-medium text-slate-400">Poste / Équipe</p>
+                <p className="text-[0.625rem] font-medium text-slate-400">Poste / Équipe</p>
                 <p className="truncate font-semibold text-slate-800">{bayName || 'File d’attente'}</p>
-                {washerNames && <p className="truncate text-[10px] text-slate-500">{washerNames}</p>}
+                {washerNames && <p className="truncate text-[0.625rem] text-slate-500">{washerNames}</p>}
               </div>
             </div>
           ) : (
             <div className="flex items-start gap-2 min-w-0">
               <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
               <div className="min-w-0">
-                <p className="text-[10px] font-medium text-slate-400">Durée estimée</p>
+                <p className="text-[0.625rem] font-medium text-slate-400">Durée estimée</p>
                 <p className="font-semibold text-slate-800">
                   ~{ticket.estimatedMinutes || branding.estimatedWaitMinutes || 30} min
                 </p>
@@ -572,7 +572,7 @@ export function TicketReceipt({
             <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-xs">
               <TicketQrCode ticket={ticket} size={116} />
             </div>
-            <p className="mt-1.5 text-[10px] font-medium text-slate-500">
+            <p className="mt-1.5 text-[0.625rem] font-medium text-slate-500">
               Scannez ce QR code pour ouvrir ou clôturer le ticket
             </p>
           </div>
@@ -580,7 +580,7 @@ export function TicketReceipt({
 
         {/* Guest WiFi & Footer */}
         {branding.wifiName && (
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800">
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[0.6875rem] text-sky-800">
             <Wifi className="h-3.5 w-3.5 shrink-0" />
             <span>
               WiFi : <strong>{branding.wifiName}</strong>
@@ -590,9 +590,9 @@ export function TicketReceipt({
         )}
 
         <div className="border-t border-slate-100 pt-3 text-center space-y-1">
-          <p className="text-[11px] font-semibold text-slate-700">{footerText}</p>
+          <p className="text-[0.6875rem] font-semibold text-slate-700">{footerText}</p>
           {(branding.instagramHandle || branding.googleMapsUrl) && (
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[0.625rem] text-slate-500">
               {branding.instagramHandle && <span>{branding.instagramHandle}</span>}
               {branding.instagramHandle && branding.googleMapsUrl && ' · '}
               {branding.googleMapsUrl && (

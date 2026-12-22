@@ -7,6 +7,8 @@ export const OWNER_TABS = [
   'loyalty',
   'team',
   'payroll',
+  'attendance',
+  'performance',
   'pricing',
   'finance',
   'cash',

@@ -50,7 +50,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
           <Panel key={role} className="p-4">
             <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-500">{ROLE_LABELS[role]}</span><Badge tone={roleTone(role)}>{count}</Badge></div>
             <p className="mt-3 font-display text-2xl font-extrabold text-slate-900">{count}</p>
-            <p className="mt-1 text-[11px] text-slate-400">profil(s) avec ce rôle</p>
+            <p className="mt-1 text-[0.6875rem] text-slate-400">profil(s) avec ce rôle</p>
           </Panel>
         ))}
       </div>
@@ -76,7 +76,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
           <Panel>
             <PanelHeader title="Matrice des permissions" description="Droits de référence du modèle de rôles." />
             <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Matrice des permissions">
-              <table className="w-full min-w-[330px] text-left text-[11px]">
+              <table className="w-full min-w-[330px] text-left text-[0.6875rem]">
                 <thead><tr className="border-b border-slate-100 bg-slate-50 text-slate-500"><th className="px-4 py-3">Permission</th><th className="px-3 py-3 text-center">Owner</th><th className="px-3 py-3 text-center">Gérant</th><th className="px-3 py-3 text-center">Caissier</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {PERMISSIONS.map((permission) => (
@@ -85,7 +85,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
                 </tbody>
               </table>
             </div>
-            <p className="border-t border-slate-100 px-4 py-3 text-[11px] leading-relaxed text-slate-500">Les permissions effectives d’un gérant/caissier peuvent être plus restreintes par son profil et son invitation.</p>
+            <p className="border-t border-slate-100 px-4 py-3 text-[0.6875rem] leading-relaxed text-slate-500">Les permissions effectives d’un gérant/caissier peuvent être plus restreintes par son profil et son invitation.</p>
           </Panel>
 
           <Panel>
@@ -93,8 +93,8 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
             <div className="divide-y divide-slate-100">
               {pendingInvites.length === 0 ? <p className="p-5 text-center text-xs text-slate-500">Aucune invitation en attente.</p> : pendingInvites.map((invite) => (
                 <div key={invite.id} className="px-4 py-3">
-                  <div className="flex items-start gap-2"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="truncate text-xs font-bold text-slate-800">{invite.email}</p><p className="mt-1 text-[11px] text-slate-500">{invite.role === 'manager' ? 'Gérant' : 'Caissier'} · {invite.status === 'pending' ? 'En attente' : invite.status}</p></div></div>
-                  {invite.expiresAt && <p className="mt-2 text-[11px] text-slate-400">Expire le {formatDateTime(invite.expiresAt)}</p>}
+                  <div className="flex items-start gap-2"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><div className="min-w-0"><p className="truncate text-xs font-bold text-slate-800">{invite.email}</p><p className="mt-1 text-[0.6875rem] text-slate-500">{invite.role === 'manager' ? 'Gérant' : 'Caissier'} · {invite.status === 'pending' ? 'En attente' : invite.status}</p></div></div>
+                  {invite.expiresAt && <p className="mt-2 text-[0.6875rem] text-slate-400">Expire le {formatDateTime(invite.expiresAt)}</p>}
                 </div>
               ))}
             </div>

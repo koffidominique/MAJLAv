@@ -17,6 +17,8 @@ export function selectErpDatabase(state: AppState): ERPDatabase {
     cashSessions: state.finance.cashSessions,
     expenses: state.finance.expenses,
     payrollEntries: state.finance.payrollEntries,
+    attendances: state.finance.attendances,
+    washerPerformances: state.finance.washerPerformances,
     managerInvites: state.station.managerInvites,
     paymentIntents: state.saas.paymentIntents,
     supportTickets: state.saas.supportTickets,
@@ -43,6 +45,8 @@ export function useErpDatabase(state: AppState): ERPDatabase {
   const cashSessions = state.finance.cashSessions;
   const expenses = state.finance.expenses;
   const payrollEntries = state.finance.payrollEntries;
+  const attendances = state.finance.attendances;
+  const washerPerformances = state.finance.washerPerformances;
   const clients = state.loyalty.clients;
   const fleetAccounts = state.loyalty.fleetAccounts;
   const fleetInvoices = state.loyalty.fleetInvoices;
@@ -63,6 +67,8 @@ export function useErpDatabase(state: AppState): ERPDatabase {
     cashSessions,
     expenses,
     payrollEntries,
+    attendances,
+    washerPerformances,
     managerInvites,
     paymentIntents,
     supportTickets,
@@ -71,7 +77,7 @@ export function useErpDatabase(state: AppState): ERPDatabase {
     auditEntries,
   }), [
     users, stations, bays, washers, managerInvites, tickets, tasks, auditEntries,
-    inventory, cashSessions, expenses, payrollEntries, clients, fleetAccounts,
+    inventory, cashSessions, expenses, payrollEntries, attendances, washerPerformances, clients, fleetAccounts,
     fleetInvoices, subscriptionRequests, supportTickets, paymentIntents,
   ]);
 }

@@ -1,28 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppNotification } from '../lib/p2';
+import { DEFAULT_PUSH_PREFERENCES, categoryFor, type PushPreferences } from '../lib/pushPreferences';
+export { DEFAULT_PUSH_PREFERENCES, categoryFor, type PushCategory, type PushPreferences } from '../lib/pushPreferences';
 import { showPwaNotification } from '../lib/pwaNotifications';
 import { sendServerNotification, type PushNotificationContext } from '../lib/serverNotifications';
 import { usePushSubscription } from './usePushSubscription';
-
-export type PushCategory = 'stock' | 'tickets' | 'support' | 'fleet' | 'trial';
-
-export interface PushPreferences {
-  enabled: boolean;
-  stock: boolean;
-  tickets: boolean;
-  support: boolean;
-  fleet: boolean;
-  trial: boolean;
-}
-
-export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
-  enabled: false,
-  stock: true,
-  tickets: true,
-  support: true,
-  fleet: true,
-  trial: true,
-};
 
 const HISTORY_KEY = 'lavepro-notification-history-v1';
 const READ_KEY = 'lavepro-notification-read-v1';
@@ -45,10 +27,6 @@ function store(key: string, value: unknown): void {
   } catch {
     // Storage is optional in private browsing.
   }
-}
-
-function categoryFor(notification: AppNotification): PushCategory {
-  return notification.kind === 'ready' ? 'tickets' : notification.kind;
 }
 
 /** In-app alert history plus browser/PWA notification preferences. */
@@ -81,7 +59,17 @@ export function useNotifications(
         stationId: context.stationId,
         title,
         message,
-        kind: kind === 'ready' ? 'ticket_ready' : kind === 'trial' ? 'trial_ending' : kind,
+        kind: kind === 'ready'
+          ? 'ticket_ready'
+          : kind === 'trial'
+            ? 'trial_ending'
+            : kind === 'cancellation'
+              ? 'ticket_cancelled'
+              : kind === 'subscription'
+                ? 'subscription_request'
+                : kind === 'cash'
+                  ? 'cash_discrepancy'
+                  : kind,
         channels: ['push'],
       });
       if (result.ok) return true;

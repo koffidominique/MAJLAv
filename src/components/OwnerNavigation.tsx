@@ -13,6 +13,8 @@ import {
   WalletCards,
   Building2,
   FileBarChart,
+  Clock,
+  TrendingUp,
   LogOut,
   X,
 } from 'lucide-react';
@@ -33,6 +35,8 @@ export const OWNER_NAV_ITEMS: { id: OwnerTab; label: string; icon: typeof Layout
     { id: 'loyalty', label: 'Fidélité', icon: Award },
     { id: 'team', label: 'Équipe & Gérant', icon: Users },
     { id: 'payroll', label: 'Commissions & Paie', icon: Wallet },
+    { id: 'attendance', label: 'Présences', icon: Clock },
+    { id: 'performance', label: 'Performance', icon: TrendingUp },
     { id: 'pricing', label: 'Formules & Tarifs', icon: ReceiptText },
     { id: 'finance', label: 'Caisse & Stocks', icon: Wallet },
     { id: 'cash', label: 'Caisse journalière', icon: WalletCards },
@@ -103,7 +107,7 @@ export function OwnerNavigation({
           {/* Station switcher (multi-station Pro) */}
           {userStations.length > 0 && (
             <div className="px-4 pt-4">
-              <label className="block text-[11px] font-medium text-slate-400 mb-1 px-1">
+              <label className="block text-[0.6875rem] font-medium text-slate-400 mb-1 px-1">
                 Station active
               </label>
               <select
@@ -165,7 +169,7 @@ export function OwnerNavigation({
             />
             <div className="min-w-0">
               <p className="text-xs font-semibold truncate">{currentUser.fullName}</p>
-              <p className="text-[11px] text-slate-400 truncate">{currentUser.city}</p>
+              <p className="text-[0.6875rem] text-slate-400 truncate">{currentUser.city}</p>
             </div>
           </div>
           <ThemeToggle variant="sidebar" />
@@ -202,7 +206,7 @@ export function OwnerNavigation({
                   )}
                   <div className="min-w-0">
                     <span className="block truncate font-display text-lg font-extrabold">{appName}</span>
-                    <p className="truncate text-[11px] text-sky-300">{subtitle}</p>
+                    <p className="truncate text-[0.6875rem] text-sky-300">{subtitle}</p>
                   </div>
                 </div>
                 <button
@@ -216,7 +220,7 @@ export function OwnerNavigation({
               </div>
               {userStations.length > 0 && (
                 <div className="px-4 pt-3">
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1 px-1">
+                  <label className="block text-[0.6875rem] font-medium text-slate-400 mb-1 px-1">
                     Station active
                   </label>
                   <select
@@ -267,7 +271,7 @@ export function OwnerNavigation({
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">{currentUser.fullName}</p>
-                    <p className="text-[11px] text-slate-400 truncate">{currentUser.city}</p>
+                    <p className="text-[0.6875rem] text-slate-400 truncate">{currentUser.city}</p>
                   </div>
                 </div>
                 <ThemeToggle variant="sidebar" />

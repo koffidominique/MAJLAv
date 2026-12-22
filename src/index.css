@@ -896,3 +896,176 @@ html.dark .sidebar-obsidian select {
   z-index: 2;
   inset: 0;
 }
+
+/* ============================================================================
+   Accessibilité : contraste élevé et tailles de police système
+   Le thème "contrast" est un thème clair à contraste maximal. Les tailles en
+   rem suivent la taille de police du navigateur/systeme ; aucune taille de
+   texte utilisateur n'est fixée en pixel.
+   ============================================================================ */
+html {
+  font-size: 100%;
+}
+
+body {
+  font-size: 100%;
+}
+
+input,
+button,
+select,
+textarea {
+  font-size: inherit;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html[data-theme="contrast"] {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #000000;
+}
+
+html[data-theme="contrast"] body {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+html[data-theme="contrast"] .canvas-futuristic {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+}
+
+html[data-theme="contrast"] .surface-elevated,
+html[data-theme="contrast"] .surface-elevated-interactive,
+html[data-theme="contrast"] .surface-elevated-amber,
+html[data-theme="contrast"] .surface-elevated-sky,
+html[data-theme="contrast"] .surface-glass,
+html[data-theme="contrast"] .bottom-nav-glass {
+  background: #ffffff !important;
+  border-color: #000000 !important;
+  box-shadow: none !important;
+  color: #000000 !important;
+}
+
+html[data-theme="contrast"] .surface-obsidian {
+  background: #000000 !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="contrast"] .bg-white,
+html[data-theme="contrast"] .bg-slate-50,
+html[data-theme="contrast"] .bg-slate-100,
+html[data-theme="contrast"] .bg-slate-200,
+html[data-theme="contrast"] .bg-slate-50\/70,
+html[data-theme="contrast"] .bg-slate-100\/80 {
+  background-color: #ffffff !important;
+}
+
+html[data-theme="contrast"] .bg-slate-800,
+html[data-theme="contrast"] .bg-slate-900,
+html[data-theme="contrast"] .bg-neutral-900,
+html[data-theme="contrast"] .bg-black {
+  background-color: #000000 !important;
+}
+
+html[data-theme="contrast"] .border-slate-100,
+html[data-theme="contrast"] .border-slate-200,
+html[data-theme="contrast"] .border-slate-300,
+html[data-theme="contrast"] .border-slate-400,
+html[data-theme="contrast"] .border-slate-500,
+html[data-theme="contrast"] .border-slate-600,
+html[data-theme="contrast"] .border-slate-700,
+html[data-theme="contrast"] .border-slate-800 {
+  border-color: #000000 !important;
+}
+
+html[data-theme="contrast"] .text-slate-900,
+html[data-theme="contrast"] .text-slate-800,
+html[data-theme="contrast"] .text-slate-700,
+html[data-theme="contrast"] .text-slate-600,
+html[data-theme="contrast"] .text-slate-500,
+html[data-theme="contrast"] .text-slate-400 {
+  color: #000000 !important;
+}
+
+html[data-theme="contrast"] .text-slate-300 {
+  color: #334155 !important;
+}
+
+/* Sur les panneaux sombres, les textes secondaires restent clairs. */
+html[data-theme="contrast"] .bg-slate-900 .text-slate-900,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-800,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-700,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-600,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-300,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-400,
+html[data-theme="contrast"] .bg-slate-900 .text-slate-500,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-900,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-800,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-700,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-600,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-300,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-400,
+html[data-theme="contrast"] .bg-slate-800 .text-slate-500,
+html[data-theme="contrast"] .surface-obsidian .text-slate-900,
+html[data-theme="contrast"] .surface-obsidian .text-slate-800,
+html[data-theme="contrast"] .surface-obsidian .text-slate-700,
+html[data-theme="contrast"] .surface-obsidian .text-slate-600,
+html[data-theme="contrast"] .surface-obsidian .text-slate-300,
+html[data-theme="contrast"] .surface-obsidian .text-slate-400,
+html[data-theme="contrast"] .surface-obsidian .text-slate-500 {
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="contrast"] .bg-slate-900 .border-slate-100,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-200,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-300,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-400,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-500,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-600,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-700,
+html[data-theme="contrast"] .bg-slate-900 .border-slate-800,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-100,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-200,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-300,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-400,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-500,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-600,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-700,
+html[data-theme="contrast"] .bg-slate-800 .border-slate-800,
+html[data-theme="contrast"] .surface-obsidian .border-slate-100,
+html[data-theme="contrast"] .surface-obsidian .border-slate-200,
+html[data-theme="contrast"] .surface-obsidian .border-slate-300,
+html[data-theme="contrast"] .surface-obsidian .border-slate-400,
+html[data-theme="contrast"] .surface-obsidian .border-slate-500,
+html[data-theme="contrast"] .surface-obsidian .border-slate-600,
+html[data-theme="contrast"] .surface-obsidian .border-slate-700,
+html[data-theme="contrast"] .surface-obsidian .border-slate-800 {
+  border-color: #64748b !important;
+}
+
+html[data-theme="contrast"] ::selection {
+  background: #000000;
+  color: #ffffff;
+}
+
+html[data-theme="contrast"] :focus-visible {
+  outline: 3px solid #000000 !important;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  html[data-theme="contrast"] {
+    forced-color-adjust: auto;
+  }
+  html[data-theme="contrast"] :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}

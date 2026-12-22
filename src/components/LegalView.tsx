@@ -71,7 +71,7 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2 rounded-full bg-sky-100 px-3 py-1.5 text-[11px] font-bold text-sky-800"><FileText className="h-3.5 w-3.5" />Informations légales</div>
+          <div className="inline-flex items-center gap-2 rounded-full bg-sky-100 px-3 py-1.5 text-[0.6875rem] font-bold text-sky-800"><FileText className="h-3.5 w-3.5" />Informations légales</div>
           <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">Conditions, confidentialité & mentions légales</h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-600"> Consultez les documents associés à l’utilisation de LavePro CI. Les liens ci-dessous sont accessibles sans connexion.</p>
         </div>
@@ -101,13 +101,13 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
                     <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-sky-300' : 'text-slate-400'}`} />
                     <span>
                       <span className="block text-sm font-bold">{section.label}</span>
-                      <span className={`mt-0.5 block text-[11px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>{section.description}</span>
+                      <span className={`mt-0.5 block text-[0.6875rem] ${active ? 'text-slate-300' : 'text-slate-400'}`}>{section.description}</span>
                     </span>
                   </a>
                 );
               })}
             </nav>
-            <div className="mt-3 border-t border-slate-100 px-3 pb-1 pt-4 text-[11px] leading-relaxed text-slate-400">Version de travail · 19 décembre 2026</div>
+            <div className="mt-3 border-t border-slate-100 px-3 pb-1 pt-4 text-[0.6875rem] leading-relaxed text-slate-400">Version de travail · 19 décembre 2026</div>
           </aside>
 
           <article className="surface-elevated rounded-3xl p-5 sm:p-8 lg:col-span-8">
@@ -186,7 +186,7 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
                       ['Directeur de la publication', 'À COMPLÉTER'],
                     ].map(([label, value]) => (
                       <div key={label} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-                        <p className="text-[11px] font-semibold text-amber-800">{label}</p>
+                        <p className="text-[0.6875rem] font-semibold text-amber-800">{label}</p>
                         <p className="mt-1 text-xs font-bold text-amber-950">{value}</p>
                       </div>
                     ))}

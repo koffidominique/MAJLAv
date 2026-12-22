@@ -147,7 +147,7 @@ export function SupportView({
                 >
                   <p className="text-sm font-semibold text-slate-900 truncate">{t.subject}</p>
                   {t.subscriptionRequestId && (
-                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat cash privé · Owner ↔ Super admin</p>
+                    <p className="mt-1 text-[0.6875rem] font-semibold text-sky-700">Chat cash privé · Owner ↔ Super admin</p>
                   )}
                   <p className="mt-1 text-xs text-slate-500">
                     {t.status === 'resolved'
@@ -173,7 +173,7 @@ export function SupportView({
                 <div>
                   <h2 className="font-display text-base font-bold text-slate-900">{selected.subject}</h2>
                   {selected.subscriptionRequestId && (
-                    <p className="mt-1 text-[11px] font-semibold text-sky-700">Chat privé Owner ↔ Super admin · demande cash liée</p>
+                    <p className="mt-1 text-[0.6875rem] font-semibold text-sky-700">Chat privé Owner ↔ Super admin · demande cash liée</p>
                   )}
                   <p className="text-xs text-slate-500">
                     {selected.status === 'resolved'
@@ -206,7 +206,7 @@ export function SupportView({
                           : 'ml-auto bg-sky-50 text-slate-900 border border-sky-200'
                       }`}
                     >
-                      <div className={`text-[11px] font-semibold mb-1 ${isAdmin ? 'text-sky-300' : 'text-sky-700'}`}>
+                      <div className={`text-[0.6875rem] font-semibold mb-1 ${isAdmin ? 'text-sky-300' : 'text-sky-700'}`}>
                         {m.senderName} · {formatTimeShort(m.createdAt)}
                       </div>
                       <p className="leading-relaxed">{m.body}</p>
@@ -214,7 +214,7 @@ export function SupportView({
                         <button
                           type="button"
                           onClick={() => onDeleteMessage(selected.id, m.id)}
-                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+                          className="mt-2 inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-slate-500 hover:text-rose-600"
                         >
                           <Trash2 className="h-3 w-3" />
                           Supprimer le message

@@ -72,7 +72,7 @@ export function Badge({
     violet: 'border-violet-200 bg-violet-50 text-violet-700',
   };
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold ${tones[tone]}`}>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[0.6875rem] font-bold ${tones[tone]}`}>
       {children}
     </span>
   );

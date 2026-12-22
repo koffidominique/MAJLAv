@@ -66,6 +66,66 @@ test('entityMapper: isUuid and replaceIdReferences handle nested structures clea
   });
 });
 
+test('entityMapper: toSupabaseRow maps inventory supplier and reorder fields', () => {
+  const row = toSupabaseRow('inventory', {
+    id: 'inv_1',
+    stationId: 'st_1',
+    name: 'Shampoing',
+    category: 'shampoing',
+    quantity: 2,
+    unit: 'bidons',
+    minThreshold: 5,
+    unitCost: 1500,
+    supplierName: 'Savon Pro',
+    supplierPhone: '+225 07 00 00 00',
+    supplierEmail: 'contact@savonpro.ci',
+    supplierAddress: 'Abidjan, Cocody',
+    reorderQuantity: 12,
+    lastOrderedAt: '2026-12-20T07:00:00.000Z',
+  });
+  assert.deepEqual(row, {
+    station_id: 'st_1',
+    name: 'Shampoing',
+    category: 'shampoing',
+    quantity: 2,
+    unit: 'bidons',
+    min_threshold: 5,
+    unit_cost: 1500,
+    supplier_name: 'Savon Pro',
+    supplier_phone: '+225 07 00 00 00',
+    supplier_email: 'contact@savonpro.ci',
+    supplier_address: 'Abidjan, Cocody',
+    reorder_quantity: 12,
+    last_ordered_at: '2026-12-20T07:00:00.000Z',
+  });
+});
+
+test('entityMapper: fromSupabaseRow maps inventory supplier and reorder fields back', () => {
+  const item = fromSupabaseRow('inventory', {
+    id: 'inv_1',
+    station_id: 'st_1',
+    name: 'Shampoing',
+    category: 'shampoing',
+    quantity: 2,
+    unit: 'bidons',
+    min_threshold: 5,
+    unit_cost: 1500,
+    supplier_name: 'Savon Pro',
+    supplier_phone: '+225 07 00 00 00',
+    supplier_email: 'contact@savonpro.ci',
+    supplier_address: 'Abidjan, Cocody',
+    reorder_quantity: 12,
+    last_ordered_at: '2026-12-20T07:00:00.000Z',
+  });
+  assert.equal(item.supplierName, 'Savon Pro');
+  assert.equal(item.supplierPhone, '+225 07 00 00 00');
+  assert.equal(item.supplierEmail, 'contact@savonpro.ci');
+  assert.equal(item.supplierAddress, 'Abidjan, Cocody');
+  assert.equal(item.reorderQuantity, 12);
+  assert.equal(item.lastOrderedAt, '2026-12-20T07:00:00.000Z');
+});
+
+
 test('service worker: blocks external notification redirects and bypasses Supabase API paths', () => {
   const swSource = fs.readFileSync('public/sw.js', 'utf8');
   assert.ok(swSource.includes('/rest/v1/'));

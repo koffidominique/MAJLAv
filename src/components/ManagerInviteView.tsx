@@ -91,7 +91,7 @@ export function ManagerInviteView({
             <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-sm font-bold text-slate-900">{invite?.email ?? currentUser?.email ?? 'Invitation à valider'}</p>
               <p className="mt-1 text-xs text-slate-600">Rôle : {invite?.role === 'cashier' ? 'Caissier' : 'Gérant'} · Station : {station?.name ?? 'rattachée après acceptation'}</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem] text-slate-600">
                 <span>Supprimer tickets : {invite?.permissions?.canDeleteTickets ? 'oui' : 'non'}</span>
                 <span>Bénéfices : {invite?.permissions?.canViewProfit ? 'visibles' : 'masqués'}</span>
                 <span>Tarifs : {invite?.permissions?.canManagePricing ? 'modifiables' : 'lecture seule'}</span>
@@ -102,7 +102,7 @@ export function ManagerInviteView({
             {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
 
             {!supabaseConfigured ? (
-              invite ? <><button type="button" onClick={() => onAcceptLocal(invite)} className="mt-5 w-full rounded-xl bg-sky-700 px-4 py-3 text-sm font-bold text-white">Rejoindre en mode local hors ligne</button><p className="mt-3 text-center text-[11px] text-slate-500">Acceptation locale sur cet appareil, sans mot de passe stocké.</p></> : <p className="mt-5 rounded-xl bg-amber-50 p-4 text-xs text-amber-800">Cet appareil ne contient pas l’invitation. Ouvrez le lien sur l’appareil de la station ou synchronisez le socle local.</p>
+              invite ? <><button type="button" onClick={() => onAcceptLocal(invite)} className="mt-5 w-full rounded-xl bg-sky-700 px-4 py-3 text-sm font-bold text-white">Rejoindre en mode local hors ligne</button><p className="mt-3 text-center text-[0.6875rem] text-slate-500">Acceptation locale sur cet appareil, sans mot de passe stocké.</p></> : <p className="mt-5 rounded-xl bg-amber-50 p-4 text-xs text-amber-800">Cet appareil ne contient pas l’invitation. Ouvrez le lien sur l’appareil de la station ou synchronisez le socle local.</p>
             ) : currentUser ? (
               <form onSubmit={acceptRemote} className="mt-5 space-y-3">
                 {!invite && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Synchronisation de l’invitation en cours. Le bouton sera actif dès que les données de la station seront disponibles.</p>}
@@ -115,7 +115,7 @@ export function ManagerInviteView({
               <form onSubmit={requestLink} className="mt-5">
                 <label className="block text-xs font-semibold text-slate-700">Email invité<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" /></label>
                 <button type="submit" disabled={loading || !email.trim()} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Mail className="h-4 w-4" />{loading ? 'Envoi…' : 'Recevoir un magic link'}</button>
-                <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500"><Lock className="h-3.5 w-3.5" />Le mot de passe sera créé après validation du magic link, jamais stocké localement.</p>
+                <p className="mt-2 flex items-center gap-1 text-[0.6875rem] text-slate-500"><Lock className="h-3.5 w-3.5" />Le mot de passe sera créé après validation du magic link, jamais stocké localement.</p>
               </form>
             )}
           </>

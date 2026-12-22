@@ -144,7 +144,7 @@ export function BrandingSettingsTab({
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[0.6875rem] text-slate-500">
                 Formats acceptés : PNG, JPG ou WebP (max 5 Mo). Redimensionné automatiquement pour un chargement rapide hors ligne.
               </p>
             </div>
@@ -341,7 +341,7 @@ export function BrandingSettingsTab({
               )}
               <div className="min-w-0">
                 <p className="truncate font-display text-base font-extrabold tracking-tight">{appName}</p>
-                <p className="truncate text-[11px] text-sky-300">{tagline}</p>
+                <p className="truncate text-[0.6875rem] text-sky-300">{tagline}</p>
               </div>
             </div>
             <div className="space-y-1.5 p-3">
@@ -368,7 +368,7 @@ export function BrandingSettingsTab({
 
           {/* Mobile / Top Bar Preview */}
           <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="mb-2 text-[0.625rem] font-bold uppercase tracking-wider text-slate-400">
               En-tête mobile &amp; navigateur
             </p>
             <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
@@ -388,12 +388,12 @@ export function BrandingSettingsTab({
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate text-[10px] font-medium text-slate-500">{stationName || appName}</p>
+                  <p className="truncate text-[0.625rem] font-medium text-slate-500">{stationName || appName}</p>
                   <p className="truncate text-xs font-extrabold text-slate-900">{appName}</p>
                 </div>
               </div>
               <span
-                className="shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold text-white"
+                className="shrink-0 rounded-lg px-2.5 py-1 text-[0.625rem] font-bold text-white"
                 style={{ backgroundColor: accent.swatch }}
               >
                 + Ticket

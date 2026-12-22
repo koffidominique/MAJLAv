@@ -281,7 +281,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
             <p className="font-display text-sm font-extrabold text-slate-900 leading-none">
               Configuration initiale
             </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[0.6875rem] text-slate-500 mt-0.5">
               Étape {step} sur {STEPS.length} · {isSupabaseConfigured ? 'Synchro Supabase' : 'Sauvegarde locale'}
             </p>
           </div>
@@ -308,7 +308,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
 
       <main className="flex-1 mx-auto w-full max-w-2xl px-4 py-6 sm:py-10 pb-24">
         {/* Global 3-step workflow progress */}
-        <div className="mb-5 flex items-center justify-center gap-1.5 text-[11px] font-bold">
+        <div className="mb-5 flex items-center justify-center gap-1.5 text-[0.6875rem] font-bold">
           <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1 text-emerald-800">
             <CheckCircle2 className="h-3 w-3" />
             1. Inscription
@@ -347,7 +347,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
                 >
                   {done ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
                 </div>
-                <span className="text-[11px] font-bold leading-tight">{s.title}</span>
+                <span className="text-[0.6875rem] font-bold leading-tight">{s.title}</span>
               </div>
             );
           })}

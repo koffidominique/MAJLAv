@@ -393,7 +393,7 @@ export function DashboardView({
                       }`}
                     >
                       {isBursting && (
-                        <span className="pointer-events-none absolute left-11 top-1 z-20 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-lg animate-float-burst">
+                        <span className="pointer-events-none absolute left-11 top-1 z-20 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[0.6875rem] font-bold text-white shadow-lg animate-float-burst">
                           <Sparkles className="h-3 w-3" /> Validé !
                         </span>
                       )}
@@ -584,7 +584,7 @@ export function DashboardView({
                       <p className="font-mono text-xs font-bold text-slate-900 tabular-nums">
                         {formatFCFA(ticketNetAmount(t))}
                       </p>
-                      <p className={`text-[11px] font-semibold ${t.paid ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <p className={`text-[0.6875rem] font-semibold ${t.paid ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {t.paid ? 'Payé' : 'À encaisser'}
                       </p>
                     </div>

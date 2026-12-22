@@ -19,6 +19,8 @@ export const INITIAL_DB: ERPDatabase = {
   cashSessions: [],
   expenses: [],
   payrollEntries: [],
+  attendances: [],
+  washerPerformances: [],
   managerInvites: [],
   paymentIntents: [],
   supportTickets: [],

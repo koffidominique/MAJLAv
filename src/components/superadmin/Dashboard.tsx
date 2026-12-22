@@ -61,7 +61,7 @@ function Kpi({ label, value, detail, icon, tone = 'sky' }: {
         <div>
           <p className="text-xs font-medium text-slate-500">{label}</p>
           <p className="mt-2 font-display text-2xl font-extrabold tabular-nums text-slate-900">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{detail}</p>
+          <p className="mt-1 text-[0.6875rem] text-slate-400">{detail}</p>
         </div>
         <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</span>
       </div>
@@ -229,7 +229,7 @@ export function SuperAdminDashboard({
                     <p className="text-sm font-semibold text-slate-800">{entry.label || entry.action}</p>
                     <p className="mt-1 truncate text-xs text-slate-500">{entry.actorName} · {entry.stationId ? stationNames.get(entry.stationId) ?? entry.stationId : 'Réseau / abonnement'}</p>
                   </div>
-                  <span className="shrink-0 text-[11px] text-slate-400">{formatDateShort(entry.createdAt)}</span>
+                  <span className="shrink-0 text-[0.6875rem] text-slate-400">{formatDateShort(entry.createdAt)}</span>
                 </div>
               </div>
             ))}
@@ -241,7 +241,7 @@ export function SuperAdminDashboard({
         <PanelHeader title="Dernières demandes d’abonnement" description="Suivi des demandes reçues sur la plateforme." />
         <div className="webmaster-table-scroll" tabIndex={0} role="region" aria-label="Dernières demandes d’abonnement">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Client</th><th className="px-4 py-3">Offre</th><th className="px-4 py-3">Montant</th><th className="px-4 py-3">Statut</th><th className="px-5 py-3">Reçue</th></tr></thead>
+            <thead><tr className="border-b border-slate-100 bg-slate-50/70 text-[0.625rem] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Client</th><th className="px-4 py-3">Offre</th><th className="px-4 py-3">Montant</th><th className="px-4 py-3">Statut</th><th className="px-5 py-3">Reçue</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {recentRequests.map((request) => (
                 <tr key={request.id} className="hover:bg-slate-50/60">

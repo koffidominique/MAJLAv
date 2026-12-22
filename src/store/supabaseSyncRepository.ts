@@ -2,16 +2,10 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { ENTITY_TABLES, isUuid, toSupabaseRow } from './entityMapper';
 import { prepareQueuedTicketRow, resolveQueuedItem } from './syncMappings';
 import { SyncConflictError } from './syncErrors';
+import { isFinancialSyncEntity, resolveVersionConflict } from './syncConflictPolicy';
 import type { SyncQueueItem } from './syncTypes';
 
-const FINANCIAL_ENTITIES = new Set<SyncQueueItem['entity']>([
-  'ticket',
-  'cashSession',
-  'expense',
-  'payroll',
-  'fleetInvoice',
-  'paymentIntent',
-]);
+const MAX_VERSION_RETRIES = 3;
 
 export interface SyncIdentityStore {
   getIdMappings(): Promise<Record<string, string>>;
@@ -62,6 +56,79 @@ async function findById(table: string, id: string): Promise<Record<string, unkno
   const { data, error } = await supabase.from(table).select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return (data as Record<string, unknown> | null) ?? null;
+}
+
+interface VersionUpdateResult {
+  row: Record<string, unknown>;
+  remoteWins: boolean;
+}
+
+async function updateWithVersionRetry(
+  entity: SyncQueueItem['entity'],
+  label: string,
+  table: string,
+  remoteId: string,
+  clientUpdatedAt: string,
+  body: Record<string, unknown>,
+  missingMessage: string
+): Promise<VersionUpdateResult> {
+  if (!supabase) throw new Error('Supabase non configuré.');
+  for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
+    const latest = await findById(table, remoteId);
+    if (!latest) throw new Error(missingMessage);
+    const resolution = resolveVersionConflict({
+      entity,
+      clientUpdatedAt,
+      remoteUpdatedAt: latest.updated_at,
+    });
+    if (resolution === 'remote') return { row: latest, remoteWins: true };
+    if (resolution === 'manual') {
+      throw new SyncConflictError(
+        `Conflit financier concurrent sur ${label} : résolution automatique bloquée.`
+      );
+    }
+    let query = supabase.from(table).update(body).eq('id', remoteId);
+    query = latest.updated_at
+      ? query.eq('updated_at', latest.updated_at as string)
+      : query.is('updated_at', null);
+    const { data, error } = await query.select('id, updated_at').maybeSingle();
+    if (error) throw error;
+    if (data) return { row: data as Record<string, unknown>, remoteWins: false };
+  }
+  throw new Error(`Conflit de version : la mutation sera rejouée (${MAX_VERSION_RETRIES} tentatives).`);
+}
+
+async function deleteWithVersionRetry(
+  entity: SyncQueueItem['entity'],
+  label: string,
+  table: string,
+  remoteId: string,
+  clientUpdatedAt: string
+): Promise<PushResult> {
+  if (!supabase) throw new Error('Supabase non configuré.');
+  for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
+    const latest = await findById(table, remoteId);
+    if (!latest) return {};
+    const resolution = resolveVersionConflict({
+      entity,
+      clientUpdatedAt,
+      remoteUpdatedAt: latest.updated_at,
+    });
+    if (resolution === 'remote') return { remoteId, remoteRow: latest, remoteWins: true };
+    if (resolution === 'manual') {
+      throw new SyncConflictError(
+        `Conflit financier sur suppression de ${label} : vérification autorisée requise.`
+      );
+    }
+    let query = supabase.from(table).delete().eq('id', remoteId);
+    query = latest.updated_at
+      ? query.eq('updated_at', latest.updated_at as string)
+      : query.is('updated_at', null);
+    const { data, error } = await query.select('id').maybeSingle();
+    if (error) throw error;
+    if (data) return { remoteId };
+  }
+  throw new Error(`Conflit de version : la suppression sera rejouée (${MAX_VERSION_RETRIES} tentatives).`);
 }
 
 /**
@@ -194,19 +261,17 @@ export async function pushQueuedMutationToSupabase(
       const newer = isRemoteNewer(existing, clientUpdatedAt);
       let pushedRow: Record<string, unknown> | null = null;
       if (!newer && Object.keys(preparedCreate.row).length > 0) {
-        const body = preparedCreate.row;
-        let existingQuery = supabase.from(table).update(body).eq('id', remoteId);
-        existingQuery = existing.updated_at
-          ? existingQuery.eq('updated_at', existing.updated_at as string)
-          : existingQuery.is('updated_at', null);
-        const { data, error } = await existingQuery.select('id, updated_at').maybeSingle();
-        if (error) throw error;
-        if (!data) {
-          const latest = await findById(table, remoteId);
-          if (latest && isRemoteNewer(latest, clientUpdatedAt)) return { remoteId, remoteRow: latest, remoteWins: true };
-          throw new Error('Conflit de version : la mutation sera rejouée.');
-        }
-        pushedRow = data as Record<string, unknown>;
+        const pushed = await updateWithVersionRetry(
+          resolved.entity,
+          resolved.label,
+          table,
+          remoteId,
+          clientUpdatedAt,
+          preparedCreate.row,
+          'Conflit de version : la mutation sera rejouée.'
+        );
+        if (pushed.remoteWins) return { remoteId, remoteRow: pushed.row, remoteWins: true };
+        pushedRow = pushed.row;
       }
       // Resume an interrupted offline payment (create pushed, RPC lost) or
       // record it even when the server row moved on: the ledger entry is the
@@ -254,7 +319,7 @@ export async function pushQueuedMutationToSupabase(
     throw new Error('L’élément Supabase est introuvable ; la mutation reste en file d’erreurs.');
   }
   remoteId = String(remoteRow.id);
-  const isFinancial = FINANCIAL_ENTITIES.has(resolved.entity);
+  const isFinancial = isFinancialSyncEntity(resolved.entity);
   const preparedUpdate = resolved.action === 'update'
     ? prepareQueuedTicketRow(resolved.entity, payload, toSupabaseRow(resolved.entity, payload))
     : null;
@@ -290,15 +355,17 @@ export async function pushQueuedMutationToSupabase(
       const { data, error } = await query.select('id, updated_at').maybeSingle();
       if (error) throw error;
       if (!data) {
-        const latest = await findById(table, remoteId);
-        if (!latest) throw new Error('L’élément a été supprimé sur Supabase ; vérifiez la file d’erreurs.');
-        if (isFinancial) {
-          throw new SyncConflictError(
-            `Conflit financier concurrent sur ${resolved.label} : résolution automatique bloquée.`
-          );
-        }
-        if (isRemoteNewer(latest, clientUpdatedAt)) return { remoteId, remoteRow: latest, remoteWins: true };
-        throw new Error('Conflit de version : la mutation sera rejouée.');
+        const pushed = await updateWithVersionRetry(
+          resolved.entity,
+          resolved.label,
+          table,
+          remoteId,
+          clientUpdatedAt,
+          body,
+          'L’élément a été supprimé sur Supabase ; vérifiez la file d’erreurs.'
+        );
+        if (pushed.remoteWins) return { remoteId, remoteRow: pushed.row, remoteWins: true };
+        pushedRow = pushed.row;
       }
       pushedRow = data as Record<string, unknown>;
     }
@@ -320,15 +387,7 @@ export async function pushQueuedMutationToSupabase(
   const { data, error } = await query.select('id').maybeSingle();
   if (error) throw error;
   if (!data) {
-    const latest = await findById(table, remoteId);
-    if (!latest) return {};
-    if (isFinancial) {
-      throw new SyncConflictError(
-        `Conflit financier sur suppression de ${resolved.label} : vérification autorisée requise.`
-      );
-    }
-    if (isRemoteNewer(latest, clientUpdatedAt)) return { remoteId, remoteRow: latest, remoteWins: true };
-    throw new Error('Conflit de version : la suppression sera rejouée.');
+    return deleteWithVersionRetry(resolved.entity, resolved.label, table, remoteId, clientUpdatedAt);
   }
   return { remoteId };
 }

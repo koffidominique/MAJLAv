@@ -21,11 +21,13 @@ import type {
   UserAccount,
   WashTicket,
   Washer,
+  WasherAttendance,
+  WasherPerformance,
 } from '../../types';
 import type { TicketPage, TicketQuery } from '../supabaseRepository';
 
 export type AuthSessionStatus = 'loading' | 'authenticated' | 'unauthenticated';
-export type AppTheme = 'light' | 'dark';
+export type AppTheme = 'light' | 'dark' | 'contrast';
 
 export interface AuthSliceState {
   users: UserAccount[];
@@ -60,6 +62,8 @@ export interface FinanceSliceState {
   cashSessions: CashSession[];
   expenses: Expense[];
   payrollEntries: PayrollEntry[];
+  attendances: WasherAttendance[];
+  washerPerformances: WasherPerformance[];
 }
 
 export interface LoyaltySliceState {

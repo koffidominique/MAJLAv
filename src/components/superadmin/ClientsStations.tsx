@@ -160,7 +160,7 @@ export function SuperAdminClientsStations({
                       <Badge tone={roleTone(user.role)}>{ROLE_LABELS[user.role]}</Badge>
                     </span>
                     <span className="mt-1 block truncate text-xs text-slate-500">{user.email} · {user.city}</span>
-                    <span className="mt-1 block text-[11px] text-slate-400">{userStations.length} station(s) · {PLAN_LABELS[user.plan]}</span>
+                    <span className="mt-1 block text-[0.6875rem] text-slate-400">{userStations.length} station(s) · {PLAN_LABELS[user.plan]}</span>
                   </span>
                   <StatusBadge status={user.status} />
                   <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
@@ -218,7 +218,7 @@ export function SuperAdminClientsStations({
                 {selectedStations.length === 0 ? <p className="py-4 text-center text-xs text-slate-500">Aucune station rattachée.</p> : selectedStations.map((station) => (
                   <div key={station.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <div className="flex items-start gap-2"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" /><div><p className="text-sm font-bold text-slate-900">{station.name}</p><p className="mt-1 text-xs text-slate-500">{station.commune} · {station.city}</p></div></div>
-                    <div className="mt-3 space-y-1 text-[11px] text-slate-500"><p>Téléphone : {station.phone || '—'}</p><p>Gérant : {station.managerName || '—'} · {station.managerPhone || '—'}</p><p>Horaires : {station.openingHours || '—'} · Commission : {station.commissionRate}%</p></div>
+                    <div className="mt-3 space-y-1 text-[0.6875rem] text-slate-500"><p>Téléphone : {station.phone || '—'}</p><p>Gérant : {station.managerName || '—'} · {station.managerPhone || '—'}</p><p>Horaires : {station.openingHours || '—'} · Commission : {station.commissionRate}%</p></div>
                   </div>
                 ))}
               </div>
@@ -230,7 +230,7 @@ export function SuperAdminClientsStations({
                 {selectedRequests.length === 0 ? <p className="p-5 text-center text-xs text-slate-500">Aucune demande.</p> : selectedRequests.slice(0, 5).map((request) => (
                   <div key={request.id} className="px-4 py-3">
                     <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold text-slate-800">{PLANS[request.currentPlan].name} → {PLANS[request.requestedPlan].name}</p><Badge tone={request.status === 'approved' ? 'emerald' : request.status === 'rejected' ? 'rose' : 'amber'}>{request.status === 'approved' ? 'Approuvée' : request.status === 'rejected' ? 'Refusée' : 'En attente'}</Badge></div>
-                    <p className="mt-1 text-[11px] text-slate-500">{formatFCFA(request.amount)} · {formatDateTime(request.createdAt)}</p>
+                    <p className="mt-1 text-[0.6875rem] text-slate-500">{formatFCFA(request.amount)} · {formatDateTime(request.createdAt)}</p>
                   </div>
                 ))}
               </div>

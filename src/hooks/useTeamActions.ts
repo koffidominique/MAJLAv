@@ -1,4 +1,5 @@
-import { generateId, sanitizeText } from '../utils/format';
+import { generateId, sanitizeText, formatFCFA } from '../utils/format';
+import { ticketNetAmount } from '../lib/p2';
 import { isUuid } from '../store/entityMapper';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { updateTeamMemberPermissionsSupabase } from '../store/supabaseRepository';
@@ -9,6 +10,8 @@ import type {
   PayrollEntry,
   Station,
   UserAccount,
+  WasherAttendance,
+  WasherPerformance,
 } from '../types';
 import type { AppPermissions } from '../lib/permissions';
 import type { AppActions, FireToast } from './appDeps';
@@ -184,6 +187,127 @@ const handleUpdateManager = (managerName: string, managerPhone: string) => {
   fireToast('Gérant mis à jour', managerName, 'success', 'settings');
 };
 
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+const handleCheckIn = (washerId: string) => {
+  if (!permissions.canManageTeam || !activeStation) return;
+  const washer = db.washers.find((w) => w.id === washerId && w.stationId === activeStation.id);
+  if (!washer) return;
+  const today = todayKey();
+  const existing = db.attendances.find((a) => a.washerId === washerId && a.date === today);
+  if (existing) {
+    fireToast('Déjà pointé', `${washer.fullName} a déjà une présence aujourd'hui.`, 'warning');
+    return;
+  }
+  const now = new Date().toISOString();
+  const attendance: WasherAttendance = {
+    id: generateId('att'),
+    washerId,
+    stationId: activeStation.id,
+    date: today,
+    checkInAt: now,
+    status: 'present',
+    createdAt: now,
+  };
+  updateFinance((finance) => ({
+    ...finance,
+    attendances: [attendance, ...finance.attendances],
+  }));
+  fireToast('Présence enregistrée', `${washer.fullName} — arrivée notée.`, 'success');
+};
+
+const handleCheckOut = (washerId: string) => {
+  if (!permissions.canManageTeam || !activeStation) return;
+  const today = todayKey();
+  const attendance = db.attendances.find((a) => a.washerId === washerId && a.date === today && !a.checkOutAt);
+  if (!attendance) {
+    fireToast('Aucune présence', 'Aucun pointage d\'ouverture trouvé pour aujourd\'hui.', 'warning');
+    return;
+  }
+  const now = new Date().toISOString();
+  const checkIn = new Date(attendance.checkInAt ?? now).getTime();
+  const checkOut = new Date(now).getTime();
+  const hoursWorked = Math.max(0, Math.round((checkOut - checkIn) / 1000 / 60 / 10) / 100);
+  updateFinance((finance) => ({
+    ...finance,
+    attendances: finance.attendances.map((a) =>
+      a.id === attendance.id ? { ...a, checkOutAt: now, hoursWorked, updatedAt: now } : a
+    ),
+  }));
+  fireToast('Départ enregistré', `Présence clôturée (${hoursWorked} h).`, 'success');
+};
+
+const handleRecordAbsence = (washerId: string, date: string, note?: string) => {
+  if (!permissions.canManageTeam || !activeStation) return;
+  const washer = db.washers.find((w) => w.id === washerId && w.stationId === activeStation.id);
+  if (!washer) return;
+  const existing = db.attendances.find((a) => a.washerId === washerId && a.date === date);
+  if (existing) {
+    fireToast('Déjà renseigné', `Une présence existe déjà pour le ${date}.`, 'warning');
+    return;
+  }
+  const now = new Date().toISOString();
+  const attendance: WasherAttendance = {
+    id: generateId('att'),
+    washerId,
+    stationId: activeStation.id,
+    date,
+    status: 'absent',
+    note: note || undefined,
+    createdAt: now,
+  };
+  updateFinance((finance) => ({
+    ...finance,
+    attendances: [attendance, ...finance.attendances],
+  }));
+  fireToast('Absence enregistrée', `${washer.fullName} — ${date} marqué absent.`, 'info');
+};
+
+const handleGeneratePerformance = (washerId: string, periodStart: string, periodEnd: string) => {
+  if (!permissions.canManageTeam || !activeStation) return;
+  const washer = db.washers.find((w) => w.id === washerId && w.stationId === activeStation.id);
+  if (!washer) return;
+  const periodTickets = db.tickets.filter(
+    (ticket) =>
+      ticket.stationId === activeStation.id &&
+      ticket.paid &&
+      ticket.status !== 'cancelled' &&
+      ticket.washerIds.includes(washerId) &&
+      new Date(ticket.completedAt || ticket.createdAt) >= new Date(`${periodStart}T00:00:00`) &&
+      new Date(ticket.completedAt || ticket.createdAt) <= new Date(`${periodEnd}T23:59:59`)
+  );
+  const washesCount = periodTickets.length;
+  const revenueGenerated = periodTickets.reduce((sum, t) => sum + ticketNetAmount(t), 0);
+  const attendances = db.attendances.filter(
+    (a) => a.washerId === washerId && a.date >= periodStart && a.date <= periodEnd
+  );
+  const presentDays = attendances.filter((a) => a.status === 'present').length;
+  const totalDays = attendances.length;
+  const onTimeRate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
+  const efficiencyScore = washesCount > 0 ? Math.min(100, Math.round((washesCount / Math.max(1, totalDays)) * 20)) : 0;
+  const now = new Date().toISOString();
+  const performance: WasherPerformance = {
+    id: generateId('perf'),
+    washerId,
+    stationId: activeStation.id,
+    periodStart,
+    periodEnd,
+    washesCount,
+    revenueGenerated,
+    onTimeRate,
+    efficiencyScore,
+    createdAt: now,
+  };
+  updateFinance((finance) => ({
+    ...finance,
+    washerPerformances: [
+      ...finance.washerPerformances.filter((p) => !(p.washerId === washerId && p.periodStart === periodStart && p.periodEnd === periodEnd)),
+      performance,
+    ],
+  }));
+  fireToast('Performance calculée', `${washer.fullName} · ${washesCount} lavages · ${formatFCFA(revenueGenerated)}`, 'success');
+};
+
   return {
     handleCreatePayroll,
     handleMarkPayrollPaid,
@@ -192,5 +316,9 @@ const handleUpdateManager = (managerName: string, managerPhone: string) => {
     handleToggleWasherStatus,
     handleUpdateManager,
     handleUpdateEmployeePermissions,
+    handleCheckIn,
+    handleCheckOut,
+    handleRecordAbsence,
+    handleGeneratePerformance,
   };
 }

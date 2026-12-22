@@ -66,6 +66,7 @@ create table if not exists public.stations (
   manager_name text not null default '',
   manager_phone text not null default '',
   commission_rate integer not null default 20 check (commission_rate between 0 and 60),
+  branding jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 

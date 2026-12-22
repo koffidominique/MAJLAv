@@ -50,7 +50,7 @@ export function WebmasterLayout({
               />
               <div className="min-w-0">
                 <p className="text-xs font-semibold truncate">{currentUser.fullName}</p>
-                <p className="text-[11px] text-slate-400 truncate">{currentUser.email}</p>
+                <p className="text-[0.6875rem] text-slate-400 truncate">{currentUser.email}</p>
               </div>
             </div>
             <ThemeToggle variant="sidebar" />

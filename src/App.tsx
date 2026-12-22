@@ -297,6 +297,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     handleToggleWasherStatus,
     handleUpdateManager,
     handleUpdateEmployeePermissions,
+    handleCheckIn,
+    handleCheckOut,
+    handleRecordAbsence,
+    handleGeneratePerformance,
   } = useTeamActions({
     db,
     currentUser: currentUser!,
@@ -404,6 +408,8 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
     handleUpdateStock,
     handleAddStockItem,
     handleDeleteStockItem,
+    handleUpdateStockItem,
+    handleMarkStockOrdered,
   } = useInventoryActions({
     db,
     activeStation: activeStation!,
@@ -638,6 +644,10 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
           handleUpdateEmployeePermissions,
           handleCreatePayroll,
           handleMarkPayrollPaid,
+          handleCheckIn,
+          handleCheckOut,
+          handleRecordAbsence,
+          handleGeneratePerformance,
         }}
         inviteActions={{ handleInvite, handleRevokeInvite }}
         subscriptionActions={{
@@ -663,7 +673,7 @@ function AppContent({ initialAuthError = null }: { initialAuthError?: string | n
         bayActions={{ handleAddBay, handleToggleMaintenance, handleDeleteBay }}
         loyaltyActions={{ handleAddClient, handleRecordWash, handleRedeemFreeWash, handleRemoveClient }}
         taskActions={{ handleToggleTask, handleAddTask, handleDeleteTask, handleCompleteTask }}
-        inventoryActions={{ handleUpdateStock, handleAddStockItem, handleDeleteStockItem }}
+        inventoryActions={{ handleUpdateStock, handleAddStockItem, handleDeleteStockItem, handleUpdateStockItem, handleMarkStockOrdered }}
         fleetActions={{ handleSaveFleetAccount, handleIssueFleetInvoice, handlePayFleetInvoice }}
         supportActions={{
           handleCreateSupportTicket,

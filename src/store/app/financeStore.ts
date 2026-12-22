@@ -32,11 +32,21 @@ export function selectStationInventory(state: { finance: FinanceSliceState }, st
   return state.finance.inventory.filter((item) => item.stationId === stationId);
 }
 
+export function selectStationAttendances(state: { finance: FinanceSliceState }, stationId: string) {
+  return state.finance.attendances.filter((a) => a.stationId === stationId);
+}
+
+export function selectStationWasherPerformances(state: { finance: FinanceSliceState }, stationId: string) {
+  return state.finance.washerPerformances.filter((p) => p.stationId === stationId);
+}
+
 export const initialFinanceState: FinanceSliceState = {
   inventory: [],
   cashSessions: [],
   expenses: [],
   payrollEntries: [],
+  attendances: [],
+  washerPerformances: [],
 };
 
 /** Finance updates are isolated when an operation touches only finance data. */

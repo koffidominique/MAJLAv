@@ -254,7 +254,7 @@ export function AuthRegisterForm({
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-800">Avatar de votre compte</p>
-                        <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                        <p className="mt-0.5 text-[0.6875rem] leading-snug text-slate-500">
                           {emailSchema.safeParse(regEmail).success
                             ? 'Votre avatar Gravatar sera associé à cette adresse e-mail.'
                             : 'Saisissez une adresse e-mail valide pour charger votre avatar.'}
@@ -390,10 +390,10 @@ export function AuthRegisterForm({
                                   : 'border-slate-200 bg-white hover:border-slate-300'
                               }`}
                             >
-                              <p className="text-[11px] font-extrabold text-slate-900 truncate">
+                              <p className="text-[0.6875rem] font-extrabold text-slate-900 truncate">
                                 {p.name.replace('Professionnel', 'Pro').replace('Essai Gratuit', 'Essai 5j')}
                               </p>
-                              <p className="mt-0.5 font-mono text-[10px] font-bold text-sky-700 tabular-nums">
+                              <p className="mt-0.5 font-mono text-[0.625rem] font-bold text-sky-700 tabular-nums">
                                 {p.priceMonthly === 0 ? '0 F' : `${(p.priceMonthly / 1000).toFixed(0)}k F`}
                               </p>
                             </button>

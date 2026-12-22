@@ -60,7 +60,7 @@ export function MobileBottomNav({ activeTab, showLoyalty, onSelectTab, onOpenMen
                 />
               )}
               <Icon className="relative z-10 h-5 w-5" />
-              <span className="relative z-10 mt-0.5 text-[10px] font-bold tracking-tight whitespace-nowrap">
+              <span className="relative z-10 mt-0.5 text-[0.625rem] font-bold tracking-tight whitespace-nowrap">
                 {item.label}
               </span>
             </button>
@@ -82,7 +82,7 @@ export function MobileBottomNav({ activeTab, showLoyalty, onSelectTab, onOpenMen
             />
           )}
           <Menu className="relative z-10 h-5 w-5" />
-          <span className="relative z-10 mt-0.5 text-[10px] font-bold tracking-tight whitespace-nowrap">
+          <span className="relative z-10 mt-0.5 text-[0.625rem] font-bold tracking-tight whitespace-nowrap">
             Plus
           </span>
         </button>

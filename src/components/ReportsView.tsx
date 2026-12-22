@@ -33,11 +33,11 @@ function Delta({ current, previous, currency = true, inverse = false, dark = fal
   const tone = favorable
     ? dark ? 'text-emerald-300' : 'text-emerald-700'
     : dark ? 'text-rose-300' : 'text-rose-700';
-  return <span className={`inline-flex items-center gap-1 text-[11px] font-bold ${tone}`}><Icon className="h-3.5 w-3.5" />{positive ? '+' : ''}{currency ? money(difference) : difference} vs période précédente</span>;
+  return <span className={`inline-flex items-center gap-1 text-[0.6875rem] font-bold ${tone}`}><Icon className="h-3.5 w-3.5" />{positive ? '+' : ''}{currency ? money(difference) : difference} vs période précédente</span>;
 }
 
 function TotalCard({ label, current, previous, dark = false, currency = true, inverse = false }: { label: string; current: number; previous: number; dark?: boolean; currency?: boolean; inverse?: boolean }) {
-  return <div className={`rounded-2xl p-4 ${dark ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}><p className={`text-[11px] font-bold uppercase tracking-wide ${dark ? 'text-slate-300' : 'text-slate-500'}`}>{label}</p><p className="mt-2 font-mono text-xl font-extrabold">{currency ? money(current) : current}</p><div className="mt-2"><Delta current={current} previous={previous} currency={currency} inverse={inverse} dark={dark} /></div></div>;
+  return <div className={`rounded-2xl p-4 ${dark ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}><p className={`text-[0.6875rem] font-bold uppercase tracking-wide ${dark ? 'text-slate-300' : 'text-slate-500'}`}>{label}</p><p className="mt-2 font-mono text-xl font-extrabold">{currency ? money(current) : current}</p><div className="mt-2"><Delta current={current} previous={previous} currency={currency} inverse={inverse} dark={dark} /></div></div>;
 }
 
 export function ReportsView({ db, station, stations, plan, canViewFinancials, onUpgrade, notify }: Props) {
@@ -152,7 +152,7 @@ export function ReportsView({ db, station, stations, plan, canViewFinancials, on
               </div>
               {invalidDateRange && <p role="alert" className="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">La date de fin doit être postérieure ou égale à la date de début.</p>}
               <div className="mt-5 overflow-x-auto">
-                {rows.length ? <table className="w-full min-w-[600px] text-left text-sm"><thead><tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">{Object.keys(rows[0]!).map((header) => <th key={header} className="py-3 pr-4">{header}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className="border-b border-slate-50 last:border-0">{Object.entries(row).map(([header, value]) => <td key={header} className={`py-3 pr-4 ${typeof value === 'number' ? 'font-semibold tabular-nums' : ''}`}>{typeof value === 'number' && !['Tickets', 'Lavages'].includes(header) ? formatXof(value) : value}</td>)}</tr>)}</tbody></table> : <div className="py-12 text-center"><Download className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 text-sm text-slate-500">Aucune donnée pour cette sélection.</p></div>}
+                {rows.length ? <table className="w-full min-w-[600px] text-left text-sm"><thead><tr className="border-b border-slate-100 text-[0.6875rem] uppercase tracking-wide text-slate-400">{Object.keys(rows[0]!).map((header) => <th key={header} className="py-3 pr-4">{header}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className="border-b border-slate-50 last:border-0">{Object.entries(row).map(([header, value]) => <td key={header} className={`py-3 pr-4 ${typeof value === 'number' ? 'font-semibold tabular-nums' : ''}`}>{typeof value === 'number' && !['Tickets', 'Lavages'].includes(header) ? formatXof(value) : value}</td>)}</tr>)}</tbody></table> : <div className="py-12 text-center"><Download className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 text-sm text-slate-500">Aucune donnée pour cette sélection.</p></div>}
               </div>
             </section>
           )}
@@ -163,5 +163,5 @@ export function ReportsView({ db, station, stations, plan, canViewFinancials, on
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 font-mono font-bold text-slate-900">{value}</p></div>;
+  return <div className="rounded-xl bg-slate-50 p-3"><p className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 font-mono font-bold text-slate-900">{value}</p></div>;
 }

@@ -22,7 +22,19 @@ import { selectErpDatabase } from './selectors';
 import { initialSaasState, saasReducer } from './saasStore';
 import { initialStationState, stationReducer } from './stationStore';
 import { getInitialTheme, initialUiState, THEME_STORAGE_KEY, uiReducer } from './uiStore';
-import type { AppAction, AppModal, AppState } from './types';
+import type {
+  AppAction,
+  AppModal,
+  AppState,
+  AppTheme,
+  AuthSliceState,
+  FinanceSliceState,
+  LoyaltySliceState,
+  OperationsSliceState,
+  SaasSliceState,
+  StationSliceState,
+  UiSliceState,
+} from './types';
 
 export function createInitialAppState(initialUserId: string | null = null): AppState {
   const database = loadDatabase();
@@ -184,11 +196,12 @@ function AppStoreEffects() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const isDark = theme === 'dark';
+    const isContrast = theme === 'contrast';
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#020617' : '#0f172a');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#020617' : isContrast ? '#ffffff' : '#0f172a');
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -260,6 +273,42 @@ export function useAppSelector<T>(
 /** Compatibility hook for consumers that intentionally need the complete state. */
 export function useAppStore(): AppState {
   return useAppSelector((state) => state);
+}
+
+/** Select a single domain slice so components re-render only on that slice. */
+export function useAuthStore(): AuthSliceState {
+  return useAppSelector((state) => state.auth);
+}
+
+export function useStationStore(): StationSliceState {
+  return useAppSelector((state) => state.station);
+}
+
+export function useOperationsStore(): OperationsSliceState {
+  return useAppSelector((state) => state.operations);
+}
+
+export function useFinanceStore(): FinanceSliceState {
+  return useAppSelector((state) => state.finance);
+}
+
+export function useLoyaltyStore(): LoyaltySliceState {
+  return useAppSelector((state) => state.loyalty);
+}
+
+export function useSaasStore(): SaasSliceState {
+  return useAppSelector((state) => state.saas);
+}
+
+export function useUiStore(): UiSliceState {
+  return useAppSelector((state) => state.ui);
+}
+
+const selectErpDatabaseSlice = (state: AppState): ERPDatabase => selectErpDatabase(state);
+
+/** Build the persistence snapshot from the store without subscribing to the full state. */
+export function useErpDatabaseFromStore(): ERPDatabase {
+  return useAppSelector(selectErpDatabaseSlice, shallowEqual);
 }
 
 export function useAppDispatch(): Dispatch<AppAction> {
@@ -336,6 +385,6 @@ export function useAppActions() {
     setNowMs: (nowMs: number) => dispatch({ type: 'ui/setNowMs', nowMs }),
     setIdbHydrated: (hydrated: boolean) => dispatch({ type: 'ui/setIdbHydrated', hydrated }),
     setNotificationsOpen: (open: boolean) => dispatch({ type: 'ui/setNotificationsOpen', open }),
-    setTheme: (theme: 'light' | 'dark') => dispatch({ type: 'ui/setTheme', theme }),
+    setTheme: (theme: AppTheme) => dispatch({ type: 'ui/setTheme', theme }),
   }), [dispatch]);
 }

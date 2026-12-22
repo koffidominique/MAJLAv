@@ -208,13 +208,13 @@ export function DailyWashChart({ tickets }: Props) {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: tickColor }}
+                tick={{ fontSize: '0.75rem', fill: tickColor }}
                 axisLine={{ stroke: gridColor }}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 12, fill: tickColor }}
+                tick={{ fontSize: '0.75rem', fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -271,13 +271,13 @@ export function DailyWashChart({ tickets }: Props) {
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: tickColor }}
+                tick={{ fontSize: '0.75rem', fill: tickColor }}
                 axisLine={{ stroke: gridColor }}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 12, fill: tickColor }}
+                tick={{ fontSize: '0.75rem', fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />

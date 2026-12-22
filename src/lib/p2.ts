@@ -8,11 +8,22 @@ import type {
   UserAccount,
   WashTicket,
 } from '../types';
+import { PLANS } from '../constants';
+import { getStockOrderSuggestion, isStockAtOrBelowThreshold } from './stockReorder';
+
 function normalizePlateKey(plate: string): string {
   return plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 export const READY_LATE_MINUTES = 30;
+const RECENT_EVENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CASH_DIFFERENCE_ALERT = 5000;
+
+function isRecentEvent(iso: string | undefined, nowMs: number, windowMs = RECENT_EVENT_WINDOW_MS): boolean {
+  if (!iso) return false;
+  const timestamp = Date.parse(iso);
+  return Number.isFinite(timestamp) && nowMs - timestamp >= 0 && nowMs - timestamp <= windowMs;
+}
 
 export function formatXof(amount: number): string {
   return `${new Intl.NumberFormat('fr-CI').format(Math.round(amount || 0))} FCFA`;
@@ -93,7 +104,7 @@ export function createFleetInvoice(
 
 export interface AppNotification {
   id: string;
-  kind: 'stock' | 'trial' | 'ready' | 'support' | 'fleet';
+  kind: 'stock' | 'trial' | 'ready' | 'support' | 'fleet' | 'cash' | 'cancellation' | 'subscription';
   severity: 'info' | 'warning' | 'danger';
   title: string;
   message: string;
@@ -120,14 +131,22 @@ export function buildNotifications(
   const stationTickets = db.tickets.filter((ticket) => ticket.stationId === station.id);
 
   db.inventory
-    .filter((item) => item.stationId === station.id && item.quantity <= (item.minThreshold ?? 3))
+    .filter((item) => item.stationId === station.id && isStockAtOrBelowThreshold(item))
     .forEach((item) => {
+      const suggestion = getStockOrderSuggestion(item);
+      const supplier = item.supplierName?.trim() || 'Fournisseur non renseigné';
+      const contact = [item.supplierPhone?.trim(), item.supplierEmail?.trim()]
+        .filter(Boolean)
+        .join(' · ');
+      const reorder = suggestion
+        ? ` Commande suggérée : ${suggestion.quantity} ${item.unit} (${formatXof(suggestion.estimatedCost)}).`
+        : '';
       notifications.push({
         id: `stock:${item.id}`,
         kind: 'stock',
         severity: item.quantity === 0 ? 'danger' : 'warning',
         title: item.quantity === 0 ? 'Stock épuisé' : 'Stock sous le seuil',
-        message: `${item.name} · ${item.quantity} ${item.unit} restant${item.quantity > 1 ? 's' : ''} (seuil ${item.minThreshold ?? 3}).`,
+        message: `${item.name} · ${item.quantity} ${item.unit} restant${item.quantity > 1 ? 's' : ''} (seuil ${item.minThreshold}).${reorder} Fournisseur : ${supplier}${contact ? ` (${contact})` : ''}.`,
         createdAt: item.updatedAt || now.toISOString(),
         tab: 'finance',
       });
@@ -198,6 +217,55 @@ export function buildNotifications(
         message: `${account?.name || 'Société'} · ${invoice.invoiceNumber} · ${formatXof(invoice.amount)}.`,
         createdAt: invoice.dueDate,
         tab: 'fleets',
+      });
+    });
+
+  db.cashSessions
+    .filter((session) => session.stationId === station.id
+      && session.status === 'closed'
+      && typeof session.difference === 'number'
+      && session.difference !== 0
+      && isRecentEvent(session.closedAt ?? session.updatedAt ?? session.openedAt, nowMs))
+    .forEach((session) => {
+      const difference = session.difference as number;
+      notifications.push({
+        id: `cash:${session.id}:${session.closedAt ?? session.updatedAt ?? session.openedAt}`,
+        kind: 'cash',
+        severity: Math.abs(difference) >= CASH_DIFFERENCE_ALERT ? 'danger' : 'warning',
+        title: 'Écart de caisse',
+        message: `Clôture de caisse · écart de ${formatXof(Math.abs(difference))} (${difference > 0 ? 'excédent' : 'manquant'}).`,
+        createdAt: session.closedAt ?? session.updatedAt ?? session.openedAt,
+        tab: 'finance',
+      });
+    });
+
+  db.tickets
+    .filter((ticket) => ticket.stationId === station.id
+      && ticket.status === 'cancelled'
+      && isRecentEvent(ticket.cancelledAt, nowMs))
+    .forEach((ticket) => {
+      notifications.push({
+        id: `cancel:${ticket.id}:${ticket.cancelledAt}`,
+        kind: 'cancellation',
+        severity: 'warning',
+        title: 'Ticket annulé',
+        message: `${ticket.ticketNumber} · ${ticket.plateNumber}${ticket.cancelReason ? ` · ${ticket.cancelReason}` : ''}.`,
+        createdAt: ticket.cancelledAt as string,
+        tab: 'tickets',
+      });
+    });
+
+  db.subscriptionRequests
+    .filter((request) => request.status === 'pending' && request.userId === user.id)
+    .forEach((request) => {
+      notifications.push({
+        id: `subscription:${request.id}`,
+        kind: 'subscription',
+        severity: 'info',
+        title: 'Demande d’abonnement en attente',
+        message: `${PLANS[request.requestedPlan]?.name ?? request.requestedPlan} · ${formatXof(request.amount)} · ${request.paymentMethod}.`,
+        createdAt: request.createdAt,
+        tab: 'subscription',
       });
     });
 

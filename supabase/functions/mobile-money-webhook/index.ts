@@ -1,3 +1,5 @@
+import { makeLogger } from '../_shared/logger';
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, wave-signature, orange-signature, x-orange-signature, x-callback-signature, x-mtn-signature, x-moov-signature, moov-signature, x-mobile-money-provider',
@@ -89,15 +91,38 @@ function detectProvider(request: Request): Provider | null {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  if (request.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405);
+  const log = makeLogger('mobile-money-webhook', request);
+  if (request.method === 'OPTIONS') {
+    log.info('request.options', 'Preflight CORS');
+    return new Response('ok', { headers: cors });
+  }
+  if (request.method !== 'POST') {
+    log.warn('request.method_not_allowed', `Méthode ${request.method} refusée.`);
+    return json({ error: 'Méthode non autorisée.' }, 405);
+  }
+
+  log.info('request.received', 'Réception d’un webhook mobile money.', {
+    action: 'process_mobile_money_webhook',
+    entity: 'payment_intent',
+  });
 
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceKey) return json({ error: 'Webhook non configuré.' }, 503);
+  if (!url || !serviceKey) {
+    log.error('config.incomplete', 'Webhook non configuré.');
+    return json({ error: 'Webhook non configuré.' }, 503);
+  }
   const provider = detectProvider(request);
   const secret = provider ? providerSecret(provider) : undefined;
-  if (!provider || !secret) return json({ error: 'Provider ou secret webhook manquant.' }, 503);
+  if (!provider || !secret) {
+    log.warn('provider.missing', 'Provider ou secret webhook manquant.');
+    return json({ error: 'Provider ou secret webhook manquant.' }, 503);
+  }
+  log.info('provider.detected', `Provider détecté : ${provider}.`, {
+    action: 'process_mobile_money_webhook',
+    entity: 'payment_intent',
+    extra: { provider },
+  });
 
   const rest = async (path: string, init: RequestInit = {}) => {
     const result = await fetch(`${url}/rest/v1${path}`, {
@@ -119,22 +144,55 @@ Deno.serve(async (request) => {
     .map((name) => request.headers.get(name))
     .find((value): value is string => Boolean(value)) ?? '';
   if (!signatureHeader || !(await validSignature(provider, secret, signatureHeader, rawBody))) {
+    log.warn('signature.invalid', 'Signature absente, expirée ou invalide.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider },
+    });
     return json({ error: 'Signature absente, expirée ou invalide.' }, 401);
   }
+  log.info('signature.valid', 'Signature du webhook validée.', {
+    action: 'process_mobile_money_webhook',
+    entity: 'payment_intent',
+    extra: { provider },
+  });
 
   let event: any;
   try {
     event = JSON.parse(rawBody);
   } catch {
+    log.warn('payload.invalid_json', 'Corps JSON invalide.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider },
+    });
     return json({ error: 'Corps JSON invalide.' }, 400);
   }
-  if (!event || typeof event !== 'object' || Array.isArray(event)) return json({ error: 'Événement invalide.' }, 400);
+  if (!event || typeof event !== 'object' || Array.isArray(event)) {
+    log.warn('payload.invalid_shape', 'Événement invalide.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider },
+    });
+    return json({ error: 'Événement invalide.' }, 400);
+  }
   const data = event.data && typeof event.data === 'object' && !Array.isArray(event.data) ? event.data : event;
   const eventId = String(event.id ?? event.event_id ?? data.id ?? '');
   const eventType = String(event.type ?? event.event ?? event.event_type ?? data.event ?? data.status ?? '');
   if (!eventId || eventId.length > 200 || !eventType || eventType.length > 200) {
+    log.warn('payload.invalid_event', 'Identifiant ou type d’événement invalide.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider, event_id: eventId, event_type: eventType },
+    });
     return json({ error: 'Identifiant ou type d’événement invalide.' }, 400);
   }
+
+  log.info('event.parsed', 'Événement parsé.', {
+    action: 'process_mobile_money_webhook',
+    entity: 'payment_intent',
+    extra: { provider, event_id: eventId, event_type: eventType },
+  });
 
   try {
     const result = await rest('/rpc/process_mobile_money_webhook', {
@@ -146,10 +204,26 @@ Deno.serve(async (request) => {
         p_payload: event,
       }),
     });
-    if (result?.retry) return json({ error: 'Traitement temporaire impossible.', retry: true }, 500);
+    if (result?.retry) {
+      log.warn('rpc.retry', 'Traitement temporaire impossible (retry demandé par le serveur).', {
+        action: 'process_mobile_money_webhook',
+        entity: 'payment_intent',
+        extra: { provider, event_id: eventId, event_type: eventType },
+      });
+      return json({ error: 'Traitement temporaire impossible.', retry: true }, 500);
+    }
+    log.info('rpc.success', 'Événement traité avec succès.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider, event_id: eventId, event_type: eventType },
+    });
     return json(result ?? { received: true });
   } catch (error) {
-    console.error('mobile-money-webhook', error instanceof Error ? error.message : 'unknown');
+    log.error('rpc.error', 'Traitement temporaire impossible.', {
+      action: 'process_mobile_money_webhook',
+      entity: 'payment_intent',
+      extra: { provider, event_id: eventId, event_type: eventType },
+    }, error, 500);
     return json({ error: 'Traitement temporaire impossible.' }, 500);
   }
 });

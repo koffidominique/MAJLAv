@@ -28,6 +28,8 @@ import {
   selectStationInventory,
   selectStationManagerInvites,
   selectStationPayroll,
+  selectStationAttendances,
+  selectStationWasherPerformances,
   selectStationTasks,
   selectStationTickets,
   selectStationWashers,
@@ -36,8 +38,14 @@ import {
   selectUserSubscriptionRequests,
   selectUserSupportTickets,
   useAppActions,
-  useAppStore,
-  useErpDatabase,
+  useAuthStore,
+  useErpDatabaseFromStore,
+  useFinanceStore,
+  useLoyaltyStore,
+  useOperationsStore,
+  useSaasStore,
+  useStationStore,
+  useUiStore,
 } from '../store/app';
 import { QueryBoundary } from './QueryState';
 import { PageStage } from './MotionPrimitives';
@@ -49,6 +57,8 @@ const TicketsView = lazy(() => import('./TicketsView').then((module) => ({ defau
 const LoyaltyView = lazy(() => import('./LoyaltyView').then((module) => ({ default: module.LoyaltyView })));
 const TeamView = lazy(() => import('./TeamView').then((module) => ({ default: module.TeamView })));
 const FinanceStockView = lazy(() => import('./FinanceStockView').then((module) => ({ default: module.FinanceStockView })));
+const WasherAttendanceView = lazy(() => import('./WasherAttendanceView').then((module) => ({ default: module.WasherAttendanceView })));
+const WasherPerformanceView = lazy(() => import('./WasherPerformanceView').then((module) => ({ default: module.WasherPerformanceView })));
 const FinanceP1View = lazy(() => import('./FinanceP1View').then((module) => ({ default: module.FinanceP1View })));
 const PayrollView = lazy(() => import('./PayrollView').then((module) => ({ default: module.PayrollView })));
 const PricingCatalogView = lazy(() => import('./PricingCatalogView').then((module) => ({ default: module.PricingCatalogView })));
@@ -172,7 +182,8 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
   const { handleAddBay, handleDeleteBay, handleToggleMaintenance } = bayActions;
   const { handleAddClient, handleRecordWash, handleRedeemFreeWash, handleRemoveClient } = loyaltyActions;
   const { handleToggleTask, handleAddTask, handleDeleteTask } = taskActions;
-  const { handleAddStockItem, handleDeleteStockItem, handleUpdateStock } = inventoryActions;
+  const { handleAddStockItem, handleDeleteStockItem, handleUpdateStock, handleUpdateStockItem, handleMarkStockOrdered } = inventoryActions;
+  const { handleCheckIn, handleCheckOut, handleRecordAbsence, handleGeneratePerformance } = teamActions;
   const { handleIssueFleetInvoice, handlePayFleetInvoice, handleSaveFleetAccount } = fleetActions;
   const {
     handleCreateSupportTicket,
@@ -183,40 +194,48 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
 
   // Valeurs dérivées du store (mêmes sélecteurs que dans App.tsx — copie
   // textuelle des expressions ; le composant s'abonne directement au store).
-  const appState = useAppStore();
-  const appActions = useAppActions();
-  const db = useErpDatabase(appState);
-  const currentUser = selectAuthProfile(appState)!;
-  const selectedStationId = appState.station.activeStationId;
-  const activeStation = selectActiveStationForUser(appState, currentUser, selectedStationId);
+const appActions = useAppActions();
+  const db = useErpDatabaseFromStore();
+  const auth = useAuthStore();
+  const station = useStationStore();
+  const operations = useOperationsStore();
+  const finance = useFinanceStore();
+  const loyalty = useLoyaltyStore();
+  const saas = useSaasStore();
+  const ui = useUiStore();
+  const currentUser = selectAuthProfile({ auth })!;
+  const selectedStationId = station.activeStationId;
+  const activeStation = selectActiveStationForUser({ station }, currentUser, selectedStationId);
   const stationId = activeStation?.id ?? '';
-  const plan = selectPlanQuotas(appState, currentUser)?.plan ?? PLANS.free_trial;
-  const stationBays = selectStationBays(appState, stationId);
-  const stationTickets = selectStationTickets(appState, stationId);
-  const stationWashers = selectStationWashers(appState, stationId);
-  const stationInventory = selectStationInventory(appState, stationId);
-  const stationClients = selectStationClients(appState, stationId);
-  const stationTasks = selectStationTasks(appState, stationId);
-  const stationExpenses = selectStationExpenses(appState, stationId);
-  const stationCashSessions = selectStationCashSessions(appState, stationId);
-  const stationPayroll = selectStationPayroll(appState, stationId);
-  const stationInvites = selectStationManagerInvites(appState, stationId);
-  const userStations = selectUserStations(appState, currentUser);
-  const userRequests = selectUserSubscriptionRequests(appState, currentUser?.id ?? '');
-  const userSupport = selectUserSupportTickets(appState, currentUser?.id ?? '');
-  const userPaymentIntents = selectUserPaymentIntents(appState, currentUser?.id ?? '');
+  const plan = selectPlanQuotas({ saas }, currentUser)?.plan ?? PLANS.free_trial;
+  const stationBays = selectStationBays({ station }, stationId);
+  const stationTickets = selectStationTickets({ operations }, stationId);
+  const stationWashers = selectStationWashers({ station }, stationId);
+  const stationInventory = selectStationInventory({ finance }, stationId);
+  const stationClients = selectStationClients({ loyalty }, stationId);
+  const stationTasks = selectStationTasks({ operations }, stationId);
+  const stationExpenses = selectStationExpenses({ finance }, stationId);
+  const stationCashSessions = selectStationCashSessions({ finance }, stationId);
+  const stationPayroll = selectStationPayroll({ finance }, stationId);
+  const stationAttendances = selectStationAttendances({ finance }, stationId);
+  const stationWasherPerformances = selectStationWasherPerformances({ finance }, stationId);
+  const stationInvites = selectStationManagerInvites({ station }, stationId);
+  const userStations = selectUserStations({ station }, currentUser);
+  const userRequests = selectUserSubscriptionRequests({ saas }, currentUser?.id ?? '');
+  const userSupport = selectUserSupportTickets({ saas }, currentUser?.id ?? '');
+  const userPaymentIntents = selectUserPaymentIntents({ saas }, currentUser?.id ?? '');
   const permissions = usePermissions(currentUser, currentUser?.plan);
-  const nowMs = appState.ui.nowMs;
-  const selectedOffer = appState.saas.selectedOffer;
+  const nowMs = ui.nowMs;
+  const selectedOffer = saas.selectedOffer;
   const setSelectedOffer = appActions.setSelectedOffer;
-  const ticketPage = appState.operations.ticketPage;
-  const ticketQuery = appState.operations.ticketQuery;
-  const ticketLoading = appState.operations.ticketLoading;
-  const ticketError = appState.operations.ticketError;
+  const ticketPage = operations.ticketPage;
+  const ticketQuery = operations.ticketQuery;
+  const ticketLoading = operations.ticketLoading;
+  const ticketError = operations.ticketError;
   const setTicketQuery = appActions.setTicketQuery;
   const setTicketRefreshKey = appActions.setTicketRefreshKey;
-  const receiptTicket = appState.ui.modal === 'receipt'
-    ? db.tickets.find((ticket) => ticket.id === appState.ui.modalTicketId) ?? null
+  const receiptTicket = ui.modal === 'receipt'
+    ? db.tickets.find((ticket) => ticket.id === ui.modalTicketId) ?? null
     : null;
   const setNewTicketOpen = appActions.setNewTicketOpen;
   const setAuditTicketId = appActions.setAuditTicketId;
@@ -365,6 +384,26 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               onUpdateEmployeePermissions={handleUpdateEmployeePermissions}
             />
         );
+      case 'attendance':
+        return activeStation && (
+            <WasherAttendanceView
+              stationId={stationId}
+              washers={stationWashers}
+              attendances={stationAttendances}
+              onCheckIn={handleCheckIn}
+              onCheckOut={handleCheckOut}
+              onRecordAbsence={handleRecordAbsence}
+            />
+        );
+      case 'performance':
+        return activeStation && (
+            <WasherPerformanceView
+              stationId={stationId}
+              washers={stationWashers}
+              performances={stationWasherPerformances}
+              onGeneratePerformance={handleGeneratePerformance}
+            />
+        );
       case 'settings':
         return (
             <AccountSettingsView
@@ -435,8 +474,11 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
               canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
               onUpdateStock={handleUpdateStock}
               onAddStockItem={handleAddStockItem}
+              onUpdateStockItem={handleUpdateStockItem}
               onRemoveStockItem={handleDeleteStockItem}
+              onMarkStockOrdered={handleMarkStockOrdered}
               onUpgradeClick={openSubscription}
+              fireToast={fireToast}
             />
           )}
           </>

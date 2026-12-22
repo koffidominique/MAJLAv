@@ -132,7 +132,7 @@ export function CustomerExperienceTab({
                   <p className={`text-xs font-extrabold ${selected ? 'text-sky-800' : 'text-slate-900'}`}>
                     {tpl.title}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{tpl.subtitle}</p>
+                  <p className="mt-0.5 text-[0.6875rem] text-slate-500">{tpl.subtitle}</p>
                 </button>
               );
             })}
@@ -249,7 +249,7 @@ export function CustomerExperienceTab({
                   key={item.token}
                   type="button"
                   onClick={() => insertPlaceholder(item.token)}
-                  className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 transition-colors hover:bg-sky-100"
+                  className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[0.6875rem] font-bold text-sky-700 transition-colors hover:bg-sky-100"
                 >
                   + {item.label} <span className="font-mono opacity-80">{item.token}</span>
                 </button>
@@ -263,7 +263,7 @@ export function CustomerExperienceTab({
               className="w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-sky-600"
             />
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">Aperçu WhatsApp</p>
+              <p className="mb-1 text-[0.625rem] font-bold uppercase tracking-wider text-emerald-700">Aperçu WhatsApp</p>
               <p className="leading-relaxed">{readyPreview}</p>
             </div>
           </fieldset>
@@ -406,7 +406,7 @@ export function CustomerExperienceTab({
               <Sparkles className="h-4 w-4" />
               <span>Aperçu fidèle du reçu</span>
             </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.625rem] font-bold text-slate-600">
               {RECEIPT_TEMPLATES.find((t) => t.id === activeTemplate)?.title}
             </span>
           </div>

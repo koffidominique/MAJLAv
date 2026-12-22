@@ -16,8 +16,12 @@ import {
   selectStationWashers,
   selectUserStations,
   useAppActions,
-  useAppStore,
-  useErpDatabase,
+  useAuthStore,
+  useErpDatabaseFromStore,
+  useOperationsStore,
+  useSaasStore,
+  useStationStore,
+  useUiStore,
 } from '../store/app';
 import type { PowerUpEvent } from '../types';
 
@@ -70,29 +74,33 @@ export function OwnerShell(props: OwnerShellProps) {
   } = props;
 
   // Valeurs dérivées du store (copie textuelle des calculs d'App.tsx).
-  const appState = useAppStore();
   const appActions = useAppActions();
-  const db = useErpDatabase(appState);
-  const currentUser = selectAuthProfile(appState)!;
-  const selectedStationId = appState.station.activeStationId;
-  const activeStation = selectActiveStationForUser(appState, currentUser, selectedStationId);
+  const db = useErpDatabaseFromStore();
+  const auth = useAuthStore();
+  const station = useStationStore();
+  const operations = useOperationsStore();
+  const saas = useSaasStore();
+  const ui = useUiStore();
+  const currentUser = selectAuthProfile({ auth })!;
+  const selectedStationId = station.activeStationId;
+  const activeStation = selectActiveStationForUser({ station }, currentUser, selectedStationId);
   const stationId = activeStation?.id ?? '';
-  const plan = selectPlanQuotas(appState, currentUser)?.plan ?? PLANS.free_trial;
-  const userStations = selectUserStations(appState, currentUser);
-  const stationBays = selectStationBays(appState, stationId);
-  const stationTickets = selectStationTickets(appState, stationId);
-  const stationWashers = selectStationWashers(appState, stationId);
-  const stationTasks = selectStationTasks(appState, stationId);
-  const theme = appState.ui.theme;
-  const mobileMenuOpen = appState.ui.mobileMenuOpen;
-  const notificationsOpen = appState.ui.notificationsOpen;
-  const newTicketOpen = appState.ui.modal === 'new-ticket';
-  const newTicketInitialPlate = appState.operations.newTicketInitialPlate;
-  const scannerOpen = appState.ui.modal === 'scanner';
-  const auditTicketId = appState.ui.modal === 'audit' ? appState.ui.modalTicketId : null;
+  const plan = selectPlanQuotas({ saas }, currentUser)?.plan ?? PLANS.free_trial;
+  const userStations = selectUserStations({ station }, currentUser);
+  const stationBays = selectStationBays({ station }, stationId);
+  const stationTickets = selectStationTickets({ operations }, stationId);
+  const stationWashers = selectStationWashers({ station }, stationId);
+  const stationTasks = selectStationTasks({ operations }, stationId);
+  const theme = ui.theme;
+  const mobileMenuOpen = ui.mobileMenuOpen;
+  const notificationsOpen = ui.notificationsOpen;
+  const newTicketOpen = ui.modal === 'new-ticket';
+  const newTicketInitialPlate = operations.newTicketInitialPlate;
+  const scannerOpen = ui.modal === 'scanner';
+  const auditTicketId = ui.modal === 'audit' ? ui.modalTicketId : null;
   const auditTicket = auditTicketId ? db.tickets.find((ticket) => ticket.id === auditTicketId) ?? null : null;
-  const nowMs = appState.ui.nowMs;
-  const toast = appState.ui.toast;
+  const nowMs = ui.nowMs;
+  const toast = ui.toast;
   const notifications = useOwnerNotifications({ db, activeStation, currentUser, nowMs });
   const setSelectedStationId = appActions.setSelectedStationId;
   const setMobileMenuOpen = appActions.setMobileMenuOpen;

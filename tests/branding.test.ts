@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Station } from '../src/types';
+import type { BrandAccentColor, Station } from '../src/types';
 import {
   clearStoredBranding,
   getAccentPalette,
@@ -53,6 +53,25 @@ test('une couleur personnalisée valide est conservée et transformée en palett
 
 test('une valeur de couleur personnalisée invalide retombe sur la palette par défaut', () => {
   assert.equal(sanitizeBranding({ accentColor: '#zzzzzz' }).accentColor, 'sky');
+});
+
+test('une couleur personnalisée en notation courte (#rgb) est normalisée en #rrggbb', () => {
+  const branding = sanitizeBranding({ accentColor: '#123' });
+  assert.equal(branding.accentColor, '#112233');
+  const palette = getAccentPalette(branding.accentColor);
+  assert.equal(palette.swatch, '#112233');
+  assert.match(palette.gradientFrom, /^#[0-9a-f]{6}$/);
+  assert.equal(palette.shadow, 'rgba(17, 34, 51, 0.35)');
+});
+
+test('getAccentPalette normalise une notation courte directement', () => {
+  const palette = getAccentPalette('#abc' as BrandAccentColor);
+  assert.equal(palette.swatch, '#aabbcc');
+});
+
+test('une couleur hex courte invalide retombe sur la palette par défaut', () => {
+  assert.equal(sanitizeBranding({ accentColor: '#zzz' }).accentColor, 'sky');
+  assert.equal(getAccentPalette('#zzz' as BrandAccentColor).id, 'sky');
 });
 
 test('l’absence de branding local conserve le branding de la station', () => {
