@@ -452,6 +452,7 @@ export function BaysView({
                     type="button"
                     onClick={() => onDeleteBay(bay.id)}
                     title="Supprimer la baie"
+                    aria-label={`Supprimer la baie ${bay.name}`}
                     className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                   >
                     <Trash2 className="h-4 w-4" />

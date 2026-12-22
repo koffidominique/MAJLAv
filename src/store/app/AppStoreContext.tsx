@@ -4,7 +4,9 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -87,9 +89,15 @@ export function replaceDatabaseInState(state: AppState, database: ERPDatabase): 
     || state.saas.supportTickets !== database.supportTickets
     || state.saas.paymentIntents !== database.paymentIntents;
 
+  const auth = state.auth.users === database.users
+    ? state.auth
+    : { ...state.auth, users: database.users };
+  if (auth === state.auth && !stationChanged && !operationsChanged && !financeChanged
+    && !loyaltyChanged && !saasChanged) return state;
+
   return {
     ...state,
-    auth: state.auth.users === database.users ? state.auth : { ...state.auth, users: database.users },
+    auth,
     station: stationChanged ? {
       ...state.station,
       stations: database.stations,
@@ -144,8 +152,51 @@ export function appReducer(state: AppState, action: AppAction): AppState {
   return { ...state, auth, station, operations, finance, loyalty, saas, ui };
 }
 
-const AppStateContext = createContext<AppState | null>(null);
-const AppDispatchContext = createContext<Dispatch<AppAction> | null>(null);
+export interface AppStoreApi {
+  getState: () => AppState;
+  dispatch: Dispatch<AppAction>;
+  subscribe: (listener: () => void) => () => void;
+}
+
+/** Create an isolated external store so components can subscribe to selected state. */
+export function createAppStore(initialState: AppState): AppStoreApi {
+  let state = initialState;
+  const listeners = new Set<() => void>();
+  return {
+    getState: () => state,
+    dispatch: (action) => {
+      const nextState = appReducer(state, action);
+      if (nextState === state) return;
+      state = nextState;
+      [...listeners].forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+const AppStoreContext = createContext<AppStoreApi | null>(null);
+
+function AppStoreEffects() {
+  const theme = useAppSelector((state) => state.ui.theme);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#020617' : '#0f172a');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access errors in restricted previews
+    }
+  }, [theme]);
+  return null;
+}
 
 export function AppStoreProvider({
   children,
@@ -154,38 +205,67 @@ export function AppStoreProvider({
   children: ReactNode;
   initialUserId?: string | null;
 }) {
-  const [state, dispatch] = useReducer(appReducer, initialUserId, createInitialAppState);
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const isDark = state.ui.theme === 'dark';
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.dataset.theme = state.ui.theme;
-    document.documentElement.style.colorScheme = state.ui.theme;
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#020617' : '#0f172a');
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, state.ui.theme);
-    } catch {
-      // Ignore storage access errors in restricted previews
-    }
-  }, [state.ui.theme]);
+  const [store] = useState(() => createAppStore(createInitialAppState(initialUserId)));
   return (
-    <AppStateContext.Provider value={state}>
-      <AppDispatchContext.Provider value={dispatch}>{children}</AppDispatchContext.Provider>
-    </AppStateContext.Provider>
+    <AppStoreContext.Provider value={store}>
+      <AppStoreEffects />
+      {children}
+    </AppStoreContext.Provider>
   );
 }
 
+/** Compare flat selector results to keep derived object selections referentially stable. */
+export function shallowEqual<T extends object>(previous: T, next: T): boolean {
+  if (Object.is(previous, next)) return true;
+  const previousKeys = Object.keys(previous) as Array<keyof T>;
+  const nextKeys = Object.keys(next) as Array<keyof T>;
+  return previousKeys.length === nextKeys.length
+    && previousKeys.every((key) => Object.hasOwn(next, key) && Object.is(previous[key], next[key]));
+}
+
+export function useAppSelector<T>(
+  selector: (state: AppState) => T,
+  isEqual: (previous: T, next: T) => boolean = Object.is
+): T {
+  const store = useContext(AppStoreContext);
+  if (!store) throw new Error('useAppSelector must be used inside AppStoreProvider');
+  const selectorRef = useRef(selector);
+  const equalityRef = useRef(isEqual);
+  const cacheRef = useRef<{
+    state: AppState;
+    selector: typeof selector;
+    equality: typeof isEqual;
+    value: T;
+  } | null>(null);
+  selectorRef.current = selector;
+  equalityRef.current = isEqual;
+
+  const getSnapshot = useMemo(() => () => {
+    const state = store.getState();
+    const currentSelector = selectorRef.current;
+    const cached = cacheRef.current;
+    const currentEquality = equalityRef.current;
+    if (cached?.state === state && cached.selector === currentSelector
+      && cached.equality === currentEquality) return cached.value;
+
+    const nextValue = currentSelector(state);
+    const value = cached && currentEquality(cached.value, nextValue) ? cached.value : nextValue;
+    cacheRef.current = { state, selector: currentSelector, equality: currentEquality, value };
+    return value;
+  }, [store]);
+
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Compatibility hook for consumers that intentionally need the complete state. */
 export function useAppStore(): AppState {
-  const state = useContext(AppStateContext);
-  if (!state) throw new Error('useAppStore must be used inside AppStoreProvider');
-  return state;
+  return useAppSelector((state) => state);
 }
 
 export function useAppDispatch(): Dispatch<AppAction> {
-  const dispatch = useContext(AppDispatchContext);
-  if (!dispatch) throw new Error('useAppDispatch must be used inside AppStoreProvider');
-  return dispatch;
+  const store = useContext(AppStoreContext);
+  if (!store) throw new Error('useAppDispatch must be used inside AppStoreProvider');
+  return store.dispatch;
 }
 
 function stateAction<T>(value: SetStateAction<T>, current: T): T {
@@ -242,10 +322,10 @@ export function useAppActions() {
       type: 'operations/setTicketRefreshKey',
       updater: (current) => stateAction(update, current),
     }),
-    setNewTicketOpen: (open: boolean) => dispatch({ type: 'operations/setNewTicketOpen', open }),
+    setNewTicketOpen: (open: boolean) => dispatch({ type: 'ui/setNewTicketOpen', open }),
     setNewTicketPlate: (plate: string) => dispatch({ type: 'operations/setNewTicketPlate', plate }),
-    setScannerOpen: (open: boolean) => dispatch({ type: 'operations/setScannerOpen', open }),
-    setAuditTicketId: (ticketId: string | null) => dispatch({ type: 'operations/setAuditTicket', ticketId }),
+    setScannerOpen: (open: boolean) => dispatch({ type: 'ui/setScannerOpen', open }),
+    setAuditTicketId: (ticketId: string | null) => dispatch({ type: 'ui/setAuditTicket', ticketId }),
     setSelectedClientId: (clientId: string | null) => dispatch({ type: 'loyalty/setSelectedClient', clientId }),
     setSelectedOffer: (offer: Extract<PlanId, 'starter' | 'pro'>) => dispatch({ type: 'saas/setSelectedOffer', offer }),
     setMobileMenuOpen: (open: boolean) => dispatch({ type: 'ui/setMobileMenu', open }),

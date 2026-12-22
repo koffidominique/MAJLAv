@@ -8,6 +8,7 @@ import type {
   UserAccount,
 } from '../types';
 import type { AppActions, FireToast } from './appDeps';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /**
  * Support conversations: owner create/reply/delete plus the webmaster
@@ -22,15 +23,21 @@ export interface SupportActionsDeps {
 }
 
 export function useSupportActions(deps: SupportActionsDeps) {
+  const { confirm } = useAlertDialog();
   const { db, activeStation, currentUser, updateSaas, fireToast } = deps;
-  const handleDeleteSupportTicket = (ticketId: string) => {
+  const handleDeleteSupportTicket = async (ticketId: string) => {
     const ticket = db.supportTickets.find((item) => item.id === ticketId);
     if (!ticket) return;
     if (ticket.subscriptionRequestId) {
       fireToast('Conversation protégée', 'Le chat cash Owner ↔ Super admin ne peut pas être supprimé.', 'warning');
       return;
     }
-    if (!window.confirm(`Supprimer la conversation « ${ticket.subject} » ?`)) return;
+    if (!await confirm({
+      title: 'Supprimer cette conversation ?',
+      description: `La conversation « ${ticket.subject} » et ses messages seront supprimés.`,
+      confirmLabel: 'Supprimer la conversation',
+      variant: 'destructive',
+    })) return;
     updateSaas((saas) => ({
       ...saas,
       supportTickets: saas.supportTickets.filter((item) => item.id !== ticketId),
@@ -38,13 +45,18 @@ export function useSupportActions(deps: SupportActionsDeps) {
     fireToast('Conversation supprimée', ticket.subject, 'info');
   };
 
-  const handleDeleteSupportMessage = (ticketId: string, messageId: string) => {
+  const handleDeleteSupportMessage = async (ticketId: string, messageId: string) => {
     const ticket = db.supportTickets.find((item) => item.id === ticketId);
     if (ticket?.subscriptionRequestId) {
       fireToast('Message protégé', 'Les messages du chat cash ne peuvent pas être supprimés.', 'warning');
       return;
     }
-    if (!window.confirm('Supprimer ce message ?')) return;
+    if (!await confirm({
+      title: 'Supprimer ce message ?',
+      description: 'Le message sera retiré de cette conversation.',
+      confirmLabel: 'Supprimer le message',
+      variant: 'destructive',
+    })) return;
     updateSaas((saas) => ({
       ...saas,
       supportTickets: saas.supportTickets.map((ticket) =>

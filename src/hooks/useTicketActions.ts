@@ -29,6 +29,7 @@ import type { AppPermissions } from '../lib/permissions';
 import type { TicketPage } from '../store/supabaseRepository';
 import type { AppActions, FinanceLockRef, FireToast } from './appDeps';
 import type { useOfflineSync } from './useOfflineSync';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /** Ticket lifecycle: creation, bay flow, payment, cancellation, audit modal. */
 export interface TicketActionsDeps {
@@ -48,6 +49,7 @@ export interface TicketActionsDeps {
 }
 
 export function useTicketActions(deps: TicketActionsDeps) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     activeStation,
@@ -163,7 +165,7 @@ export function useTicketActions(deps: TicketActionsDeps) {
     );
   };
 
-  const handleDeleteTicket = (ticketId: string) => {
+  const handleDeleteTicket = async (ticketId: string) => {
     if (!permissions.canDeleteTickets) {
       fireToast('Suppression interdite', 'Votre rôle ne peut pas supprimer des tickets.', 'warning');
       return;
@@ -180,7 +182,12 @@ export function useTicketActions(deps: TicketActionsDeps) {
       );
       return;
     }
-    if (!window.confirm(`Supprimer le ticket ${ticket.ticketNumber} ?`)) return;
+    if (!await confirm({
+      title: `Supprimer le ticket ${ticket.ticketNumber} ?`,
+      description: 'Le ticket non encaissé sera supprimé. Les tickets encaissés, terminés ou annulés restent protégés.',
+      confirmLabel: 'Supprimer le ticket',
+      variant: 'destructive',
+    })) return;
     if (!localTicket) {
       void offlineSync.enqueueChange(
         'ticket',

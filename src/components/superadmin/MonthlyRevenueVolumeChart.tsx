@@ -25,7 +25,7 @@ import type {
   SubscriptionRequest,
   WashTicket,
 } from '../../types';
-import { useAppStore } from '../../store/app';
+import { useAppSelector } from '../../store/app';
 import { ticketNetAmount } from '../../lib/p2';
 import { formatFCFA } from '../../utils/format';
 import { MOTION_EASE, MOTION_SPRING } from '../MotionPrimitives';
@@ -84,7 +84,7 @@ export function MonthlyRevenueVolumeChart({
   requests,
   nowMs,
 }: MonthlyRevenueVolumeChartProps) {
-  const theme = useAppStore().ui.theme;
+  const theme = useAppSelector((state) => state.ui.theme);
   const isDark = theme === 'dark';
 
   const [rangeMonths, setRangeMonths] = useState<RangeMonths>(6);

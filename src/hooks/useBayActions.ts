@@ -2,6 +2,7 @@ import { generateId, sanitizeText } from '../utils/format';
 import type { Bay, ERPDatabase, Station } from '../types';
 import type { AppPermissions } from '../lib/permissions';
 import type { AppActions, FireToast } from './appDeps';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /** Station bays: creation, maintenance toggle, deletion. */
 export interface BayActionsDeps {
@@ -15,6 +16,7 @@ export interface BayActionsDeps {
 }
 
 export function useBayActions(deps: BayActionsDeps) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     activeStation,
@@ -56,10 +58,15 @@ const handleToggleMaintenance = (bayId: string) => {
   fireToast('État baie mis à jour', 'Modification enregistrée.', 'info', 'wash');
 };
 
-  const handleDeleteBay = (bayId: string) => {
+  const handleDeleteBay = async (bayId: string) => {
     const bay = db.bays.find((item) => item.id === bayId);
     if (!bay || !activeStation || bay.stationId !== activeStation.id || !permissions.canManageBays) return;
-    if (!window.confirm(`Supprimer ${bay.name} ?`)) return;
+    if (!await confirm({
+      title: 'Supprimer cette baie ?',
+      description: `La baie « ${bay.name} » sera supprimée et les tickets en attente seront remis en file d’attente.`,
+      confirmLabel: 'Supprimer la baie',
+      variant: 'destructive',
+    })) return;
     setDb((previous) => ({
       ...previous,
       bays: previous.bays.filter((item) => item.id !== bayId),

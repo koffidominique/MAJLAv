@@ -9,7 +9,7 @@ import {
   Trash2,
   Type,
 } from 'lucide-react';
-import type { StationBranding } from '../../types';
+import type { BrandAccentColor, StationBranding } from '../../types';
 import {
   BRAND_ACCENT_LIST,
   DEFAULT_APP_NAME,
@@ -73,12 +73,14 @@ export function BrandingSettingsTab({
     });
   };
 
+  const saveCurrentBranding = () => onSave({
+    ...value,
+    appName: value.appName?.trim() || DEFAULT_APP_NAME,
+  });
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    void onSave({
-      ...value,
-      appName: value.appName?.trim() || DEFAULT_APP_NAME,
-    });
+    void saveCurrentBranding();
   };
 
   return (
@@ -240,6 +242,47 @@ export function BrandingSettingsTab({
               );
             })}
           </div>
+
+          <label
+            htmlFor="branding-accent-color"
+            className={`mt-4 flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 ${canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-800">Choisir une couleur personnalisée</span>
+              <span className="block text-xs text-slate-500">Sélectionnez la teinte exacte de votre marque.</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="font-mono text-xs font-semibold uppercase text-slate-600">{accent.swatch}</span>
+              <input
+                id="branding-accent-color"
+                aria-label="Choisir une couleur personnalisée"
+                type="color"
+                value={accent.swatch}
+                disabled={!canEdit || saving}
+                onChange={(event) => onChange({
+                  ...value,
+                  accentColor: event.target.value.toLowerCase() as BrandAccentColor,
+                })}
+                className="h-11 w-12 cursor-pointer rounded-lg border-0 bg-transparent p-0 disabled:cursor-not-allowed"
+              />
+            </span>
+          </label>
+
+          {canEdit && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void saveCurrentBranding()}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
+                style={{ background: `linear-gradient(180deg, ${accent.gradientFrom}, ${accent.gradientTo})` }}
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Enregistrement…' : 'Enregistrer la couleur'}
+              </button>
+              <p className="text-xs text-slate-500">La couleur sera appliquée à cette station après enregistrement.</p>
+            </div>
+          )}
         </div>
 
         {/* Save Actions */}

@@ -261,7 +261,14 @@ export interface UserAccount {
   permissions?: ManagerPermissions;
 }
 
-export type BrandAccentColor = 'sky' | 'emerald' | 'amber' | 'violet' | 'rose' | 'indigo';
+export type BrandAccentColor =
+  | 'sky'
+  | 'emerald'
+  | 'amber'
+  | 'violet'
+  | 'rose'
+  | 'indigo'
+  | `#${string}`;
 export type ReceiptTemplate = 'modern' | 'thermal' | 'elegant';
 
 export interface StationBranding {

@@ -26,6 +26,7 @@ import type {
 } from '../components/AccountSettingsView';
 import type { ActionResult } from '../components/ResetPasswordView';
 import type { AppActions, FireToast } from './appDeps';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 import type {
   MergeRemoteDatabase,
   ReplaceDatabaseWithoutQueue,
@@ -52,6 +53,7 @@ export interface StationSettingsActionsDeps {
 }
 
 export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     currentUser,
@@ -240,14 +242,19 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     fireToast('Prestations et tarifs enregistrés', 'Les nouveaux tickets utiliseront le catalogue de cette station.', 'success', 'settings');
   };
 
-  const handleDeleteStation = (stationId: string): SettingsResult => {
+  const handleDeleteStation = async (stationId: string): Promise<SettingsResult> => {
     const station = db.stations.find((item) => item.id === stationId);
     if (!currentUser || !permissions.canManageStations || (station && station.ownerId !== currentUser.id && currentUser.role !== 'super_admin')) {
       fireToast('Action propriétaire requise', 'Un gérant ne peut pas supprimer une station.', 'warning');
       return { ok: false, error: 'Un gérant ne peut pas supprimer une station.' };
     }
     if (!station) return { ok: false, error: 'Station introuvable.' };
-    if (!window.confirm(`Supprimer la station ${station.name} et ses données ?`)) {
+    if (!await confirm({
+      title: `Supprimer la station « ${station.name} » ?`,
+      description: 'Cette opération supprimera la station et ses données associées. Elle ne pourra pas être annulée.',
+      confirmLabel: 'Supprimer définitivement',
+      variant: 'destructive',
+    })) {
       return { ok: true, cancelled: true };
     }
     setDb((previous) => ({

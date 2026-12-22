@@ -38,7 +38,7 @@ export function saasReducer(state: SaasSliceState, action: AppAction): SaasSlice
     case 'saas/update':
       return action.updater(state);
     case 'saas/setSelectedOffer':
-      return { ...state, selectedOffer: action.offer };
+      return state.selectedOffer === action.offer ? state : { ...state, selectedOffer: action.offer };
     default:
       return state;
   }

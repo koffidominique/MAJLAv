@@ -37,7 +37,9 @@ export function loyaltyReducer(state: LoyaltySliceState, action: AppAction): Loy
     case 'loyalty/update':
       return action.updater(state);
     case 'loyalty/setSelectedClient':
-      return { ...state, selectedClientId: action.clientId };
+      return state.selectedClientId === action.clientId
+        ? state
+        : { ...state, selectedClientId: action.clientId };
     default:
       return state;
   }

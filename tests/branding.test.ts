@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Station } from '../src/types';
-import { clearStoredBranding, resolveStationBranding, saveStoredBranding } from '../src/lib/branding';
+import {
+  clearStoredBranding,
+  getAccentPalette,
+  resolveStationBranding,
+  sanitizeBranding,
+  saveStoredBranding,
+} from '../src/lib/branding';
 
 function withLocalStorage(run: () => void) {
   const values = new Map<string, string>();
@@ -32,6 +38,21 @@ test('la couleur de marque enregistrée reste prioritaire sur un branding de sta
     assert.equal(saved.accentColor, 'rose');
     assert.equal(resolveStationBranding(station).accentColor, 'rose');
   });
+});
+
+test('une couleur personnalisée valide est conservée et transformée en palette sûre', () => {
+  const branding = sanitizeBranding({ accentColor: '#12Ab34' });
+  const palette = getAccentPalette(branding.accentColor);
+
+  assert.equal(branding.accentColor, '#12ab34');
+  assert.equal(palette.swatch, '#12ab34');
+  assert.match(palette.gradientFrom, /^#[0-9a-f]{6}$/);
+  assert.match(palette.gradientTo, /^#[0-9a-f]{6}$/);
+  assert.equal(palette.shadow, 'rgba(18, 171, 52, 0.35)');
+});
+
+test('une valeur de couleur personnalisée invalide retombe sur la palette par défaut', () => {
+  assert.equal(sanitizeBranding({ accentColor: '#zzzzzz' }).accentColor, 'sky');
 });
 
 test('l’absence de branding local conserve le branding de la station', () => {

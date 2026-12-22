@@ -13,6 +13,8 @@
     "test:migrations": "tsx --test tests/migrations.test.ts",
     "test:e2e": "node e2e/run.mjs",
     "test:p1": "tsx --test tests/p1-runtime.test.ts",
+    "test:store": "tsx --test tests/app-store.test.ts",
+    "test:branding": "tsx --test tests/branding.test.ts",
     "test:edge": "tsx --test tests/edge-functions.test.ts",
     "test:cash": "tsx --test tests/cash-subscription.test.ts",
     "test:cash:postgres": "tsx --test tests/cash-postgres.test.ts",

@@ -52,10 +52,7 @@ export interface OperationsSliceState {
   ticketLoading: boolean;
   ticketError: string | null;
   ticketRefreshKey: number;
-  newTicketOpen: boolean;
   newTicketInitialPlate: string;
-  scannerOpen: boolean;
-  auditTicketId: string | null;
 }
 
 export interface FinanceSliceState {
@@ -120,10 +117,10 @@ export type AppAction =
   | { type: 'operations/setTicketLoading'; loading: boolean }
   | { type: 'operations/setTicketError'; error: string | null }
   | { type: 'operations/setTicketRefreshKey'; updater: (current: number) => number }
-  | { type: 'operations/setNewTicketOpen'; open: boolean }
+  | { type: 'ui/setNewTicketOpen'; open: boolean }
   | { type: 'operations/setNewTicketPlate'; plate: string }
-  | { type: 'operations/setScannerOpen'; open: boolean }
-  | { type: 'operations/setAuditTicket'; ticketId: string | null }
+  | { type: 'ui/setScannerOpen'; open: boolean }
+  | { type: 'ui/setAuditTicket'; ticketId: string | null }
   | { type: 'loyalty/setSelectedClient'; clientId: string | null }
   | { type: 'saas/setSelectedOffer'; offer: Extract<PlanId, 'starter' | 'pro'> }
   | { type: 'ui/setMobileMenu'; open: boolean }
