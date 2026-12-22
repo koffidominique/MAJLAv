@@ -7,6 +7,7 @@ import { Badge, Panel, PanelHeader } from '../../components/superadmin/ui';
 import { getCampaignStatusLabel, isoToLocalDateTime, localDateTimeToIso } from './date-helpers';
 import { SEASONAL_PRESETS } from './presets';
 import { SeasonalExperience } from './components/SeasonalExperience';
+import { useAlertDialog } from '../../components/ui/AlertDialogProvider';
 import { normalizeCampaign, parseRpcCampaign } from './validation';
 import type {
   SeasonalCampaign,
@@ -106,6 +107,7 @@ function campaignToRow(campaign: SeasonalCampaign, actorId: string) {
 }
 
 export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAccount }) {
+  const { confirm } = useAlertDialog();
   const queryClient = useQueryClient();
   const adminQuery = useQuery({ queryKey: QUERY_KEY, queryFn: loadAdminData, staleTime: 15_000, retry: false });
   const [draft, setDraft] = useState<SeasonalCampaign | null>(null);
@@ -221,8 +223,17 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
   };
 
   const setCampaignState = async (campaign: SeasonalCampaign, mode: 'publish' | 'suspend' | 'archive' | 'duplicate' | 'delete') => {
-    if (mode === 'delete' && !window.confirm(`Supprimer définitivement « ${campaign.name} » ?`)) return;
-    if (mode === 'publish' && !window.confirm(`Publier « ${campaign.name} » ? Elle pourra s’afficher dès sa date de début.`)) return;
+    if (mode === 'delete' && !await confirm({
+      title: `Supprimer la campagne « ${campaign.name} » ?`,
+      description: 'La campagne sera supprimée définitivement et ne pourra plus être restaurée.',
+      confirmLabel: 'Supprimer la campagne',
+      variant: 'destructive',
+    })) return;
+    if (mode === 'publish' && !await confirm({
+      title: `Publier la campagne « ${campaign.name} » ?`,
+      description: 'Elle pourra s’afficher sur les surfaces et aux dates configurées dès sa publication.',
+      confirmLabel: 'Publier la campagne',
+    })) return;
     try {
       await campaignMutation.mutateAsync({ campaign, mode });
     } catch {
@@ -279,8 +290,13 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
                     <button
                       type="button"
                       disabled={settingsMutation.isPending}
-                      onClick={() => {
-                        if (data.globalEnabled && !window.confirm('Désactiver toutes les animations événementielles ?')) return;
+                      onClick={async () => {
+                        if (data.globalEnabled && !await confirm({
+                          title: 'Désactiver toutes les animations ?',
+                          description: 'Les campagnes événementielles cesseront de s’afficher sur les applications concernées.',
+                          confirmLabel: 'Désactiver les animations',
+                          variant: 'destructive',
+                        })) return;
                         settingsMutation.mutate({ global_enabled: !data.globalEnabled, suspended_until: null });
                       }}
                       className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-white disabled:opacity-50 ${data.globalEnabled ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}

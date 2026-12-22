@@ -3,12 +3,15 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import App from './App.tsx';
 import { initializeSupabaseAuth, shouldAwaitSupabaseAuth } from './lib/supabase';
 import { queryClient } from './lib/queryClient';
+import { AlertDialogProvider } from './components/ui/AlertDialogProvider';
 import './index.css';
 
 const root = createRoot(document.getElementById('root')!);
 const renderApp = (error: string | null = null) => root.render(
   <QueryClientProvider client={queryClient}>
-    <App initialAuthError={error} />
+    <AlertDialogProvider>
+      <App initialAuthError={error} />
+    </AlertDialogProvider>
   </QueryClientProvider>
 );
 const authInitialization = initializeSupabaseAuth();

@@ -10,11 +10,16 @@ export const initialOperationsState: OperationsSliceState = {
   ticketLoading: false,
   ticketError: null,
   ticketRefreshKey: 0,
-  newTicketOpen: false,
   newTicketInitialPlate: '',
-  scannerOpen: false,
-  auditTicketId: null,
 };
+
+const TICKET_QUERY_FIELDS = [
+  'stationId', 'fromDate', 'toDate', 'plate', 'search', 'status', 'paymentMethod', 'page', 'pageSize',
+] as const;
+
+function sameTicketQuery(previous: OperationsSliceState['ticketQuery'], next: OperationsSliceState['ticketQuery']) {
+  return TICKET_QUERY_FIELDS.every((field) => previous[field] === next[field]);
+}
 
 const ACTIVE_TICKET_STATUSES: ReadonlySet<TicketStatus> = new Set([
   'waiting', 'washing', 'drying', 'ready',
@@ -63,24 +68,24 @@ export function operationsReducer(state: OperationsSliceState, action: AppAction
   switch (action.type) {
     case 'operations/update':
       return action.updater(state);
-    case 'operations/setTicketQuery':
-      return { ...state, ticketQuery: action.updater(state.ticketQuery) };
-    case 'operations/setTicketPage': return { ...state, ticketPage: action.page };
-    case 'operations/setTicketLoading': return { ...state, ticketLoading: action.loading };
-    case 'operations/setTicketError': return { ...state, ticketError: action.error };
-    case 'operations/setTicketRefreshKey':
-      return { ...state, ticketRefreshKey: action.updater(state.ticketRefreshKey) };
-    case 'operations/setNewTicketOpen': return { ...state, newTicketOpen: action.open };
-    case 'operations/setNewTicketPlate': return { ...state, newTicketInitialPlate: action.plate };
-    case 'operations/setScannerOpen': return { ...state, scannerOpen: action.open };
-    case 'operations/setAuditTicket': return { ...state, auditTicketId: action.ticketId };
-    case 'ui/setModal':
-      return {
-        ...state,
-        newTicketOpen: action.modal === 'new-ticket',
-        scannerOpen: action.modal === 'scanner',
-        auditTicketId: action.modal === 'audit' ? action.ticketId ?? null : null,
-      };
+    case 'operations/setTicketQuery': {
+      const ticketQuery = action.updater(state.ticketQuery);
+      return sameTicketQuery(state.ticketQuery, ticketQuery) ? state : { ...state, ticketQuery };
+    }
+    case 'operations/setTicketPage':
+      return state.ticketPage === action.page ? state : { ...state, ticketPage: action.page };
+    case 'operations/setTicketLoading':
+      return state.ticketLoading === action.loading ? state : { ...state, ticketLoading: action.loading };
+    case 'operations/setTicketError':
+      return state.ticketError === action.error ? state : { ...state, ticketError: action.error };
+    case 'operations/setTicketRefreshKey': {
+      const ticketRefreshKey = action.updater(state.ticketRefreshKey);
+      return ticketRefreshKey === state.ticketRefreshKey ? state : { ...state, ticketRefreshKey };
+    }
+    case 'operations/setNewTicketPlate':
+      return state.newTicketInitialPlate === action.plate
+        ? state
+        : { ...state, newTicketInitialPlate: action.plate };
     default: return state;
   }
 }

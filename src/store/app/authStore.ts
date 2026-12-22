@@ -14,31 +14,28 @@ export function authReducer(state: AuthSliceState, action: AppAction): AuthSlice
       return action.updater(state);
     case 'auth/setUser': {
       const currentUserId = action.updater(state.currentUserId);
-      return {
-        ...state,
-        currentUserId,
-        session: currentUserId ? state.session : null,
-        sessionStatus: currentUserId ? 'authenticated' : 'unauthenticated',
-      };
+      const session = currentUserId ? state.session : null;
+      const sessionStatus = currentUserId ? 'authenticated' : 'unauthenticated';
+      return currentUserId === state.currentUserId && session === state.session
+        && sessionStatus === state.sessionStatus
+        ? state
+        : { ...state, currentUserId, session, sessionStatus };
     }
     case 'auth/setSession': {
       const currentUserId = action.session?.user.id ?? null;
-      return {
-        ...state,
-        currentUserId,
-        session: action.session,
-        sessionStatus: action.session ? 'authenticated' : 'unauthenticated',
-      };
+      const sessionStatus = action.session ? 'authenticated' : 'unauthenticated';
+      return currentUserId === state.currentUserId && action.session === state.session
+        && sessionStatus === state.sessionStatus
+        ? state
+        : { ...state, currentUserId, session: action.session, sessionStatus };
     }
     case 'auth/signOut':
-      return {
-        ...state,
-        currentUserId: null,
-        session: null,
-        sessionStatus: 'unauthenticated',
-      };
+      return state.currentUserId === null && state.session === null
+        && state.sessionStatus === 'unauthenticated'
+        ? state
+        : { ...state, currentUserId: null, session: null, sessionStatus: 'unauthenticated' };
     case 'auth/setStatus':
-      return { ...state, sessionStatus: action.status };
+      return state.sessionStatus === action.status ? state : { ...state, sessionStatus: action.status };
     default:
       return state;
   }

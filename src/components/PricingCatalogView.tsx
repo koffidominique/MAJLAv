@@ -12,6 +12,7 @@ import { formatFCFA } from '../utils/format';
 import { getStationPricing } from '../utils/p1';
 import { pricingFormulaSchema } from '../lib/validation/schemas';
 import { EmptyState } from './QueryState';
+import { useAlertDialog } from './ui/AlertDialogProvider';
 
 interface Props {
   station: Station;
@@ -90,12 +91,11 @@ function validate(formulas: StationFormulaPricing[], categories: string[]): stri
 }
 
 export function PricingCatalogView({ station, permissions, onUpdatePricing }: Props) {
+  const { confirm } = useAlertDialog();
   const [pricing, setPricing] = useState<StationPricing>(() => clonePricing(station));
   const [creating, setCreating] = useState(false);
   const [categoryDraft, setCategoryDraft] = useState('');
   const [editingCategory, setEditingCategory] = useState<{ original: string; value: string } | null>(null);
-  const [confirmDeleteCategory, setConfirmDeleteCategory] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [draft, setDraft] = useState<StationFormulaPricing>(emptyFormula);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -112,8 +112,6 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
     setCreating(false);
     setCategoryDraft('');
     setEditingCategory(null);
-    setConfirmDeleteCategory(null);
-    setConfirmDeleteId(null);
     setError('');
   }, [station.id, stationPricingSignature]);
   useEffect(() => {
@@ -219,36 +217,36 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
     if (save(next)) setEditingCategory(null);
   };
 
-  const removeCategory = (category: string) => {
+  const removeCategory = async (category: string) => {
     if (!canManage) return;
     const isUsed = pricing.formulas.some((formula) => formula.category?.trim().toLocaleLowerCase() === category.toLocaleLowerCase());
     if (isUsed) {
       setError('Réaffectez ou supprimez les prestations de cette catégorie avant de la supprimer.');
-      setConfirmDeleteCategory(null);
       return;
     }
-    if (confirmDeleteCategory !== category) {
-      setConfirmDeleteCategory(category);
-      return;
-    }
+    if (!await confirm({
+      title: `Supprimer la catégorie « ${category} » ?`,
+      description: 'Cette catégorie vide sera supprimée du catalogue de services.',
+      confirmLabel: 'Supprimer la catégorie',
+      variant: 'destructive',
+    })) return;
     const next: StationPricing = {
       ...pricing,
       categories: categories.filter((item) => item !== category),
     };
-    if (save(next)) setConfirmDeleteCategory(null);
+    save(next);
   };
 
-  const removeFormula = (formula: StationFormulaPricing) => {
+  const removeFormula = async (formula: StationFormulaPricing) => {
     if (!canManage) return;
-    if (confirmDeleteId !== formula.formulaId) {
-      setConfirmDeleteId(formula.formulaId);
-      return;
-    }
-    const next = { formulas: pricing.formulas.filter((item) => item.formulaId !== formula.formulaId) };
-    if (save(next)) {
-      setPricing(next);
-      setConfirmDeleteId(null);
-    }
+    if (!await confirm({
+      title: `Supprimer la prestation « ${formula.name} » ?`,
+      description: 'La prestation sera retirée du catalogue des nouveaux tickets. Les tickets existants garderont leur historique et leur prix.',
+      confirmLabel: 'Supprimer la prestation',
+      variant: 'destructive',
+    })) return;
+    const next = { ...pricing, formulas: pricing.formulas.filter((item) => item.formulaId !== formula.formulaId) };
+    save(next);
   };
 
   return (
@@ -298,7 +296,6 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
             {categories.map((category) => {
               const usageCount = pricing.formulas.filter((formula) => formula.category?.trim().toLocaleLowerCase() === category.toLocaleLowerCase()).length;
               const isEditing = editingCategory?.original === category;
-              const isConfirmingDelete = confirmDeleteCategory === category;
               return (
                 <li key={category} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
                   {isEditing ? (
@@ -322,15 +319,8 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                   )}
                   {!isEditing && canManage && (
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => { setEditingCategory({ original: category, value: category }); setConfirmDeleteCategory(null); setError(''); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Renommer</button>
-                      {isConfirmingDelete ? (
-                        <>
-                          <button type="button" onClick={() => removeCategory(category)} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white">Confirmer</button>
-                          <button type="button" onClick={() => setConfirmDeleteCategory(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Annuler</button>
-                        </>
-                      ) : (
-                        <button type="button" disabled={usageCount > 0} onClick={() => removeCategory(category)} aria-label={`Supprimer la catégorie ${category}`} title={usageCount ? 'Réaffectez les prestations avant de supprimer cette catégorie.' : 'Supprimer la catégorie'} className="rounded-lg border border-rose-100 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">Supprimer</button>
-                      )}
+                      <button type="button" onClick={() => { setEditingCategory({ original: category, value: category }); setError(''); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Renommer</button>
+                      <button type="button" disabled={usageCount > 0} onClick={() => void removeCategory(category)} aria-label={`Supprimer la catégorie ${category}`} title={usageCount ? 'Réaffectez les prestations avant de supprimer cette catégorie.' : 'Supprimer la catégorie'} className="rounded-lg border border-rose-100 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">Supprimer</button>
                     </div>
                   )}
                 </li>
@@ -385,14 +375,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" disabled={!canManage} checked={formula.enabled} onChange={(event) => updateFormula(formula.formulaId, { enabled: event.target.checked })} />Active</label>
-                  {confirmDeleteId === formula.formulaId ? (
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => removeFormula(formula)} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700">Confirmer</button>
-                      <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">Annuler</button>
-                    </div>
-                  ) : (
-                    <button type="button" disabled={!canManage} onClick={() => removeFormula(formula)} aria-label={`Supprimer ${formula.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
-                  )}
+                  <button type="button" disabled={!canManage} onClick={() => void removeFormula(formula)} aria-label={`Supprimer ${formula.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
               <fieldset disabled={!canManage} className="mt-4 space-y-4 disabled:opacity-70">

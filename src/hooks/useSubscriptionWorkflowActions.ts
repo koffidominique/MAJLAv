@@ -32,6 +32,7 @@ import type {
   ReplaceDatabaseWithoutQueue,
 } from './useDatabaseSyncBridge';
 import type { useOfflineSync } from './useOfflineSync';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /**
  * Subscription workflow: owner cash/Wave requests plus the webmaster
@@ -53,6 +54,7 @@ export interface SubscriptionWorkflowActionsDeps {
 export function useSubscriptionWorkflowActions(
   deps: SubscriptionWorkflowActionsDeps
 ) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     currentUser,
@@ -328,14 +330,19 @@ export function useSubscriptionWorkflowActions(
     }
   }
 
-  const handleDeleteSubscriptionRequest = (requestId: string) => {
+  const handleDeleteSubscriptionRequest = async (requestId: string) => {
     const request = db.subscriptionRequests.find((item) => item.id === requestId);
     if (!request || !permissions.canManageStations) return;
     if (isCashSubscriptionRequest(request)) {
       fireToast('Demande espèces protégée', 'Le webmaster gère son cycle de validation ; aucun historique local n’est supprimé.', 'info');
       return;
     }
-    if (!window.confirm('Supprimer cette demande d’abonnement ?')) return;
+    if (!await confirm({
+      title: 'Supprimer cette demande ?',
+      description: 'La demande d’abonnement sera retirée de l’historique de la station.',
+      confirmLabel: 'Supprimer la demande',
+      variant: 'destructive',
+    })) return;
     updateSaas((saas) => ({
       ...saas,
       subscriptionRequests: saas.subscriptionRequests.filter((item) => item.id !== requestId),

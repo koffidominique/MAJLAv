@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
-import { useAppActions, useAppStore } from '../store/app';
+import { useAppActions, useAppSelector } from '../store/app';
 import { MOTION_SPRING } from './MotionPrimitives';
 
 export interface ThemeToggleProps {
@@ -9,7 +9,7 @@ export interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ variant = 'icon', className = '' }: ThemeToggleProps) {
-  const theme = useAppStore().ui.theme;
+  const theme = useAppSelector((state) => state.ui.theme);
   const { setTheme } = useAppActions();
   const isDark = theme === 'dark';
 

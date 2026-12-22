@@ -145,9 +145,12 @@ export function isSafeLogoDataUrl(value?: string): boolean {
 }
 
 export function sanitizeBranding(input: StationBranding): StationBranding {
-  const accent = input.accentColor && input.accentColor in BRAND_ACCENTS
-    ? input.accentColor
-    : 'sky';
+  const requestedAccent = typeof input.accentColor === 'string' ? input.accentColor.trim() : '';
+  const accent = requestedAccent && Object.hasOwn(BRAND_ACCENTS, requestedAccent)
+    ? requestedAccent as BrandAccentColor
+    : requestedAccent && /^#[0-9a-f]{6}$/i.test(requestedAccent)
+      ? requestedAccent.toLowerCase() as BrandAccentColor
+      : 'sky';
   const safeLogo = isSafeLogoDataUrl(input.logoDataUrl) ? (input.logoDataUrl ?? '') : '';
   const safeMapsUrl = isSafeHttpUrl(input.googleMapsUrl ?? '') ? (input.googleMapsUrl?.trim() ?? '') : '';
   const loyalty = Number.isFinite(input.loyaltyThreshold)
@@ -235,8 +238,35 @@ export function resolveStationBranding(station?: Station | null) {
   return sanitizeBranding(merged) as ReturnType<typeof getDefaultBranding>;
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [0, 2, 4].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16)) as [number, number, number];
+}
+
+function rgbToHex([red, green, blue]: [number, number, number]): string {
+  return `#${[red, green, blue].map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function blendHex(hex: string, target: number, amount: number): string {
+  return rgbToHex(hexToRgb(hex).map((channel) => channel + (target - channel) * amount) as [number, number, number]);
+}
+
 export function getAccentPalette(accent?: BrandAccentColor): AccentPalette {
-  if (accent && accent in BRAND_ACCENTS) return BRAND_ACCENTS[accent];
+  if (accent && Object.hasOwn(BRAND_ACCENTS, accent)) return BRAND_ACCENTS[accent as keyof typeof BRAND_ACCENTS]!;
+  if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+    const swatch = accent.toLowerCase();
+    const [red, green, blue] = hexToRgb(swatch);
+    return {
+      id: swatch as BrandAccentColor,
+      label: 'Personnalisée',
+      swatch,
+      gradientFrom: blendHex(swatch, 255, 0.04),
+      gradientTo: blendHex(swatch, 255, 0.2),
+      shadow: `rgba(${red}, ${green}, ${blue}, 0.35)`,
+      border: `rgba(${red}, ${green}, ${blue}, 0.45)`,
+      text: blendHex(swatch, 0, 0.22),
+    };
+  }
   return BRAND_ACCENTS.sky;
 }
 

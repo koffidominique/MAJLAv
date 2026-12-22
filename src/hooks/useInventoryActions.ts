@@ -2,6 +2,7 @@ import { generateId, sanitizeText } from '../utils/format';
 import type { ERPDatabase, InventoryItem, Station } from '../types';
 import type { AppPermissions } from '../lib/permissions';
 import type { AppActions, FireToast } from './appDeps';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /** Stock inventory: add, quantity update, removal. */
 export interface InventoryActionsDeps {
@@ -13,6 +14,7 @@ export interface InventoryActionsDeps {
 }
 
 export function useInventoryActions(deps: InventoryActionsDeps) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     activeStation,
@@ -52,10 +54,15 @@ const handleAddStockItem = (name: string, category: InventoryItem['category'], q
   fireToast('Produit ajouté au stock', name, 'success', 'cash');
 };
 
-  const handleDeleteStockItem = (itemId: string) => {
+  const handleDeleteStockItem = async (itemId: string) => {
     const item = db.inventory.find((entry) => entry.id === itemId);
     if (!item || !activeStation || item.stationId !== activeStation.id || !permissions.canManageInventory) return;
-    if (!window.confirm(`Supprimer ${item.name} du stock ?`)) return;
+    if (!await confirm({
+      title: 'Supprimer ce produit du stock ?',
+      description: `« ${item.name} » sera retiré du catalogue de stock de cette station.`,
+      confirmLabel: 'Supprimer le produit',
+      variant: 'destructive',
+    })) return;
     updateFinance((finance) => ({
       ...finance,
       inventory: finance.inventory.filter((entry) => entry.id !== itemId),

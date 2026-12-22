@@ -2,6 +2,7 @@ import { generateId, sanitizeText } from '../utils/format';
 import type { ERPDatabase, Station } from '../types';
 import type { AppPermissions } from '../lib/permissions';
 import type { AppActions, FireToast } from './appDeps';
+import { useAlertDialog } from '../components/ui/AlertDialogProvider';
 
 /** Daily tasks: toggle, add, delete, urgent-stack completion. */
 export interface TaskActionsDeps {
@@ -13,6 +14,7 @@ export interface TaskActionsDeps {
 }
 
 export function useTaskActions(deps: TaskActionsDeps) {
+  const { confirm } = useAlertDialog();
   const {
     db,
     activeStation,
@@ -62,10 +64,15 @@ const handleAddTask = (title: string, kind: 'urgent' | 'routine') => {
   fireToast('Nouvelle tâche ajoutée', kind === 'urgent' ? 'Classée en urgente.' : 'Classée en habituelle.', 'info');
 };
 
-  const handleDeleteTask = (taskId: string) => {
+  const handleDeleteTask = async (taskId: string) => {
     const task = db.tasks.find((item) => item.id === taskId);
     if (!task || !activeStation || task.stationId !== activeStation.id || !permissions.canManageTeam) return;
-    if (!window.confirm(`Supprimer la tâche « ${task.title} » ?`)) return;
+    if (!await confirm({
+      title: 'Supprimer cette tâche ?',
+      description: `La tâche « ${task.title} » sera supprimée de la station.`,
+      confirmLabel: 'Supprimer la tâche',
+      variant: 'destructive',
+    })) return;
     updateOperations((operations) => ({
       ...operations,
       tasks: operations.tasks.filter((item) => item.id !== taskId),

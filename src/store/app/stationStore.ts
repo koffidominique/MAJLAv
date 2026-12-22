@@ -13,8 +13,10 @@ export function stationReducer(state: StationSliceState, action: AppAction): Sta
   switch (action.type) {
     case 'station/update':
       return action.updater(state);
-    case 'station/setActive':
-      return { ...state, activeStationId: action.updater(state.activeStationId) };
+    case 'station/setActive': {
+      const activeStationId = action.updater(state.activeStationId);
+      return activeStationId === state.activeStationId ? state : { ...state, activeStationId };
+    }
     default:
       return state;
   }
