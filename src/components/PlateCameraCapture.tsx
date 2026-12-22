@@ -159,6 +159,7 @@ export function PlateCameraCapture({ onPlateDetected }: Props) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (streamRef.current) stopCamera();
     if (!file.type.startsWith('image/')) {
       setFeedback('Sélectionnez un fichier image valide.');
       return;
@@ -236,7 +237,7 @@ export function PlateCameraCapture({ onPlateDetected }: Props) {
             muted
             playsInline
             autoPlay
-            className={`aspect-video max-h-64 w-full object-cover ${captureState === 'active' ? '' : 'hidden'}`}
+            className={`aspect-video max-h-64 w-full object-cover ${captureState === 'processing' ? 'hidden' : ''}`}
             aria-label="Aperçu de la caméra pour lire la plaque"
           />
           {captureState === 'starting' && (
