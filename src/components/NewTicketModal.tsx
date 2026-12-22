@@ -36,6 +36,7 @@ import {
   toIntegerFcfa,
 } from '../lib/pricingEngine';
 import { MOTION_SPRING } from './MotionPrimitives';
+import { PlateCameraCapture } from './PlateCameraCapture';
 import { normalizePlate, ticketSchema } from '../lib/validation/schemas';
 
 export interface CreateTicketInput {
@@ -459,17 +460,25 @@ export function NewTicketModal({
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="text-xs font-semibold text-slate-700">
-                        Plaque d’immatriculation *
+                      <div>
+                        <label htmlFor="ticket-plate-number" className="block text-xs font-semibold text-slate-700">
+                          Plaque d’immatriculation *
+                        </label>
                         <input
+                          id="ticket-plate-number"
                           type="text"
                           required
                           value={plateNumber}
                           onChange={(event) => setPlateNumber(event.target.value)}
                           placeholder="Ex. 4821 KY 01"
+                          autoComplete="off"
+                          inputMode="text"
                           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase outline-none focus:border-sky-600"
                         />
-                      </label>
+                        <div className="mt-2">
+                          <PlateCameraCapture onPlateDetected={(plate) => setPlateNumber(normalizePlate(plate))} />
+                        </div>
+                      </div>
                       <label className="text-xs font-semibold text-slate-700">
                         Niveau de salissure
                         <select
