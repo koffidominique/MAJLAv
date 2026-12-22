@@ -21,7 +21,7 @@ export const OWNER_TABS = [
 ] as const;
 
 export type OwnerTab = (typeof OWNER_TABS)[number];
-export type WebmasterTab = 'console' | 'audit' | 'dashboard' | 'clients' | 'payments' | 'support' | 'access' | 'password' | 'seasonal';
+export type WebmasterTab = 'console' | 'audit' | 'dashboard' | 'clients' | 'payments' | 'support' | 'access' | 'password' | 'seasonal' | 'catalog';
 export type WebmasterPath = '/webmaster' | `/webmaster/${Exclude<WebmasterTab, 'console'>}`;
 
 export type AppRoute =
@@ -84,7 +84,7 @@ export function parseRouteHash(hash: string): AppRoute {
   }
   if (segments[0] === 'webmaster') {
     const requestedTab = segments[1] as WebmasterTab;
-    const tabs: WebmasterTab[] = ['audit', 'dashboard', 'clients', 'payments', 'support', 'access', 'password', 'seasonal'];
+    const tabs: WebmasterTab[] = ['audit', 'dashboard', 'clients', 'payments', 'support', 'access', 'password', 'seasonal', 'catalog'];
     const tab = tabs.includes(requestedTab) ? requestedTab : 'console';
     return {
       name: 'webmaster',

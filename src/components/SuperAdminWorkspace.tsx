@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   CreditCard,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LifeBuoy,
   Lock,
@@ -18,11 +19,12 @@ import { SuperAdminDashboard } from './superadmin/Dashboard';
 import { SuperAdminClientsStations } from './superadmin/ClientsStations';
 import { SuperAdminPaymentOverview } from './superadmin/PaymentOverview';
 import { SuperAdminAccessCenter } from './superadmin/AccessCenter';
+import { GlobalCatalogManager } from './superadmin/GlobalCatalogManager';
 import { ThemeToggle } from './ThemeToggle';
 import { Badge, Panel, SUPPORT_STATUS_LABELS } from './superadmin/ui';
 import { SeasonalCampaignManager } from '../features/seasonal-experience/SeasonalCampaignManager';
 
-export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password' | 'seasonal';
+export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password' | 'seasonal' | 'catalog';
 
 export interface SuperAdminWorkspaceProps extends Omit<SuperAdminViewProps, 'initialTab' | 'embedded'> {
   initialTab?: SuperAdminTab;
@@ -85,6 +87,7 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
     { id: 'support', label: 'Support', icon: <LifeBuoy className="h-4 w-4" />, count: openSupport.length },
     { id: 'audit', label: 'Audit', icon: <ShieldCheck className="h-4 w-4" />, count: auditEntries.length },
     { id: 'access', label: 'Accès & rôles', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'catalog', label: 'Catalogue global', icon: <Layers className="h-4 w-4" /> },
     { id: 'seasonal', label: 'Animations événementielles', icon: <Sparkles className="h-4 w-4" /> },
     { id: 'password', label: 'Mot de passe', icon: <Lock className="h-4 w-4" /> },
   ];
@@ -201,6 +204,12 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
       {tab === 'access' && <SuperAdminAccessCenter users={users} managerInvites={managerInvites} />}
 
       {tab === 'password' && <WebmasterPasswordSettings onUpdatePassword={onUpdatePassword} />}
+
+      {tab === 'catalog' && (currentUser?.role === 'super_admin' ? (
+        <GlobalCatalogManager />
+      ) : (
+        <Panel className="p-6 text-sm text-rose-700">Une session SuperAdmin est requise pour gérer le catalogue global.</Panel>
+      ))}
 
       {tab === 'seasonal' && (currentUser?.role === 'super_admin' ? (
         <SeasonalCampaignManager currentUser={currentUser} />

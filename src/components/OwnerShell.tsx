@@ -2,6 +2,7 @@ import { AppModals, type AppModalsProps } from './AppModals';
 import { OwnerLayout } from './OwnerLayout';
 import { OwnerPageRenderer, type OwnerActionGroups } from './OwnerPageRenderer';
 import { useOwnerNotifications } from '../hooks/useOwnerNotifications';
+import { usePermissions } from '../hooks/usePermissions';
 import type { useDatabaseSyncBridge } from '../hooks/useDatabaseSyncBridge';
 import { PLANS } from '../constants';
 import type { SubscriptionMessage } from '../types';
@@ -82,6 +83,7 @@ export function OwnerShell(props: OwnerShellProps) {
   const saas = useSaasStore();
   const ui = useUiStore();
   const currentUser = selectAuthProfile({ auth })!;
+  const permissions = usePermissions(currentUser, currentUser?.plan);
   const selectedStationId = station.activeStationId;
   const activeStation = selectActiveStationForUser({ station }, currentUser, selectedStationId);
   const stationId = activeStation?.id ?? '';
@@ -162,6 +164,7 @@ export function OwnerShell(props: OwnerShellProps) {
       stationBays={stationBays}
       stationTickets={stationTickets}
       handleCompleteTask={handleCompleteTask}
+      onPowerUpToast={(label, sublabel) => fireToast(label, sublabel, 'info', 'settings')}
       overlays={
         <AppModals
           cashPlan={cashPlan}
@@ -190,6 +193,8 @@ export function OwnerShell(props: OwnerShellProps) {
           setAuditTicketId={setAuditTicketId}
           toast={toast}
           setToast={setToast}
+          canApplyDiscounts={permissions.canApplyDiscounts}
+          canCollectPayment={permissions.canCollectPayment}
         />
       }
     >

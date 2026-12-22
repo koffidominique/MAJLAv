@@ -1,4 +1,11 @@
-import type { PaymentMethod, PlanDefinition, PlanId, VehicleType, WashFormulaId } from './types';
+import type {
+  PaymentMethod,
+  PlanDefinition,
+  PlanId,
+  VehicleCategoryDefinition,
+  VehicleType,
+  WashFormulaId,
+} from './types';
 
 export const HERO_STATION_IMAGE = '/src/assets/images/hero_wash_station_1797678579071.jpg';
 export const OWNER_AVATAR_IMAGE = '/src/assets/images/avatar_owner_ci_1797678579638.jpg';
@@ -108,13 +115,53 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
 
 export const PLAN_LIST: PlanDefinition[] = [PLANS.free_trial, PLANS.starter, PLANS.pro];
 
-export const VEHICLE_TYPES: { id: VehicleType; label: string; multiplier: number }[] = [
-  { id: 'moto', label: 'Moto / Tricycle', multiplier: 0.4 },
-  { id: 'berline', label: 'Berline', multiplier: 1 },
-  { id: 'suv', label: 'SUV / 4x4', multiplier: 1.4 },
-  { id: 'pickup', label: 'Pick-up', multiplier: 1.5 },
-  { id: 'minibus', label: 'Mini-bus / Gbaka', multiplier: 1.8 },
+export const VEHICLE_CATEGORIES: VehicleCategoryDefinition[] = [
+  {
+    id: 'moto',
+    label: 'Moto / Tricycle',
+    shortLabel: 'Moto',
+    description: 'Deux-roues, motos de livraison et tricycles',
+    multiplier: 0.4,
+  },
+  {
+    id: 'berline',
+    label: 'Berline / Citadine',
+    shortLabel: 'Berline',
+    description: 'Citadines, berlines classiques et véhicules compacts',
+    multiplier: 1,
+  },
+  {
+    id: 'suv',
+    label: 'SUV / 4x4',
+    shortLabel: 'SUV / 4x4',
+    description: 'SUV, 4x4 urbains et tout-terrain',
+    multiplier: 1.4,
+  },
+  {
+    id: 'pickup',
+    label: 'Pick-up',
+    shortLabel: 'Pick-up',
+    description: 'Véhicules utilitaires à cabine et benne',
+    multiplier: 1.5,
+  },
+  {
+    id: 'minibus',
+    label: 'Mini-car / Minibus / Gbaka',
+    shortLabel: 'Minibus',
+    description: 'Minicars, minibus et véhicules de transport collectif',
+    multiplier: 1.8,
+  },
+  {
+    id: 'truck',
+    label: 'Camion / Poids lourd',
+    shortLabel: 'Camion',
+    description: 'Camions, bennes et véhicules lourds',
+    multiplier: 2.8,
+  },
 ];
+
+export const VEHICLE_TYPES: { id: VehicleType; label: string; multiplier: number }[] =
+  VEHICLE_CATEGORIES.map(({ id, label, multiplier }) => ({ id, label, multiplier }));
 
 export const WASH_FORMULAS: {
   id: WashFormulaId;

@@ -26,6 +26,7 @@ interface Props {
   nowMs: number;
   onCompleteTask: (taskId: string) => void;
   onGoToBays: () => void;
+  offsetForPowerUp?: boolean;
 }
 
 interface StackEntry {
@@ -56,6 +57,7 @@ export function UrgentTasksStack({
   nowMs,
   onCompleteTask,
   onGoToBays,
+  offsetForPowerUp = false,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
 
@@ -97,7 +99,13 @@ export function UrgentTasksStack({
   const previewStack = entries.slice(0, 3);
 
   return (
-    <div className="fixed bottom-[5.25rem] right-3 lg:bottom-5 lg:right-5 z-40 flex flex-col items-end gap-2.5 no-print">
+    <div
+      className={`fixed right-3 sm:right-4 lg:right-5 z-40 flex flex-col items-end gap-2.5 no-print transition-[bottom] duration-200 ${
+        offsetForPowerUp
+          ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-[4.75rem]'
+          : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-5'
+      }`}
+    >
       {/* Vertically unfolded urgent task cards */}
       <AnimatePresence>
         {expanded && (

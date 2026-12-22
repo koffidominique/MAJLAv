@@ -30,5 +30,6 @@ export function prepareQueuedTicketRow(
   const cleaned: Record<string, unknown> = { ...row };
   delete cleaned.paid;
   delete cleaned.payment_method;
+  delete cleaned.amount_paid;
   return { row: cleaned, wantsPayment: true };
 }

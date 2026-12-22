@@ -42,6 +42,8 @@ export interface AppModalsProps extends ConfirmCashHandlers, TicketModalHandlers
   setAuditTicketId: (id: string | null) => void;
   toast: PowerUpEvent | null;
   setToast: (toast: PowerUpEvent | null) => void;
+  canApplyDiscounts?: boolean;
+  canCollectPayment?: boolean;
 }
 
 export function AppModals({
@@ -71,6 +73,8 @@ export function AppModals({
   handleDiscountTicket,
   toast,
   setToast,
+  canApplyDiscounts,
+  canCollectPayment,
 }: AppModalsProps) {
   return (
     <>
@@ -90,6 +94,8 @@ export function AppModals({
           washers={stationWashers}
           station={activeStation ?? undefined}
           initialPlateNumber={newTicketInitialPlate}
+          canApplyDiscounts={canApplyDiscounts}
+          canCollectPayment={canCollectPayment}
           onClose={() => { setNewTicketOpen(false); setNewTicketInitialPlate(''); }}
           onCreate={handleCreateTicket}
         />

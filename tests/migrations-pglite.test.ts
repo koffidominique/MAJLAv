@@ -746,3 +746,76 @@ test(`l'ordre chronologique des migrations est respecté`, () => {
     previous = stamp;
   }
 });
+
+test('Phase 8 : snapshots tickets, truck, service_formulas, RLS et pay_wash_ticket amount_paid', async () => {
+  const c = freshClient();
+  await applySql(c, BASE_SCHEMA, 'BASE_SCHEMA');
+  for (const file of migrationFiles) {
+    const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8');
+    await applySql(c, sql, file);
+  }
+
+  const ticketCols = await getColumns(c, 'wash_tickets');
+  for (const col of [
+    'vehicle_meta',
+    'package_id',
+    'package_tier',
+    'package_name',
+    'amount_paid',
+    'service_items',
+    'supplements',
+    'pricing_catalog_version',
+  ]) {
+    assert.ok(ticketCols.includes(col), `colonne Phase 8 manquante sur wash_tickets : ${col}`);
+  }
+
+  const tables = await getTables(c);
+  assert.ok(tables.includes('global_service_catalog'), 'table global_service_catalog manquante');
+  assert.ok(tables.includes('station_equipments'), 'table station_equipments manquante');
+
+  const rlsRes = await c.query<{ relname: string; relrowsecurity: boolean }>(
+    `select relname, relrowsecurity
+     from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and relname in ('global_service_catalog', 'station_equipments')
+     order by relname`
+  );
+  assert.equal(rlsRes.rows.length, 2);
+  for (const row of rlsRes.rows) {
+    assert.equal(row.relrowsecurity, true, `RLS désactivée sur ${row.relname}`);
+  }
+
+  const viewRes = await c.query<{ reloptions: string[] | null }>(
+    `select reloptions
+     from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and relname = 'service_formulas'`
+  );
+  assert.ok(
+    (viewRes.rows[0]?.reloptions ?? []).some((opt) => opt.includes('security_invoker=true')),
+    'service_formulas doit conserver security_invoker=true'
+  );
+
+  const viewDef = await c.query<{ def: string }>(
+    `select pg_get_viewdef('public.service_formulas'::regclass, true) as def`
+  );
+  assert.match(viewDef.rows[0]?.def ?? '', /truck/i, 'service_formulas doit inclure truck');
+
+  const checkDef = await c.query<{ def: string }>(
+    `select pg_get_constraintdef(oid) as def
+     from pg_constraint
+     where conname = 'wash_tickets_vehicle_type_check'
+       and conrelid = 'public.wash_tickets'::regclass`
+  );
+  assert.match(checkDef.rows[0]?.def ?? '', /truck/i, 'wash_tickets_vehicle_type_check doit autoriser truck');
+
+  const fnDef = await c.query<{ def: string }>(
+    `select pg_get_functiondef('public.pay_wash_ticket(uuid,text,integer,text,text)'::regprocedure) as def`
+  );
+  assert.match(fnDef.rows[0]?.def ?? '', /amount_paid\s*=\s*v_pay_amount/i, 'pay_wash_ticket doit synchroniser amount_paid');
+
+  const guardDef = await c.query<{ def: string }>(
+    `select pg_get_functiondef('public.protect_paid_wash_ticket()'::regprocedure) as def`
+  );
+  assert.match(guardDef.rows[0]?.def ?? '', /service_items/i, 'protect_paid_wash_ticket doit geler service_items');
+});

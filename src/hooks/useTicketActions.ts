@@ -5,7 +5,8 @@ import {
   payWashTicketRpc,
 } from '../lib/financialRpc';
 import { createAuditEntry, ticketNetAmount } from '../lib/p2';
-import { getFormulaDetails, getFormulaPrice } from '../utils/p1';
+import { calculateTicketPricing } from '../lib/pricingEngine';
+import { ensureStationCatalog } from '../lib/serviceCatalog';
 import {
   fcfAmountSchema,
   normalizePlate,
@@ -21,6 +22,7 @@ import type {
   Station,
   TicketStatus,
   UserAccount,
+  VehicleMetadata,
   VehicleType,
   WashFormulaId,
   WashTicket,
@@ -76,6 +78,15 @@ export function useTicketActions(deps: TicketActionsDeps) {
     bayId?: string;
     washerIds: string[];
     notes?: string;
+    vehicleMeta?: VehicleMetadata;
+    packageId?: string;
+    addonIds?: string[];
+    addonQuantities?: Record<string, number>;
+    addonQuotes?: Record<string, number>;
+    supplementIds?: string[];
+    packageQuotePrice?: number;
+    discountAmount?: number;
+    amountPaid?: number;
   }) => {
     if (!activeStation || !currentUser || !permissions.canManageTickets) return;
     const validation = ticketSchema.safeParse(input);
@@ -84,17 +95,42 @@ export function useTicketActions(deps: TicketActionsDeps) {
       return;
     }
     const values = validation.data;
-    const formula = getFormulaDetails(activeStation, values.formulaId);
-    const price = getFormulaPrice(activeStation, values.formulaId, values.vehicleType);
-    if (!formula || !formula.enabled || price <= 0) {
-      fireToast('Tarif invalide', 'Activez une formule avec un prix supérieur à zéro avant de créer le ticket.', 'warning');
+    const catalog = ensureStationCatalog(activeStation);
+    const discountAllowed = permissions.canApplyDiscounts ? values.discountAmount ?? 0 : 0;
+    const nowIso = new Date().toISOString();
+    const calculation = calculateTicketPricing({
+      pricing: catalog,
+      vehicleType: values.vehicleType,
+      packageId: values.packageId,
+      formulaId: values.packageId ? undefined : values.formulaId,
+      packageQuotePrice: values.packageQuotePrice,
+      addonIds: values.addonIds,
+      addonQuantities: values.addonQuantities,
+      addonQuotes: values.addonQuotes,
+      supplementIds: values.supplementIds,
+      discountAmount: discountAllowed,
+      billedAt: nowIso,
+    });
+    if (!calculation.ok || calculation.subtotal <= 0) {
+      fireToast(
+        'Tarif invalide',
+        calculation.errors[0] ?? 'Activez une formule ou un forfait avec un prix supérieur à zéro avant de créer le ticket.',
+        'warning'
+      );
       return;
     }
+    const price = calculation.subtotal;
+    const discountAmount = calculation.discountAmount;
+    const netTotal = calculation.netTotal;
+    const canMarkPaid = values.paid && canCollectPayment;
+    const partialPaid = canCollectPayment && !canMarkPaid && typeof values.amountPaid === 'number'
+      ? Math.min(netTotal, Math.max(0, Math.round(values.amountPaid)))
+      : undefined;
+    const finalPaid = canMarkPaid || (partialPaid !== undefined && partialPaid >= netTotal && netTotal > 0);
     const ticketNumber = `${activeStation.name.slice(0, 2).toUpperCase()}-${String(
       100 + db.tickets.length + 1
     )}`;
     const ticketId = generateId('tkt');
-    const nowIso = new Date().toISOString();
     const startingNow = Boolean(values.bayId);
     const plateNumber = normalizePlate(values.plateNumber);
     const auditEntry = createAuditEntry({
@@ -104,8 +140,8 @@ export function useTicketActions(deps: TicketActionsDeps) {
       actorName: currentUser.fullName,
       action: 'ticket_created',
       label: `Création ${ticketNumber}`,
-      newValue: ticketNumber,
-      amount: price,
+      newValue: `${ticketNumber} · ${calculation.formulaName}`,
+      amount: netTotal,
     });
 
     setDb((prev) => ({
@@ -119,18 +155,27 @@ export function useTicketActions(deps: TicketActionsDeps) {
           clientName: sanitizeText(values.clientName ?? '', 80),
           clientPhone: sanitizeText(values.clientPhone ?? '', 30),
           vehicleType: values.vehicleType,
-          formulaId: values.formulaId,
-          formulaName: formula.name,
+          vehicleMeta: values.vehicleMeta,
+          formulaId: (calculation.packageId ?? calculation.formulaId) as WashFormulaId,
+          formulaName: calculation.formulaName,
+          packageId: calculation.packageId,
+          packageTier: calculation.packageTier,
+          packageName: calculation.packageName,
           price,
+          ...(discountAmount > 0 ? { discountAmount, originalPrice: price } : {}),
           paymentMethod: 'cash',
-          paid: values.paid && canCollectPayment,
+          paid: finalPaid,
+          amountPaid: finalPaid ? netTotal : partialPaid,
           status: startingNow ? 'washing' : 'waiting',
           bayId: values.bayId,
           washerIds: values.washerIds,
           notes: values.notes,
           createdAt: nowIso,
           startedAt: startingNow ? nowIso : undefined,
-          estimatedMinutes: formula.estimatedMinutes,
+          estimatedMinutes: calculation.estimatedMinutes,
+          serviceItems: calculation.serviceItems,
+          supplements: calculation.supplements,
+          pricingCatalogVersion: catalog.globalCatalogVersion ?? 1,
         },
         ...prev.tickets,
       ],
@@ -144,7 +189,7 @@ export function useTicketActions(deps: TicketActionsDeps) {
                   currentTicketId: ticketId,
                   assignedWasherIds: values.washerIds,
                   startedAt: nowIso,
-                  estimatedMinutes: formula.estimatedMinutes,
+                  estimatedMinutes: calculation.estimatedMinutes,
                 }
               : bay
           )
@@ -305,7 +350,15 @@ export function useTicketActions(deps: TicketActionsDeps) {
         ),
         tickets: prev.tickets.map((t) =>
           t.id === bay.currentTicketId
-            ? { ...t, status: 'completed', paid: t.paid || canCollectPayment, paymentMethod: canCollectPayment && !t.paid ? 'cash' : t.paymentMethod, completedAt: nowIso, updatedAt: nowIso }
+            ? {
+                ...t,
+                status: 'completed',
+                paid: t.paid || canCollectPayment,
+                amountPaid: (t.paid || canCollectPayment) ? netAmount : t.amountPaid,
+                paymentMethod: canCollectPayment && !t.paid ? 'cash' : t.paymentMethod,
+                completedAt: nowIso,
+                updatedAt: nowIso,
+              }
             : t
         ),
         washers: prev.washers.map((w) => {
@@ -420,7 +473,9 @@ export function useTicketActions(deps: TicketActionsDeps) {
     updateOperations((operations) => ({
       ...operations,
       tickets: operations.tickets.map((item) =>
-        item.id === ticketId ? { ...item, paid: true, paymentMethod: 'cash', updatedAt: new Date().toISOString() } : item
+        item.id === ticketId
+          ? { ...item, paid: true, amountPaid: netAmount, paymentMethod: 'cash', updatedAt: new Date().toISOString() }
+          : item
       ),
       auditEntries: [entry, ...operations.auditEntries],
     }));
@@ -626,7 +681,19 @@ export function useTicketActions(deps: TicketActionsDeps) {
       });
       updateOperations((operations) => ({
         ...operations,
-        tickets: operations.tickets.map((item) => item.id === ticket.id ? { ...item, status: 'completed', paid: item.paid || canCollectPayment, paymentMethod: canCollectPayment && !item.paid ? 'cash' : item.paymentMethod, completedAt: now, updatedAt: now } : item),
+        tickets: operations.tickets.map((item) =>
+          item.id === ticket.id
+            ? {
+                ...item,
+                status: 'completed',
+                paid: item.paid || canCollectPayment,
+                amountPaid: (item.paid || canCollectPayment) ? ticketNetAmount(item) : item.amountPaid,
+                paymentMethod: canCollectPayment && !item.paid ? 'cash' : item.paymentMethod,
+                completedAt: now,
+                updatedAt: now,
+              }
+            : item
+        ),
         auditEntries: [entry, ...operations.auditEntries],
       }));
       void completeWashTicketRpc({ ticketId: ticket.id }).then((result) => {
@@ -687,6 +754,7 @@ const handleUpdateTicketStatus = (ticketId: string, status: TicketStatus) => {
             ...t,
             status,
             paid: status === 'completed' ? t.paid || canCollectPayment : t.paid,
+            amountPaid: status === 'completed' && (t.paid || canCollectPayment) ? netAmount : t.amountPaid,
             paymentMethod: status === 'completed' && canCollectPayment && !t.paid ? 'cash' : t.paymentMethod,
             completedAt: status === 'completed' ? nowIso : t.completedAt,
             readyAt: status === 'ready' ? nowIso : t.readyAt,

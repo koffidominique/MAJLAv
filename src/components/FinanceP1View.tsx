@@ -126,7 +126,9 @@ export function FinanceP1View({
 
   const updateFormula = (index: number, patch: Record<string, unknown>) => {
     setPricing((previous) => ({
+      ...previous,
       formulas: previous.formulas.map((formula, i) => (i === index ? { ...formula, ...patch } : formula)),
+      updatedAt: new Date().toISOString(),
     }));
   };
 
@@ -245,8 +247,8 @@ export function FinanceP1View({
                   <label className="text-[0.6875rem] text-slate-600">Base<input aria-label={`Prix base ${formula.formulaId}`} type="number" min={0} value={formula.basePrice} disabled={!permissions.canManagePricing} onChange={(e) => updateFormula(index, { basePrice: Number(e.target.value) })} className="ml-1 w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100" /></label>
                   <label className="text-[0.6875rem] text-slate-600">Durée<input aria-label={`Durée ${formula.formulaId}`} type="number" min={5} value={formula.estimatedMinutes} disabled={!permissions.canManagePricing} onChange={(e) => updateFormula(index, { estimatedMinutes: Number(e.target.value) })} className="ml-1 w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100" /></label>
                 </div>
-                <div className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {VEHICLE_TYPES.map((vehicle) => <label key={vehicle.id} className="text-[0.625rem] text-slate-500">{vehicle.label}<input aria-label={`${formula.name} ${vehicle.label}`} type="number" min={0} value={formula.vehiclePrices?.[vehicle.id] ?? formula.basePrice} disabled={!permissions.canManagePricing} onChange={(e) => updateFormula(index, { vehiclePrices: { ...formula.vehiclePrices, [vehicle.id]: Number(e.target.value) } })} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs disabled:bg-slate-100" /></label>)}
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {VEHICLE_TYPES.map((vehicle) => <label key={vehicle.id} className="text-[0.625rem] text-slate-500">{vehicle.label}<input aria-label={`${formula.name} ${vehicle.label}`} type="number" min={0} value={formula.vehiclePrices?.[vehicle.id] ?? formula.basePrice} disabled={!permissions.canManagePricing} onChange={(e) => updateFormula(index, { vehiclePrices: { ...formula.vehiclePrices, [vehicle.id]: Math.max(0, Math.round(Number(e.target.value) || 0)) } })} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs disabled:bg-slate-100" /></label>)}
                 </div>
               </div>
             ))}

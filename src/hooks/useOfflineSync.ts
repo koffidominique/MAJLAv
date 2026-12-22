@@ -169,6 +169,7 @@ export function useOfflineSync(options: Options = {}) {
   return {
     isOnline,
     pendingCount: queue.pendingCount,
+    pendingItems: queue.pending as SyncQueueItem[],
     recentItems: queue.items as SyncQueueItem[],
     syncing: queue.syncing,
     lastSyncedAt,

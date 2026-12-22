@@ -21,6 +21,7 @@ import {
   sanitizeBranding,
 } from '../lib/branding';
 import { ticketNetAmount } from '../lib/p2';
+import { getTicketBalanceDue, getTicketLineItems, toIntegerFcfa } from '../lib/pricingEngine';
 import {
   formatDateShort,
   formatFCFA,
@@ -58,12 +59,22 @@ export function TicketReceipt({
   const displayName = station.name || branding.appName || DEFAULT_APP_NAME;
   const discount = Math.max(0, Math.round(ticket.discountAmount ?? 0));
   const netAmount = ticketNetAmount(ticket);
+  const lineItems = getTicketLineItems(ticket);
+  const hasSnapshot = Array.isArray(ticket.serviceItems) && ticket.serviceItems.length > 0;
+  const billedLines = lineItems.filter((item) => item.kind !== 'included_service');
+  const includedLines = lineItems.filter((item) => item.kind === 'included_service');
+  const amountPaid = toIntegerFcfa(ticket.amountPaid);
+  const balanceDue = getTicketBalanceDue(ticket);
+  const showPartial = !ticket.paid && amountPaid > 0 && balanceDue > 0;
+  const vehicleMetaLabel = [ticket.vehicleMeta?.brand, ticket.vehicleMeta?.model]
+    .filter(Boolean)
+    .join(' ');
   const taxLabel = branding.taxLabel?.trim() || 'Net à payer';
   const footerText = branding.receiptFooterNote?.trim() || DEFAULT_RECEIPT_FOOTER;
 
   const isPaid = ticket.paid;
   const isCancelled = ticket.status === 'cancelled';
-  const statusLabel = isCancelled ? 'ANNULÉ' : isPaid ? 'PAYÉ' : 'À RÉGLER';
+  const statusLabel = isCancelled ? 'ANNULÉ' : isPaid ? 'PAYÉ' : showPartial ? 'PARTIEL' : 'À RÉGLER';
   const statusClass = isCancelled
     ? 'border-rose-200 bg-rose-50 text-rose-700'
     : isPaid
@@ -73,7 +84,9 @@ export function TicketReceipt({
   const showLogo = branding.showLogoOnReceipt !== false;
   const showQr = branding.showQrOnReceipt !== false;
   const showWashers = branding.showWashersOnReceipt !== false;
-  const showClientPhone = branding.showClientPhoneOnReceipt !== false && Boolean(ticket.clientPhone);
+  const showClientPhone =
+    branding.showClientPhoneOnReceipt !== false &&
+    Boolean(ticket.clientPhone && ticket.clientPhone.replace(/\D/g, '').length > 3);
 
   /* --------------------------------------------------------------------------
      THERMAL 80mm POS TEMPLATE
@@ -149,7 +162,10 @@ export function TicketReceipt({
           )}
           <div className="flex justify-between gap-2">
             <span className="text-slate-500">VÉHICULE</span>
-            <span className="text-right">{getVehicleLabel(ticket.vehicleType)}</span>
+            <span className="text-right">
+              {getVehicleLabel(ticket.vehicleType)}
+              {vehicleMetaLabel ? ` (${vehicleMetaLabel})` : ''}
+            </span>
           </div>
           {showWashers && (bayName || washerNames) && (
             <div className="flex justify-between gap-2">
@@ -165,24 +181,73 @@ export function TicketReceipt({
 
         {/* Amounts */}
         <div className="space-y-1">
-          <div className="flex justify-between gap-2 font-bold">
-            <span className="truncate">1x {ticket.formulaName}</span>
-            <span className="shrink-0 tabular-nums">{formatFCFA(ticket.price)}</span>
-          </div>
-          {discount > 0 && (
-            <div className="flex justify-between gap-2 text-slate-600">
-              <span>REMISE</span>
-              <span className="shrink-0 tabular-nums">-{formatFCFA(discount)}</span>
+          {hasSnapshot ? (
+            <>
+              {billedLines.map((item) => (
+                <div key={item.id} className="flex justify-between gap-2 font-bold">
+                  <span className="truncate">
+                    {item.quantity > 1 ? `${item.quantity}x ` : ''}
+                    {item.name}
+                    {item.tier && item.kind === 'package' ? ` [${item.tier.toUpperCase()}]` : ''}
+                    {item.quoteApproved ? ' (Devis)' : ''}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatFCFA(item.totalPrice)}</span>
+                </div>
+              ))}
+              {includedLines.length > 0 && (
+                <div className="pl-2 text-[0.625rem] text-slate-500">
+                  {includedLines.map((item) => (
+                    <div key={item.id} className="flex justify-between gap-2">
+                      <span className="truncate">• {item.name}</span>
+                      <span className="shrink-0 font-semibold">Inclus</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex justify-between gap-2 font-bold">
+              <span className="truncate">1x {ticket.formulaName}</span>
+              <span className="shrink-0 tabular-nums">{formatFCFA(ticket.price)}</span>
             </div>
+          )}
+          {discount > 0 && (
+            <>
+              <div className="flex justify-between gap-2 border-t border-dotted border-slate-300 pt-1 text-slate-600">
+                <span>SOUS-TOTAL</span>
+                <span className="shrink-0 tabular-nums">{formatFCFA(ticket.price)}</span>
+              </div>
+              <div className="flex justify-between gap-2 text-slate-600">
+                <span>REMISE</span>
+                <span className="shrink-0 tabular-nums">-{formatFCFA(discount)}</span>
+              </div>
+            </>
           )}
           <div className="mt-1.5 flex items-baseline justify-between border-t border-double border-slate-500 pt-2 text-sm font-extrabold">
             <span className="uppercase">{taxLabel}</span>
             <span className="tabular-nums">{formatFCFA(netAmount)}</span>
           </div>
+          {showPartial && (
+            <>
+              <div className="flex justify-between gap-2 text-[0.625rem] text-slate-700">
+                <span>ACOMPTE VERSÉ</span>
+                <span className="tabular-nums">{formatFCFA(amountPaid)}</span>
+              </div>
+              <div className="flex justify-between gap-2 text-[0.625rem] font-bold text-slate-900">
+                <span>RESTE À PAYER</span>
+                <span className="tabular-nums">{formatFCFA(balanceDue)}</span>
+              </div>
+            </>
+          )}
           <div className="flex justify-between gap-2 text-[0.625rem] text-slate-600">
             <span>PAIEMENT</span>
             <span>{getPaymentLabel(ticket.paymentMethod).toUpperCase()}</span>
           </div>
+          {ticket.notes?.trim() && (
+            <p className="mt-1.5 border-t border-dotted border-slate-300 pt-1.5 text-[0.625rem] italic text-slate-600">
+              Note : {ticket.notes.trim()}
+            </p>
+          )}
         </div>
 
         {showQr && (
@@ -316,22 +381,69 @@ export function TicketReceipt({
 
           {/* Summary Card */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="font-bold text-slate-900">{ticket.formulaName}</p>
+            {hasSnapshot ? (
+              <div className="space-y-1.5">
+                {billedLines.map((item) => (
+                  <div key={item.id} className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900">
+                        {item.quantity > 1 ? `${item.quantity}× ` : ''}
+                        {item.name}
+                        {item.tier && item.kind === 'package' && (
+                          <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-sky-800">
+                            {item.tier}
+                          </span>
+                        )}
+                        {item.quoteApproved && (
+                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-amber-800">
+                            Devis
+                          </span>
+                        )}
+                      </p>
+                      {item.quantity > 1 && (
+                        <p className="text-[0.625rem] text-slate-500">{formatFCFA(item.unitPrice)} / unité</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums text-slate-800">
+                      {formatFCFA(item.totalPrice)}
+                    </span>
+                  </div>
+                ))}
+                {includedLines.length > 0 && (
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[0.625rem] text-slate-500">
+                    <p className="font-semibold text-slate-600">Inclus dans le forfait :</p>
+                    <p className="mt-0.5">{includedLines.map((item) => item.name).join(' · ')}</p>
+                  </div>
+                )}
                 <p className="text-[0.6875rem] text-slate-500">
                   Durée est. ~{ticket.estimatedMinutes || branding.estimatedWaitMinutes || 30} min · {getPaymentLabel(ticket.paymentMethod)}
+                  {vehicleMetaLabel ? ` · ${vehicleMetaLabel}` : ''}
                 </p>
               </div>
-              <span className="font-mono font-semibold tabular-nums text-slate-800">
-                {formatFCFA(ticket.price)}
-              </span>
-            </div>
-            {discount > 0 && (
-              <div className="flex justify-between text-indigo-700">
-                <span>Remise</span>
-                <span className="font-mono font-semibold tabular-nums">-{formatFCFA(discount)}</span>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-slate-900">{ticket.formulaName}</p>
+                  <p className="text-[0.6875rem] text-slate-500">
+                    Durée est. ~{ticket.estimatedMinutes || branding.estimatedWaitMinutes || 30} min · {getPaymentLabel(ticket.paymentMethod)}
+                  </p>
+                </div>
+                <span className="font-mono font-semibold tabular-nums text-slate-800">
+                  {formatFCFA(ticket.price)}
+                </span>
               </div>
+            )}
+            {discount > 0 && (
+              <>
+                <div className="flex justify-between border-t border-slate-200/80 pt-1.5 text-slate-600">
+                  <span>Sous-total</span>
+                  <span className="font-mono font-semibold tabular-nums">{formatFCFA(ticket.price)}</span>
+                </div>
+                <div className="flex justify-between text-indigo-700">
+                  <span>Remise</span>
+                  <span className="font-mono font-semibold tabular-nums">-{formatFCFA(discount)}</span>
+                </div>
+              </>
             )}
             <div className="flex items-baseline justify-between border-t border-slate-200 pt-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">{taxLabel}</span>
@@ -339,6 +451,17 @@ export function TicketReceipt({
                 {formatFCFA(netAmount)}
               </span>
             </div>
+            {showPartial && (
+              <div className="flex items-center justify-between border-t border-dashed border-slate-200 pt-2 text-[0.6875rem] text-amber-800">
+                <span>Acompte : {formatFCFA(amountPaid)}</span>
+                <span className="font-bold">Reste : {formatFCFA(balanceDue)}</span>
+              </div>
+            )}
+            {ticket.notes?.trim() && (
+              <p className="border-t border-slate-200/80 pt-2 text-[0.6875rem] italic text-slate-600">
+                Note : {ticket.notes.trim()}
+              </p>
+            )}
           </div>
 
           {/* QR + Footer */}
@@ -531,16 +654,65 @@ export function TicketReceipt({
 
         {/* Service & Payment Summary */}
         <div className="space-y-2 border-t border-dashed border-slate-300 pt-3.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-slate-900">{ticket.formulaName}</span>
-            <span className="font-mono font-semibold tabular-nums text-slate-800">
-              {formatFCFA(ticket.price)}
-            </span>
-          </div>
+          {hasSnapshot ? (
+            <div className="space-y-1.5">
+              {billedLines.map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900">
+                      {item.quantity > 1 ? `${item.quantity}× ` : ''}
+                      {item.name}
+                    </span>
+                    {item.tier && item.kind === 'package' && (
+                      <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-sky-800">
+                        {item.tier}
+                      </span>
+                    )}
+                    {item.quoteApproved && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-amber-800">
+                        Devis
+                      </span>
+                    )}
+                    {item.quantity > 1 && (
+                      <p className="text-[0.625rem] text-slate-500">{formatFCFA(item.unitPrice)} / unité</p>
+                    )}
+                  </div>
+                  <span className="shrink-0 font-mono font-semibold tabular-nums text-slate-800">
+                    {formatFCFA(item.totalPrice)}
+                  </span>
+                </div>
+              ))}
+              {includedLines.length > 0 && (
+                <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[0.625rem] text-slate-500">
+                  <span className="font-semibold text-slate-600">Inclus : </span>
+                  {includedLines.map((item) => item.name).join(' · ')}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-900">{ticket.formulaName}</span>
+              <span className="font-mono font-semibold tabular-nums text-slate-800">
+                {formatFCFA(ticket.price)}
+              </span>
+            </div>
+          )}
           {discount > 0 && (
-            <div className="flex items-center justify-between gap-2 text-indigo-700">
-              <span>Remise</span>
-              <span className="font-mono font-semibold tabular-nums">-{formatFCFA(discount)}</span>
+            <>
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-slate-600">
+                <span>Sous-total</span>
+                <span className="font-mono font-semibold tabular-nums">{formatFCFA(ticket.price)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-indigo-700">
+                <span>Remise</span>
+                <span className="font-mono font-semibold tabular-nums">-{formatFCFA(discount)}</span>
+              </div>
+            </>
+          )}
+          {showPartial && (
+            <div className="flex items-center justify-between gap-2 text-amber-800">
+              <span>Acompte versé : {formatFCFA(amountPaid)}</span>
+              <span className="font-mono font-bold tabular-nums">Reste : {formatFCFA(balanceDue)}</span>
             </div>
           )}
           <div className="flex items-center justify-between gap-2 text-slate-500">
@@ -552,6 +724,11 @@ export function TicketReceipt({
               {getPaymentLabel(ticket.paymentMethod)}
             </span>
           </div>
+          {ticket.notes?.trim() && (
+            <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[0.6875rem] italic text-slate-600">
+              Note : {ticket.notes.trim()}
+            </p>
+          )}
 
           <div
             className="mt-2 flex items-center justify-between rounded-xl px-3.5 py-2.5"

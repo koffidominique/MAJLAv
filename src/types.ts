@@ -6,7 +6,36 @@ export type AccountStatus = 'active' | 'pending_approval' | 'suspended' | 'expir
 
 export type PaymentMethod = 'cash' | 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
 
-export type VehicleType = 'berline' | 'suv' | 'pickup' | 'moto' | 'minibus';
+export type VehicleType = 'berline' | 'suv' | 'pickup' | 'moto' | 'minibus' | 'truck';
+
+export type VehicleDirtLevel = 'leger' | 'normal' | 'sale' | 'tres_sale';
+
+export type ServicePricingMode = 'fixed' | 'by_vehicle' | 'by_quantity' | 'on_quote';
+
+export type ServiceTier = 'standard' | 'premium' | 'prestige' | 'custom';
+
+export type EquipmentStatus = 'operational' | 'unavailable' | 'maintenance';
+
+export type CompatibilityStatus = 'yes' | 'conditional' | 'on_quote' | 'no';
+
+export interface VehicleCategoryDefinition {
+  id: VehicleType;
+  label: string;
+  shortLabel: string;
+  description: string;
+  /** Indicative legacy multiplier retained solely for backwards compatibility with older formula defaults. */
+  multiplier: number;
+}
+
+export interface VehicleMetadata {
+  brand?: string;
+  model?: string;
+  bodyType?: string;
+  size?: 'compact' | 'standard' | 'large' | 'heavy';
+  seatCount?: number;
+  specialNotes?: string;
+  dirtLevel?: VehicleDirtLevel;
+}
 
 // The five original formulas remain available; stations can also define their
 // own formula IDs in the station pricing JSON catalog.
@@ -143,12 +172,113 @@ export interface StationFormulaPricing {
   estimatedMinutes: number;
   vehiclePrices: Partial<Record<VehicleType, number>>;
   enabled: boolean;
+  /** Optional extended metadata for unified formula/package rendering. */
+  tier?: ServiceTier;
+  pricingMode?: ServicePricingMode;
+  compatibleVehicles?: VehicleType[];
+  includedServiceIds?: string[];
+  requiredEquipmentIds?: string[];
+}
+
+export interface ServiceDefinition {
+  id: string;
+  /** Optional reference to the global catalog entry from which this local copy was imported. */
+  sourceGlobalId?: string;
+  sourceVersion?: number;
+  name: string;
+  category: string;
+  description: string;
+  compatibleVehicles: VehicleType[];
+  /** Fine-grained compatibility matrix (conditional / on_quote / no). Defaults to 'yes' if in compatibleVehicles. */
+  compatibility?: Partial<Record<VehicleType, CompatibilityStatus>>;
+  recommendedTier: ServiceTier;
+  estimatedMinutes: number;
+  pricingMode: ServicePricingMode;
+  /** Used when pricingMode is 'fixed' or 'by_quantity' (unit price). */
+  basePrice: number;
+  /** Used when pricingMode is 'by_vehicle' (independent integer FCFA price per vehicle). */
+  vehiclePrices: Partial<Record<VehicleType, number>>;
+  /** Unit label when pricingMode === 'by_quantity' (e.g. 'siège', 'jante', 'véhicule'). */
+  unitLabel?: string;
+  /** Optional indicative reference price (non-binding). */
+  indicativePrice?: number;
+  /** Equipment IDs strictly required to perform this service. */
+  requiredEquipmentIds: string[];
+  /** Equipment IDs helpful but non-blocking if unavailable. */
+  optionalEquipmentIds?: string[];
+  instructions?: string;
+  /** Active services appear when creating tickets; inactive or archived are hidden. */
+  enabled: boolean;
+  archived?: boolean;
+  /** True when the service is offered standalone as an add-on option. */
+  isAddon?: boolean;
+  updatedAt?: string;
+}
+
+export interface ServicePackage {
+  id: string;
+  sourceGlobalId?: string;
+  sourceVersion?: number;
+  name: string;
+  tier: ServiceTier;
+  description: string;
+  serviceIds: string[];
+  compatibleVehicles: VehicleType[];
+  pricingMode: ServicePricingMode;
+  basePrice: number;
+  vehiclePrices: Partial<Record<VehicleType, number>>;
+  estimatedMinutes: number;
+  enabled: boolean;
+  archived?: boolean;
+  updatedAt?: string;
+}
+
+export interface ServiceSupplement {
+  id: string;
+  name: string;
+  description?: string;
+  pricingMode: 'fixed' | 'by_vehicle';
+  amount: number;
+  vehicleAmounts?: Partial<Record<VehicleType, number>>;
+  enabled: boolean;
+  requiresClientApproval: boolean;
+}
+
+export interface StationEquipment {
+  id: string;
+  sourceGlobalId?: string;
+  name: string;
+  description: string;
+  quantity: number;
+  status: EquipmentStatus;
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface GlobalCatalogSnapshot {
+  version: number;
+  publishedAt: string;
+  changelog: string;
+  categories: string[];
+  services: ServiceDefinition[];
+  packages: ServicePackage[];
+  equipments: StationEquipment[];
+  supplements: ServiceSupplement[];
 }
 
 export interface StationPricing {
+  /** Schema version: undefined / 1 = legacy formulas only, 2 = unified services, packages, equipment & supplements. */
+  schemaVersion?: number;
   formulas: StationFormulaPricing[];
   /** User-managed service categories; optional for compatibility with older station catalogs. */
   categories?: string[];
+  services?: ServiceDefinition[];
+  packages?: ServicePackage[];
+  supplements?: ServiceSupplement[];
+  equipments?: StationEquipment[];
+  globalCatalogVersion?: number;
+  lastSyncedAt?: string;
+  updatedAt?: string;
 }
 
 export interface CashSession {
@@ -344,6 +474,41 @@ export interface Washer {
   updatedAt?: string;
 }
 
+export type TicketLineKind = 'package' | 'included_service' | 'addon' | 'supplement' | 'legacy_formula';
+
+export interface TicketServiceItem {
+  id: string;
+  kind: TicketLineKind;
+  serviceId: string;
+  name: string;
+  category: string;
+  description?: string;
+  packageId?: string;
+  tier?: ServiceTier;
+  pricingMode: ServicePricingMode;
+  unitPrice: number;
+  quantity: number;
+  discountAmount?: number;
+  totalPrice: number;
+  estimatedMinutes: number;
+  vehicleType: VehicleType;
+  /** True when included in a package (totalPrice is always 0 to prevent double billing). */
+  includedInPackage?: boolean;
+  /** True when complimentary / free. */
+  complimentary?: boolean;
+  /** True when the line used 'on_quote' pricing and was explicitly approved. */
+  quoteApproved?: boolean;
+  billedAt: string;
+}
+
+export interface TicketSupplementItem {
+  id: string;
+  supplementId: string;
+  name: string;
+  amount: number;
+  clientApproved: boolean;
+}
+
 export interface WashTicket {
   id: string;
   ticketNumber: string;
@@ -352,9 +517,13 @@ export interface WashTicket {
   clientName: string;
   clientPhone: string;
   vehicleType: VehicleType;
+  vehicleMeta?: VehicleMetadata;
   formulaId: WashFormulaId;
   formulaName: string;
-  price: number; // FCFA
+  packageId?: string;
+  packageTier?: ServiceTier;
+  packageName?: string;
+  price: number; // FCFA (gross subtotal before ticket-level discountAmount)
   paymentMethod: PaymentMethod;
   paid: boolean;
   status: TicketStatus;
@@ -367,6 +536,10 @@ export interface WashTicket {
   estimatedMinutes: number;
   originalPrice?: number;
   discountAmount?: number;
+  amountPaid?: number;
+  serviceItems?: TicketServiceItem[];
+  supplements?: TicketSupplementItem[];
+  pricingCatalogVersion?: number;
   readyAt?: string;
   cancelledAt?: string;
   cancelReason?: string;

@@ -852,6 +852,14 @@ export function mapTicketRow(t: Record<string, unknown>): WashTicket {
     cancelledAt: readOptionalString(t.cancelled_at),
     cancelReason: readOptionalString(t.cancel_reason),
     updatedAt: readOptionalString(t.updated_at),
+    ...(t.vehicle_meta && typeof t.vehicle_meta === 'object' ? { vehicleMeta: t.vehicle_meta as WashTicket['vehicleMeta'] } : {}),
+    ...(readOptionalString(t.package_id) ? { packageId: readOptionalString(t.package_id) } : {}),
+    ...(readOptionalString(t.package_tier) ? { packageTier: readOptionalString(t.package_tier) as WashTicket['packageTier'] } : {}),
+    ...(readOptionalString(t.package_name) ? { packageName: readOptionalString(t.package_name) } : {}),
+    ...(readOptionalNumber(t.amount_paid) !== undefined ? { amountPaid: readOptionalNumber(t.amount_paid) } : {}),
+    ...(Array.isArray(t.service_items) ? { serviceItems: t.service_items as WashTicket['serviceItems'] } : {}),
+    ...(Array.isArray(t.supplements) ? { supplements: t.supplements as WashTicket['supplements'] } : {}),
+    ...(readOptionalNumber(t.pricing_catalog_version) !== undefined ? { pricingCatalogVersion: readOptionalNumber(t.pricing_catalog_version) } : {}),
   };
 }
 

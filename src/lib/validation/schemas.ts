@@ -137,17 +137,124 @@ export const stationSchema = z.object({
   commissionRate: z.coerce.number().finite().min(0).max(60),
 });
 
+export const vehicleTypeSchema = z.enum(['berline', 'suv', 'pickup', 'moto', 'minibus', 'truck']);
+export const servicePricingModeSchema = z.enum(['fixed', 'by_vehicle', 'by_quantity', 'on_quote']);
+export const serviceTierSchema = z.enum(['standard', 'premium', 'prestige', 'custom']);
+export const equipmentStatusSchema = z.enum(['operational', 'unavailable', 'maintenance']);
+export const compatibilityStatusSchema = z.enum(['yes', 'conditional', 'on_quote', 'no']);
+export const vehicleDirtLevelSchema = z.enum(['leger', 'normal', 'sale', 'tres_sale']);
+
+export const vehiclePricesMapSchema = z.object({
+  berline: fcfAmountSchema.optional(),
+  suv: fcfAmountSchema.optional(),
+  pickup: fcfAmountSchema.optional(),
+  moto: fcfAmountSchema.optional(),
+  minibus: fcfAmountSchema.optional(),
+  truck: fcfAmountSchema.optional(),
+});
+
+export const vehicleMetaSchema = z.object({
+  brand: z.string().trim().max(60).optional(),
+  model: z.string().trim().max(60).optional(),
+  bodyType: z.string().trim().max(60).optional(),
+  size: z.enum(['compact', 'standard', 'large', 'heavy']).optional(),
+  seatCount: z.coerce.number().int().min(1).max(120).optional(),
+  specialNotes: z.string().trim().max(240).optional(),
+  dirtLevel: vehicleDirtLevelSchema.optional(),
+}).optional();
+
+export const serviceDefinitionSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  sourceGlobalId: z.string().trim().max(120).optional(),
+  sourceVersion: z.coerce.number().int().positive().optional(),
+  name: z.string().trim().min(2, 'Le nom de la prestation est requis.').max(120),
+  category: z.string().trim().min(1, 'La catégorie est requise.').max(60),
+  description: z.string().trim().max(500),
+  compatibleVehicles: z.array(vehicleTypeSchema).min(1, 'Sélectionnez au moins un type de véhicule.'),
+  compatibility: z.object({
+    berline: compatibilityStatusSchema.optional(),
+    suv: compatibilityStatusSchema.optional(),
+    pickup: compatibilityStatusSchema.optional(),
+    moto: compatibilityStatusSchema.optional(),
+    minibus: compatibilityStatusSchema.optional(),
+    truck: compatibilityStatusSchema.optional(),
+  }).optional(),
+  recommendedTier: serviceTierSchema,
+  estimatedMinutes: z.coerce.number().int().min(5).max(1440),
+  pricingMode: servicePricingModeSchema,
+  basePrice: fcfAmountSchema,
+  vehiclePrices: vehiclePricesMapSchema,
+  unitLabel: z.string().trim().max(40).optional(),
+  indicativePrice: fcfAmountSchema.optional(),
+  requiredEquipmentIds: z.array(z.string().trim().min(1).max(120)),
+  optionalEquipmentIds: z.array(z.string().trim().min(1).max(120)).optional(),
+  instructions: z.string().trim().max(500).optional(),
+  enabled: z.boolean(),
+  archived: z.boolean().optional(),
+  isAddon: z.boolean().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export const servicePackageSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  sourceGlobalId: z.string().trim().max(120).optional(),
+  sourceVersion: z.coerce.number().int().positive().optional(),
+  name: z.string().trim().min(2, 'Le nom du forfait est requis.').max(100),
+  tier: serviceTierSchema,
+  description: z.string().trim().max(500),
+  serviceIds: z.array(z.string().trim().min(1).max(120)),
+  compatibleVehicles: z.array(vehicleTypeSchema).min(1, 'Sélectionnez au moins un type de véhicule.'),
+  pricingMode: servicePricingModeSchema,
+  basePrice: fcfAmountSchema,
+  vehiclePrices: vehiclePricesMapSchema,
+  estimatedMinutes: z.coerce.number().int().min(5).max(1440),
+  enabled: z.boolean(),
+  archived: z.boolean().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export const serviceSupplementSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(2, 'Le nom du supplément est requis.').max(100),
+  description: z.string().trim().max(300).optional(),
+  pricingMode: z.enum(['fixed', 'by_vehicle']),
+  amount: fcfAmountSchema,
+  vehicleAmounts: vehiclePricesMapSchema.optional(),
+  enabled: z.boolean(),
+  requiresClientApproval: z.boolean(),
+});
+
+export const stationEquipmentSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  sourceGlobalId: z.string().trim().max(120).optional(),
+  name: z.string().trim().min(2, 'Le nom de l’équipement est requis.').max(100),
+  description: z.string().trim().max(400),
+  quantity: z.coerce.number().int().min(0).max(1000),
+  status: equipmentStatusSchema,
+  notes: z.string().trim().max(300).optional(),
+  updatedAt: z.string().optional(),
+});
+
 export const ticketSchema = z.object({
   plateNumber: plateSchema,
   clientName: z.string().trim().max(80).optional(),
   clientPhone: optionalCiPhoneSchema,
-  vehicleType: z.enum(['berline', 'suv', 'pickup', 'moto', 'minibus']),
-  formulaId: z.string().trim().min(1, 'Choisissez une formule.'),
+  vehicleType: vehicleTypeSchema,
+  formulaId: z.string().trim().min(1, 'Choisissez une formule ou un forfait.'),
   paymentMethod: z.enum(['cash', 'wave', 'orange_money', 'mtn_momo', 'moov_money']),
   paid: z.boolean(),
   bayId: z.string().optional(),
   washerIds: z.array(z.string()),
   notes: z.string().trim().max(500).optional(),
+  vehicleMeta: vehicleMetaSchema,
+  packageId: z.string().trim().max(120).optional(),
+  addonIds: z.array(z.string().trim().min(1).max(120)).optional(),
+  addonQuantities: z.record(z.string(), z.coerce.number().int().min(1).max(100)).optional(),
+  addonQuotes: z.record(z.string(), fcfAmountSchema).optional(),
+  supplementIds: z.array(z.string().trim().min(1).max(120)).optional(),
+  packageQuotePrice: fcfAmountSchema.optional(),
+  discountAmount: fcfAmountSchema.optional(),
+  amountPaid: fcfAmountSchema.optional(),
 });
 
 const optionalReceiptUrlSchema = z.string()
@@ -202,15 +309,14 @@ export const pricingFormulaSchema = z.object({
   name: z.string().trim().min(1, 'Le nom de la prestation est requis.').max(100),
   description: z.string().trim().max(500).optional(),
   basePrice: fcfAmountSchema,
-  estimatedMinutes: z.coerce.number().int().min(5).max(600),
+  estimatedMinutes: z.coerce.number().int().min(5).max(1440),
   enabled: z.boolean(),
-  vehiclePrices: z.object({
-    berline: fcfAmountSchema.optional(),
-    suv: fcfAmountSchema.optional(),
-    pickup: fcfAmountSchema.optional(),
-    moto: fcfAmountSchema.optional(),
-    minibus: fcfAmountSchema.optional(),
-  }).optional(),
+  vehiclePrices: vehiclePricesMapSchema.optional(),
+  tier: serviceTierSchema.optional(),
+  pricingMode: servicePricingModeSchema.optional(),
+  compatibleVehicles: z.array(vehicleTypeSchema).optional(),
+  includedServiceIds: z.array(z.string()).optional(),
+  requiredEquipmentIds: z.array(z.string()).optional(),
 });
 
 export const inventoryItemSchema = z.object({
@@ -304,6 +410,10 @@ export const formSchemas = {
   bay: baySchema,
   loyaltyClient: loyaltyClientSchema,
   pricingFormula: pricingFormulaSchema,
+  serviceDefinition: serviceDefinitionSchema,
+  servicePackage: servicePackageSchema,
+  serviceSupplement: serviceSupplementSchema,
+  stationEquipment: stationEquipmentSchema,
   managerInvite: managerInviteSchema,
   onboarding: onboardingSchema,
   fleetAccount: fleetAccountSchema,

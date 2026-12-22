@@ -2,6 +2,7 @@ import { PAYMENT_METHODS, VEHICLE_TYPES, WASH_FORMULAS } from '../constants';
 import { resolvePermissions } from '../lib/permissions';
 import { applyReadyMessageTemplate, resolveStationBranding } from '../lib/branding';
 import { ticketNetAmount } from '../lib/p2';
+import { getTicketBalanceDue, getTicketLineItems, toIntegerFcfa } from '../lib/pricingEngine';
 import type {
   CashSession,
   Expense,
@@ -275,18 +276,58 @@ export function buildReceiptMessage(ticket: WashTicket, station: Station): strin
   const displayName = station.name || branding.appName || 'LavePro CI';
   const netAmount = ticketNetAmount(ticket);
   const discount = Math.max(0, Math.round(ticket.discountAmount ?? 0));
+  const lineItems = getTicketLineItems(ticket);
+  const balanceDue = getTicketBalanceDue(ticket);
+  const amountPaid = toIntegerFcfa(ticket.amountPaid);
   const lines = [
     `Reçu ${displayName} · ${ticket.ticketNumber}`,
   ];
   if (branding.address) lines.push(branding.address);
-  lines.push(`Véhicule : ${ticket.plateNumber}`);
-  lines.push(`Formule : ${ticket.formulaName}`);
+  const vehicleLabel = VEHICLE_TYPES.find((item) => item.id === ticket.vehicleType)?.label;
+  const vehicleParts = [ticket.plateNumber];
+  if (vehicleLabel) vehicleParts.push(vehicleLabel);
+  if (ticket.vehicleMeta?.brand || ticket.vehicleMeta?.model) {
+    vehicleParts.push([ticket.vehicleMeta.brand, ticket.vehicleMeta.model].filter(Boolean).join(' '));
+  }
+  lines.push(`Véhicule : ${vehicleParts.join(' · ')}`);
+  if (ticket.packageTier) {
+    lines.push(`Forfait : ${ticket.packageName ?? ticket.formulaName} (${ticket.packageTier.toUpperCase()})`);
+  } else {
+    lines.push(`Formule : ${ticket.formulaName}`);
+  }
+  if (Array.isArray(ticket.serviceItems) && ticket.serviceItems.length > 0) {
+    const included = lineItems.filter((item) => item.kind === 'included_service');
+    const billed = lineItems.filter((item) => item.kind !== 'included_service');
+    for (const item of billed) {
+      const qtyPrefix = item.quantity > 1 ? `${item.quantity}x ` : '';
+      const quoteSuffix = item.quoteApproved ? ' (devis approuvé)' : '';
+      lines.push(`- ${qtyPrefix}${item.name}${quoteSuffix} : ${item.totalPrice.toLocaleString('fr-FR')} FCFA`);
+    }
+    if (included.length > 0) {
+      lines.push(`Inclus : ${included.map((item) => item.name).join(', ')}`);
+    }
+  }
   if (discount > 0) {
     lines.push(`Sous-total : ${ticket.price.toLocaleString('fr-FR')} FCFA`);
     lines.push(`Remise : -${discount.toLocaleString('fr-FR')} FCFA`);
   }
   lines.push(`Montant net : ${netAmount.toLocaleString('fr-FR')} FCFA`);
-  lines.push(`Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${ticket.paid ? 'payé' : 'à régler'}`);
+  const isPartial = !ticket.paid && amountPaid > 0 && balanceDue > 0;
+  if (isPartial) {
+    lines.push(`Acompte versé : ${amountPaid.toLocaleString('fr-FR')} FCFA`);
+    lines.push(`Reste à payer : ${balanceDue.toLocaleString('fr-FR')} FCFA`);
+  }
+  const paymentStatus = ticket.status === 'cancelled'
+    ? 'annulé'
+    : ticket.paid
+      ? 'payé'
+      : isPartial
+        ? 'partiellement payé'
+        : 'à régler';
+  lines.push(`Paiement : ${PAYMENT_METHODS.find((method) => method.id === ticket.paymentMethod)?.label ?? ticket.paymentMethod} · ${paymentStatus}`);
+  if (ticket.notes?.trim()) {
+    lines.push(`Note : ${ticket.notes.trim()}`);
+  }
   if (branding.wifiName) {
     lines.push(`WiFi client : ${branding.wifiName}${branding.wifiPassword ? ` (mot de passe : ${branding.wifiPassword})` : ''}`);
   }

@@ -37,7 +37,7 @@ export const OWNER_NAV_ITEMS: { id: OwnerTab; label: string; icon: typeof Layout
     { id: 'payroll', label: 'Commissions & Paie', icon: Wallet },
     { id: 'attendance', label: 'Présences', icon: Clock },
     { id: 'performance', label: 'Performance', icon: TrendingUp },
-    { id: 'pricing', label: 'Formules & Tarifs', icon: ReceiptText },
+    { id: 'pricing', label: 'Services & Prestations', icon: ReceiptText },
     { id: 'finance', label: 'Caisse & Stocks', icon: Wallet },
     { id: 'cash', label: 'Caisse journalière', icon: WalletCards },
     { id: 'reports', label: 'Rapports', icon: FileBarChart },

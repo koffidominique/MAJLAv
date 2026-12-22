@@ -7,6 +7,40 @@ import type { SyncQueueItem } from './syncTypes';
 
 const MAX_VERSION_RETRIES = 3;
 
+const OPTIONAL_TICKET_SNAPSHOT_COLUMNS = [
+  'vehicle_meta',
+  'package_id',
+  'package_tier',
+  'package_name',
+  'amount_paid',
+  'service_items',
+  'supplements',
+  'pricing_catalog_version',
+] as const;
+
+export function stripMissingTicketSnapshotColumns(
+  entity: SyncQueueItem['entity'],
+  body: Record<string, unknown>,
+  error: unknown
+): Record<string, unknown> | null {
+  if (entity !== 'ticket' || !error || typeof error !== 'object') return null;
+  const code = String((error as { code?: unknown }).code ?? '');
+  const message = String((error as { message?: unknown }).message ?? '').toLowerCase();
+  const isMissingColumn = code === 'PGRST204' || code === '42703' || message.includes('could not find the');
+  if (!isMissingColumn) return null;
+  const referencesSnapshotColumn = OPTIONAL_TICKET_SNAPSHOT_COLUMNS.some((col) => message.includes(col));
+  if (!referencesSnapshotColumn) return null;
+  const next: Record<string, unknown> = { ...body };
+  let removed = false;
+  for (const col of OPTIONAL_TICKET_SNAPSHOT_COLUMNS) {
+    if (col in next) {
+      delete next[col];
+      removed = true;
+    }
+  }
+  return removed ? next : null;
+}
+
 export interface SyncIdentityStore {
   getIdMappings(): Promise<Record<string, string>>;
   registerIdMapping(tempId: string, remoteId: string): Promise<Record<string, string>>;
@@ -73,6 +107,7 @@ async function updateWithVersionRetry(
   missingMessage: string
 ): Promise<VersionUpdateResult> {
   if (!supabase) throw new Error('Supabase non configuré.');
+  let currentBody = body;
   for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
     const latest = await findById(table, remoteId);
     if (!latest) throw new Error(missingMessage);
@@ -87,11 +122,23 @@ async function updateWithVersionRetry(
         `Conflit financier concurrent sur ${label} : résolution automatique bloquée.`
       );
     }
-    let query = supabase.from(table).update(body).eq('id', remoteId);
-    query = latest.updated_at
-      ? query.eq('updated_at', latest.updated_at as string)
-      : query.is('updated_at', null);
-    const { data, error } = await query.select('id, updated_at').maybeSingle();
+    const execUpdate = async (payloadBody: Record<string, unknown>) => {
+      let query = supabase!.from(table).update(payloadBody).eq('id', remoteId);
+      query = latest.updated_at
+        ? query.eq('updated_at', latest.updated_at as string)
+        : query.is('updated_at', null);
+      return query.select('id, updated_at').maybeSingle();
+    };
+    let { data, error } = await execUpdate(currentBody);
+    if (error) {
+      const stripped = stripMissingTicketSnapshotColumns(entity, currentBody, error);
+      if (stripped) {
+        currentBody = stripped;
+        const retryRes = await execUpdate(currentBody);
+        data = retryRes.data;
+        error = retryRes.error;
+      }
+    }
     if (error) throw error;
     if (data) return { row: data as Record<string, unknown>, remoteWins: false };
   }
@@ -286,11 +333,25 @@ export async function pushQueuedMutationToSupabase(
       return { remoteId, remoteRow: pushedRow ?? existing };
     }
 
-    const { data, error } = await supabase
+    let upsertRow: Record<string, unknown> & { local_id: string } = row;
+    let { data, error } = await supabase
       .from(table)
-      .upsert(row, { onConflict: 'local_id' })
+      .upsert(upsertRow, { onConflict: 'local_id' })
       .select('id, updated_at')
       .single();
+    if (error) {
+      const stripped = stripMissingTicketSnapshotColumns(resolved.entity, upsertRow, error);
+      if (stripped) {
+        upsertRow = { ...stripped, local_id: upsertRow.local_id };
+        const retryRes = await supabase
+          .from(table)
+          .upsert(upsertRow, { onConflict: 'local_id' })
+          .select('id, updated_at')
+          .single();
+        data = retryRes.data;
+        error = retryRes.error;
+      }
+    }
     if (error) throw error;
     if (!data?.id) throw new Error('Supabase n’a pas retourné l’UUID créé.');
     const remoteId = String(data.id);
@@ -345,14 +406,26 @@ export async function pushQueuedMutationToSupabase(
   }
 
   if (resolved.action === 'update' && preparedUpdate) {
-    const body = preparedUpdate.row;
+    let body = preparedUpdate.row;
     let pushedRow: Record<string, unknown> | null = null;
     if (Object.keys(body).length > 0) {
-      let query = supabase.from(table).update(body).eq('id', remoteId);
-      query = remoteRow.updated_at
-        ? query.eq('updated_at', remoteRow.updated_at as string)
-        : query.is('updated_at', null);
-      const { data, error } = await query.select('id, updated_at').maybeSingle();
+      const runUpdate = async (payloadBody: Record<string, unknown>) => {
+        let query = supabase!.from(table).update(payloadBody).eq('id', remoteId);
+        query = remoteRow!.updated_at
+          ? query.eq('updated_at', remoteRow!.updated_at as string)
+          : query.is('updated_at', null);
+        return query.select('id, updated_at').maybeSingle();
+      };
+      let { data, error } = await runUpdate(body);
+      if (error) {
+        const stripped = stripMissingTicketSnapshotColumns(resolved.entity, body, error);
+        if (stripped) {
+          body = stripped;
+          const retryRes = await runUpdate(body);
+          data = retryRes.data;
+          error = retryRes.error;
+        }
+      }
       if (error) throw error;
       if (!data) {
         const pushed = await updateWithVersionRetry(
@@ -366,8 +439,9 @@ export async function pushQueuedMutationToSupabase(
         );
         if (pushed.remoteWins) return { remoteId, remoteRow: pushed.row, remoteWins: true };
         pushedRow = pushed.row;
+      } else {
+        pushedRow = data as Record<string, unknown>;
       }
-      pushedRow = data as Record<string, unknown>;
     }
     // Payment replay happens after the non-financial push: the RPC bumps
     // updated_at itself, so paying first would break the optimistic check.

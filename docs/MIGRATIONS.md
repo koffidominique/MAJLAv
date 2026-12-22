@@ -179,3 +179,43 @@ PROMOTED).
 - **Sauvegardes** : daily backups (plan Pro) et PITR (add-on payant) se
   gèrent dans le dashboard Supabase → Settings → Backups. Aucune API
   connecteur ne permet de les activer ni de les lister.
+
+## 9. Catalogue de services, forfaits, équipements et snapshots tickets (versionné localement)
+
+`supabase/migrations/20261222150000_p1_service_catalog_and_ticket_snapshots.sql`
+ajoute de manière **additive et idempotente** :
+- Les colonnes optionnelles de snapshot sur `public.wash_tickets` (`vehicle_meta`,
+  `package_id`, `package_tier`, `package_name`, `amount_paid`, `service_items`,
+  `supplements`, `pricing_catalog_version`) sans altérer les prix historiques.
+- La catégorie véhicule `truck` dans la contrainte `wash_tickets_vehicle_type_check`
+  et dans la vue de compatibilité `public.service_formulas` (`security_invoker = true`) ;
+  les 5 catégories historiques sont conservées.
+- La table `public.global_service_catalog` (RLS activée : lecture `authenticated`,
+  écriture SuperAdmin actif uniquement, `service_role` autorisé).
+- La table `public.station_equipments` (RLS activée : lecture membres de station
+  via `can_access_station`, écriture propriétaire via `is_station_owner`, permission
+  `canManagePricing` ou SuperAdmin, `service_role` autorisé).
+- Le gel des colonnes de snapshot (`amount_paid`, `package_id`, `package_tier`,
+  `package_name`, `service_items`, `supplements`, `pricing_catalog_version`) dans
+  `public.protect_paid_wash_ticket()` pour tout ticket déjà payé hors RPC financière.
+- La mise à jour atomique de `amount_paid = v_pay_amount` dans
+  `public.pay_wash_ticket(...)` (toujours espèces uniquement, idempotente, `search_path = public, pg_temp`).
+
+Compatibilité de déploiement progressif (rolling migration) : tant que cette
+migration n'est pas appliquée sur le projet Supabase distant, `supabaseSyncRepository`
+retire automatiquement les 8 colonnes optionnelles de snapshot en cas d'erreur
+`PGRST204` / `42703` et réessaie la synchronisation du ticket sans bloquer la file
+hors ligne.
+
+**Statut : versionnée localement, NON encore appliquée sur le projet Supabase
+distant.** Avant toute mise en production, exécuter `create_migration` puis la
+checklist §4 et vérifier :
+- La présence des 8 colonnes sur `public.wash_tickets` et de `'truck'` dans
+  `wash_tickets_vehicle_type_check` et `public.service_formulas`.
+- `relrowsecurity = true` sur `global_service_catalog` et `station_equipments` et
+  les policies `global_service_catalog_*` / `station_equipments_*`.
+- `security_invoker=true` sur `public.service_formulas`.
+- L'absence de `anon` sur `pay_wash_ticket` et l'écriture de `amount_paid` lors d'un
+  encaissement de test.
+- La santé des services DB, REST, Auth et Storage.
+

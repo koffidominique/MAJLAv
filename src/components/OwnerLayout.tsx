@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Menu, ScanLine, Plus, WifiOff } from 'lucide-react';
+import { Menu, ScanLine, Plus, WifiOff, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AppTheme } from '../store/app/types';
 import type { UserAccount, PlanDefinition, Station, Bay, WashTicket, DailyTask } from '../types';
@@ -14,10 +14,11 @@ import { UrgentTasksStack } from './UrgentTasksStack';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MOTION_SPRING } from './MotionPrimitives';
 import { getVisibleOwnerNavItems, OwnerNavigation } from './OwnerNavigation';
+import { PowerUpDock, loadPowerUpPrefs, savePowerUpPrefs } from './PowerUpDock';
 import { ThemeToggle } from './ThemeToggle';
 import { SeasonalExperience } from '../features/seasonal-experience/components/SeasonalExperience';
 import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 type OfflineSync = ReturnType<typeof useDatabaseSyncBridge>['offlineSync'];
 
@@ -45,6 +46,7 @@ export interface OwnerLayoutProps {
   stationBays: Bay[];
   stationTickets: WashTicket[];
   handleCompleteTask: (id: string) => void;
+  onPowerUpToast?: (label: string, sublabel: string) => void;
   children: ReactNode;
   overlays: ReactNode;
 }
@@ -73,13 +75,35 @@ export function OwnerLayout({
   stationBays,
   stationTickets,
   handleCompleteTask,
+  onPowerUpToast,
   children,
   overlays,
 }: OwnerLayoutProps) {
   const navItems = getVisibleOwnerNavItems(currentUser, plan);
   const branding = resolveStationBranding(activeStation);
   const appName = branding.appName?.trim() || DEFAULT_APP_NAME;
+  const [syncPanelOpen, setSyncPanelOpen] = useState(false);
+  const [powerUpPrefs, setPowerUpPrefs] = useState(() => loadPowerUpPrefs(currentUser.id));
   const accent = getAccentPalette(branding.accentColor);
+
+  useEffect(() => {
+    setPowerUpPrefs(loadPowerUpPrefs(currentUser.id));
+  }, [currentUser.id]);
+
+  const updatePowerUpPrefs = (next: { visible: boolean; expanded: boolean }) => {
+    setPowerUpPrefs(next);
+    savePowerUpPrefs(currentUser.id, next);
+  };
+
+  const togglePowerUpVisibility = () => {
+    const nextVisible = !powerUpPrefs.visible;
+    updatePowerUpPrefs({ visible: nextVisible, expanded: false });
+    if (!nextVisible) {
+      onPowerUpToast?.('PowerUp masqué', 'Réactivez-le à tout moment via l’icône éclair en haut.');
+    } else {
+      onPowerUpToast?.('PowerUp affiché', 'Vos actions rapides sont prêtes (Alt+P pour déplier).');
+    }
+  };
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -179,17 +203,34 @@ export function OwnerLayout({
               userId={currentUser?.id}
               stationId={activeStation?.id}
             />
+            <button
+              type="button"
+              onClick={togglePowerUpVisibility}
+              aria-pressed={powerUpPrefs.visible}
+              aria-label={powerUpPrefs.visible ? 'Masquer PowerUp' : 'Afficher PowerUp'}
+              title={powerUpPrefs.visible ? 'Masquer la barre PowerUp' : 'Afficher la barre PowerUp'}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                powerUpPrefs.visible
+                  ? 'border-amber-300/80 bg-amber-50 text-amber-600 hover:bg-amber-100'
+                  : 'border-slate-200 bg-white/80 text-slate-400 hover:bg-slate-50 hover:text-slate-700'
+              }`}
+            >
+              <Zap className={`h-4 w-4 ${powerUpPrefs.visible ? 'fill-current' : ''}`} />
+            </button>
             <ThemeToggle variant="icon" />
             <PWAInstallButton variant="header" compact />
             <OfflineSyncPanel
               isOnline={offlineSync.isOnline}
               pendingCount={offlineSync.pendingCount}
+              pendingItems={offlineSync.pendingItems}
               recentItems={offlineSync.recentItems}
               syncing={offlineSync.syncing}
               lastSyncedAt={offlineSync.lastSyncedAt}
               lastSavedAt={offlineSync.lastSavedAt}
               storageEngine={offlineSync.storageEngine}
               isPersistent={offlineSync.isPersistent}
+              open={syncPanelOpen}
+              onOpenChange={setSyncPanelOpen}
               onSyncNow={() => void offlineSync.syncNow(false)}
               onRetryItem={(id) => void offlineSync.retryItem(id)}
               onRetryAllFailed={() => void offlineSync.retryAllFailed()}
@@ -215,10 +256,19 @@ export function OwnerLayout({
 
         {/* Compact offline station warning bar */}
         {!offlineSync.isOnline && (
-          <div className="flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-[0.6875rem] font-bold text-white shadow-sm no-print">
+          <button
+            type="button"
+            onClick={() => setSyncPanelOpen(true)}
+            className="flex w-full items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 transition-colors px-3 py-1.5 text-[0.6875rem] font-bold text-white shadow-sm no-print"
+          >
             <WifiOff className="h-3.5 w-3.5 shrink-0" />
-            <span>Hors ligne — vos données sont enregistrées localement dans IndexedDB.</span>
-          </div>
+            <span>
+              Hors ligne —{' '}
+              {offlineSync.pendingCount > 0
+                ? `${offlineSync.pendingCount} transaction${offlineSync.pendingCount > 1 ? 's' : ''} en attente dans IndexedDB · Voir le détail`
+                : 'vos données sont enregistrées localement dans IndexedDB.'}
+            </span>
+          </button>
         )}
 
         {/* Live 5-day trial countdown bar */}
@@ -256,8 +306,31 @@ export function OwnerLayout({
           nowMs={nowMs}
           onCompleteTask={handleCompleteTask}
           onGoToBays={() => setActiveTab('bays')}
+          offsetForPowerUp={powerUpPrefs.visible}
         />
       )}
+
+      <PowerUpDock
+        visible={powerUpPrefs.visible}
+        expanded={powerUpPrefs.expanded}
+        onExpandedChange={(nextExpanded) => updatePowerUpPrefs({ ...powerUpPrefs, expanded: nextExpanded })}
+        onHide={() => {
+          updatePowerUpPrefs({ visible: false, expanded: false });
+          onPowerUpToast?.('PowerUp masqué', 'Réactivez-le à tout moment via l’icône éclair en haut.');
+        }}
+        currentUser={currentUser}
+        plan={plan}
+        activeTab={activeTab}
+        accentGradientFrom={accent.gradientFrom}
+        accentGradientTo={accent.gradientTo}
+        isOnline={offlineSync.isOnline}
+        pendingSyncCount={offlineSync.pendingCount}
+        syncing={offlineSync.syncing}
+        onNewTicket={() => setNewTicketOpen(true)}
+        onOpenScanner={() => setScannerOpen(true)}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onOpenSync={() => setSyncPanelOpen(true)}
+      />
 
       <MobileBottomNav
         activeTab={activeTab}
