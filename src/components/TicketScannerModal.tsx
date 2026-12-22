@@ -6,6 +6,7 @@ import type { WashTicket } from '../types';
 import { findScannedTicket, parseScannerValue, ticketNetAmount } from '../lib/p2';
 import { formatFCFA, getTicketStatusLabel } from '../utils/format';
 import { recognizePlate } from '../lib/plateOcr';
+import { getCameraErrorMessage, requestCameraStream } from '../lib/cameraAccess';
 
 interface Props {
   open: boolean;
@@ -64,7 +65,58 @@ export function TicketScannerModal({
     frameRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
     setScanning(false);
+  };
+
+  const activateCamera = async () => {
+    setCameraError('');
+    try {
+      // Request permissions directly inside the click handler. Some mobile
+      // browsers reject getUserMedia calls started later from an effect.
+      const stream = await requestCameraStream();
+      const video = videoRef.current;
+      if (!video) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error('VIDEO_ELEMENT_UNAVAILABLE');
+      }
+
+      streamRef.current = stream;
+      video.srcObject = stream;
+      setScanning(true);
+      await video.play();
+
+      const canvas = document.createElement('canvas');
+      canvasRef.current = canvas;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('CANVAS_UNAVAILABLE');
+
+      const scan = () => {
+        if (!streamRef.current || !videoRef.current) return;
+        const activeVideo = videoRef.current;
+        if (activeVideo.readyState >= 2 && activeVideo.videoWidth) {
+          canvas.width = activeVideo.videoWidth;
+          canvas.height = activeVideo.videoHeight;
+          context.drawImage(activeVideo, 0, 0, canvas.width, canvas.height);
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
+          if (code?.data) {
+            lookup(code.data);
+            stopCamera();
+            return;
+          }
+        }
+        frameRef.current = requestAnimationFrame(scan);
+      };
+
+      frameRef.current = requestAnimationFrame(scan);
+    } catch (error) {
+      stopCamera();
+      setCameraError(getCameraErrorMessage(error));
+    }
   };
 
   useEffect(() => {
@@ -215,10 +267,7 @@ export function TicketScannerModal({
                   <p className="text-xs">{cameraError || 'Activez la caméra pour lire un QR code ou une plaque.'}</p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setCameraError('');
-                      setScanning(true);
-                    }}
+                    onClick={() => void activateCamera()}
                     className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900"
                   >
                     <Camera className="h-4 w-4" /> Activer la caméra
