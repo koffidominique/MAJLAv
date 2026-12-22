@@ -236,7 +236,11 @@ export const stationEquipmentSchema = z.object({
 });
 
 export const ticketSchema = z.object({
-  plateNumber: plateSchema,
+  // A ticket can be opened before the vehicle plate is available.
+  plateNumber: z.string().trim().max(30, 'La plaque est trop longue.').refine(
+    (value) => value === '' || isValidPlate(value),
+    PLATE_MESSAGE
+  ),
   clientName: z.string().trim().max(80).optional(),
   clientPhone: optionalCiPhoneSchema,
   vehicleType: vehicleTypeSchema,

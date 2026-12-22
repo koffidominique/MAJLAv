@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowLeft,
+  Camera,
+  CameraOff,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -37,6 +39,7 @@ import {
 } from '../lib/pricingEngine';
 import { MOTION_SPRING } from './MotionPrimitives';
 import { normalizePlate, ticketSchema } from '../lib/validation/schemas';
+import { recognizePlate } from '../lib/plateOcr';
 
 export interface CreateTicketInput {
   plateNumber: string;
@@ -139,9 +142,20 @@ export function NewTicketModal({
   const [addonQuery, setAddonQuery] = useState('');
   const [addonCategory, setAddonCategory] = useState('all');
   const [error, setError] = useState('');
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [readingPlate, setReadingPlate] = useState(false);
+  const [cameraMessage, setCameraMessage] = useState('');
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      setCameraActive(false);
+      return;
+    }
     setStep(1);
     setPlateNumber(initialPlateNumber ? normalizePlate(initialPlateNumber) : '');
     setClientName('');
@@ -174,6 +188,57 @@ export function NewTicketModal({
     setAddonCategory('all');
     setError('');
   }, [open, initialPlateNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!cameraActive || !open) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        setCameraError('');
+      } catch {
+        if (!cancelled) {
+          setCameraActive(false);
+          setCameraError('Caméra indisponible. Autorisez l’accès à la caméra ou saisissez la plaque manuellement.');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    };
+  }, [cameraActive, open]);
+
+  const capturePlate = async () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || !video.videoWidth) {
+      setCameraMessage('La caméra démarre, veuillez patienter.');
+      return;
+    }
+    setReadingPlate(true);
+    setCameraMessage('Lecture de la plaque en cours…');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    try {
+      const candidate = await recognizePlate(canvas);
+      if (candidate) {
+        setPlateNumber(normalizePlate(candidate));
+        setCameraMessage(`Plaque détectée : ${normalizePlate(candidate)}. Vérifiez-la avant de continuer.`);
+      } else setCameraMessage('Plaque non reconnue. Rapprochez-la, améliorez l’éclairage ou saisissez-la manuellement.');
+    } catch {
+      setCameraMessage('Lecture OCR indisponible. Vous pouvez saisir la plaque manuellement.');
+    } finally { setReadingPlate(false); }
+  };
 
   // When vehicle type or package changes, drop incompatible or already-included add-ons so totals stay honest.
   const selectedPackage = selectedPackageId
@@ -254,10 +319,6 @@ export function NewTicketModal({
   const goNext = () => {
     setError('');
     if (step === 1) {
-      if (!normalizePlate(plateNumber)) {
-        setError('Renseignez la plaque d’immatriculation du véhicule.');
-        return;
-      }
       setStep(2);
       return;
     }
@@ -460,15 +521,26 @@ export function NewTicketModal({
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="text-xs font-semibold text-slate-700">
-                        Plaque d’immatriculation *
+                        Plaque d’immatriculation <span className="font-normal text-slate-500">(optionnelle)</span>
                         <input
                           type="text"
-                          required
                           value={plateNumber}
                           onChange={(event) => setPlateNumber(event.target.value)}
                           placeholder="Ex. 4821 KY 01"
                           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase outline-none focus:border-sky-600"
                         />
+                        <button type="button" onClick={() => { setCameraError(''); setCameraMessage(''); setCameraActive((active) => !active); }} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800">
+                          {cameraActive ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                          {cameraActive ? 'Désactiver la caméra' : 'Scanner la plaque'}
+                        </button>
+                        {cameraError && <p role="alert" className="mt-2 text-xs text-rose-700">{cameraError}</p>}
+                        {cameraMessage && <p aria-live="polite" className="mt-2 text-xs text-slate-600">{cameraMessage}</p>}
+                        {cameraActive && <div className="mt-2 overflow-hidden rounded-xl bg-slate-950">
+                          <video ref={videoRef} muted playsInline className="aspect-video w-full object-cover" />
+                          <button type="button" disabled={readingPlate} onClick={() => void capturePlate()} className="m-2 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50">
+                            <Camera className="h-4 w-4" />{readingPlate ? 'Lecture…' : 'Capturer et lire'}
+                          </button>
+                        </div>}
                       </label>
                       <label className="text-xs font-semibold text-slate-700">
                         Niveau de salissure
