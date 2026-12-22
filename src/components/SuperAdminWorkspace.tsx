@@ -135,7 +135,23 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
       </header>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[235px_minmax(0,1fr)] lg:items-start">
-        <nav aria-label="Menu Webmaster" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+        <div className="lg:hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <label htmlFor="webmaster-mobile-menu" className="mb-1.5 block text-[0.65rem] font-extrabold uppercase tracking-[0.14em] text-slate-500">Menu Webmaster</label>
+          <select
+            id="webmaster-mobile-menu"
+            value={tab}
+            onChange={(event) => selectTab(event.target.value as SuperAdminTab)}
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+          >
+            {navGroups.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.items.map((item) => <option key={item.id} value={item.id}>{item.label}{item.count !== undefined ? ` · ${item.count}` : ''}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+
+        <nav aria-label="Menu Webmaster" className="hidden min-w-0 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
           {navGroups.map((group) => (
             <section key={group.label} className="mb-2 last:mb-0">
               <h2 className="flex items-center gap-2 px-3 pb-1 pt-3 text-[0.625rem] font-extrabold uppercase tracking-[0.14em] text-slate-400">
