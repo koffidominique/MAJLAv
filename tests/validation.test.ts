@@ -78,6 +78,18 @@ test('validation: expense receipt URLs only allow HTTPS and ticket schema reject
   );
   assert.equal(
     ticketSchema.safeParse({
+      plateNumber: '',
+      vehicleType: 'berline',
+      formulaId: 'complet',
+      paymentMethod: 'cash',
+      paid: false,
+      washerIds: [],
+    }).success,
+    true,
+    'ticket can be created without a plate',
+  );
+  assert.equal(
+    ticketSchema.safeParse({
       plateNumber: 'INVALID',
       vehicleType: 'berline',
       formulaId: 'complet',
