@@ -19,7 +19,8 @@ export function PracticalGuideButton({
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const currentStep = guide.steps[stepIndex];
+  const currentStep = guide.steps[stepIndex] ?? guide.steps[0];
+  if (!currentStep) return null;
   const isLastStep = stepIndex === guide.steps.length - 1;
   const progress = ((stepIndex + 1) / guide.steps.length) * 100;
 
