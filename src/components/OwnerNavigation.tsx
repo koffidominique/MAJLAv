@@ -40,7 +40,7 @@ export const OWNER_NAV_ITEMS: { id: OwnerTab; label: string; icon: typeof Layout
     { id: 'attendance', label: 'Présences', icon: Clock },
     { id: 'performance', label: 'Performance', icon: TrendingUp },
     { id: 'pricing', label: 'Services & Prestations', icon: ReceiptText },
-    { id: 'finance', label: 'Caisse & Stocks', icon: Wallet },
+    { id: 'finance', label: 'Finances & stocks', icon: Wallet },
     { id: 'cash', label: 'Caisse journalière', icon: WalletCards },
     { id: 'reports', label: 'Rapports', icon: FileBarChart },
     { id: 'subscription', label: 'Abonnement', icon: CreditCard },
