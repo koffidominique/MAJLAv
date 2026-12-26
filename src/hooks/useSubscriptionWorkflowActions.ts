@@ -96,10 +96,10 @@ export function useSubscriptionWorkflowActions(
     if (!currentUser) throw new Error('Session expirée. Reconnectez-vous.');
     if (currentUser.role !== 'owner') throw new Error('Seul un compte owner peut demander un abonnement espèces.');
     if (!isSupabaseConfigured) {
-      throw new Error('L’envoi au webmaster nécessite Supabase Auth. Aucune demande locale n’a été activée.');
+      throw new Error('L’envoi au webmaster nécessite une connexion active. Aucune demande locale n’a été activée.');
     }
     if (!isUuid(currentUser.id)) {
-      throw new Error('Le profil Supabase est introuvable. Reconnectez-vous avant de demander une souscription.');
+      throw new Error('Votre profil est introuvable. Reconnectez-vous avant de demander une souscription.');
     }
     const previous = cashRequestLocalIdRef.current;
     const localId = previous?.ownerId === currentUser.id && previous.plan === requestedPlan
@@ -207,7 +207,7 @@ export function useSubscriptionWorkflowActions(
     }
     if (!currentUser) throw new Error('Offre invalide.');
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      throw new Error('Le Checkout Wave nécessite une connexion et une session Supabase. Aucune activation locale n’a été effectuée.');
+      throw new Error('Le paiement Wave nécessite une connexion active. Aucune activation locale n’a été effectuée.');
     }
     const requestId = generateId('req');
     const intentId = generateId('pay');

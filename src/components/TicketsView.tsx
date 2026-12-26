@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Search, Printer, CheckCircle2, X, Wallet, Trash2, Send, ShieldCheck, Copy, Check } from 'lucide-react';
-import type { Bay, PaymentMethod, ReceiptTemplate, Station, TicketStatus, WashTicket, Washer } from '../types';
+import { Plus, Search, Printer, CheckCircle2, Wallet, Trash2, ShieldCheck } from 'lucide-react';
+import type { Bay, PaymentMethod, Station, StationBranding, TicketStatus, WashTicket, Washer } from '../types';
 import { CASH_ONLY_PAYMENTS } from '../constants';
 import type { TicketQuery } from '../store/supabaseRepository';
 import { MOTION_SPRING } from './MotionPrimitives';
@@ -12,9 +12,7 @@ import {
   getTicketStatusLabel,
   getVehicleLabel,
 } from '../utils/format';
-import { buildReadyMessage, buildReceiptMessage, whatsappLink } from '../utils/p1';
-import { resolveStationBranding } from '../lib/branding';
-import { TicketReceipt } from './TicketReceipt';
+import { ReceiptPrintPreviewModal } from './ReceiptPrintPreviewModal';
 import { ticketNetAmount } from '../lib/p2';
 import { QueryBoundary } from './QueryState';
 
@@ -47,6 +45,11 @@ interface Props {
   onFiltersChange?: (patch: Partial<TicketQuery>) => void;
   receiptTicket?: WashTicket | null;
   onReceiptTicketChange?: (ticket: WashTicket | null) => void;
+  canEditBranding?: boolean;
+  onUpdateBranding?: (
+    stationId: string,
+    branding: StationBranding
+  ) => Promise<{ ok: boolean; error?: string } | void> | { ok: boolean; error?: string } | void;
 }
 
 export function TicketsView({
@@ -65,6 +68,8 @@ export function TicketsView({
   onFiltersChange,
   receiptTicket: controlledReceiptTicket,
   onReceiptTicketChange,
+  canEditBranding = false,
+  onUpdateBranding,
 }: Props) {
   const [internalFilters, setInternalFilters] = useState<TicketQuery>({});
   const query = filters ?? internalFilters;
@@ -91,26 +96,10 @@ export function TicketsView({
   const setFromDate = (value: string) => updateFilters({ fromDate: value, page: 1 });
   const setToDate = (value: string) => updateFilters({ toDate: value, page: 1 });
   const [internalReceiptTicket, setInternalReceiptTicket] = useState<WashTicket | null>(null);
-  const [receiptTemplatePreview, setReceiptTemplatePreview] = useState<ReceiptTemplate | null>(null);
-  const [copiedReceipt, setCopiedReceipt] = useState(false);
   const receiptTicket = controlledReceiptTicket === undefined ? internalReceiptTicket : controlledReceiptTicket;
   const setReceiptTicket = (ticket: WashTicket | null) => {
-    setReceiptTemplatePreview(null);
-    setCopiedReceipt(false);
     if (controlledReceiptTicket === undefined) setInternalReceiptTicket(ticket);
     onReceiptTicketChange?.(ticket);
-  };
-  const activeReceiptTemplate: ReceiptTemplate = receiptTemplatePreview ?? resolveStationBranding(station).receiptTemplate ?? 'modern';
-
-  const handleCopyReceipt = async (ticket: WashTicket) => {
-    const text = buildReceiptMessage(ticket, station);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedReceipt(true);
-      window.setTimeout(() => setCopiedReceipt(false), 2000);
-    } catch {
-      // Clipboard API may be unavailable in restricted contexts
-    }
   };
 
   const filtered = (server ? [...server.tickets] : [...tickets])
@@ -288,7 +277,7 @@ export function TicketsView({
       )}
 
       {server?.loading && filtered.length > 0 && (
-        <p className="text-xs font-medium text-sky-700">Chargement des tickets depuis Supabase…</p>
+        <p className="text-xs font-medium text-sky-700">Chargement des tickets…</p>
       )}
       {server?.error && filtered.length > 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -302,7 +291,7 @@ export function TicketsView({
         error={server?.error && filtered.length === 0 ? server.error : null}
         isEmpty={filtered.length === 0}
         onRetry={server?.onRetry}
-        loadingLabel="Chargement des tickets depuis Supabase…"
+        loadingLabel="Chargement des tickets…"
         emptyTitle="Aucun ticket trouvé"
         emptyMessage="Créez un nouveau ticket pour commencer."
       >
@@ -605,7 +594,7 @@ export function TicketsView({
         </div>
       )}
 
-      {/* Printable Digital Receipt Modal */}
+      {/* Dedicated Printable Digital Receipt Preview Studio */}
       <AnimatePresence>
         {receiptTicket && (() => {
           const receiptBay = bays.find((b) => b.id === receiptTicket.bayId);
@@ -614,119 +603,16 @@ export function TicketsView({
             .map((w) => w.fullName.split(' ')[0])
             .join(', ');
           return (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-sm"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: 16 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: 12 }}
-                transition={MOTION_SPRING}
-                className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl surface-elevated"
-              >
-                {/* Modal Top Bar */}
-                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 no-print">
-                  <div>
-                    <p className="text-sm font-extrabold text-slate-900">Reçu digital client</p>
-                    <p className="text-[0.6875rem] text-slate-500">Ticket {receiptTicket.ticketNumber}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setReceiptTicket(null)}
-                    aria-label="Fermer le reçu"
-                    className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {/* Quick Template Switcher */}
-                <div className="flex shrink-0 items-center gap-1 border-b border-slate-100 bg-slate-50/70 px-4 py-2 no-print">
-                  {([
-                    { id: 'modern', label: 'Moderne' },
-                    { id: 'thermal', label: 'Thermique 80mm' },
-                    { id: 'elegant', label: 'Premium' },
-                  ] as Array<{ id: ReceiptTemplate; label: string }>).map((opt) => {
-                    const active = activeReceiptTemplate === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setReceiptTemplatePreview(opt.id)}
-                        className={`flex-1 rounded-lg px-2 py-1.5 text-[0.6875rem] font-bold transition-colors ${
-                          active
-                            ? 'bg-slate-900 text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-white hover:text-slate-900'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Scrollable Receipt Canvas */}
-                <div className="min-h-0 flex-1 overflow-y-auto bg-slate-100/70 p-4 sm:p-5">
-                  <TicketReceipt
-                    ticket={receiptTicket}
-                    station={station}
-                    bayName={receiptBay ? `Baie ${receiptBay.number}` : undefined}
-                    washerNames={receiptWashers || undefined}
-                    templateOverride={activeReceiptTemplate}
-                  />
-                </div>
-
-                {/* Action Footer */}
-                <div className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-4 no-print">
-                  <div className="grid grid-cols-2 gap-2">
-                    <a
-                      href={whatsappLink(receiptTicket.clientPhone, buildReceiptMessage(receiptTicket, station))}
-                      target="_blank" rel="noreferrer"
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Reçu WhatsApp
-                    </a>
-                    <a
-                      href={whatsappLink(receiptTicket.clientPhone, buildReadyMessage(receiptTicket, station))}
-                      target="_blank" rel="noreferrer"
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Véhicule prêt
-                    </a>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      Imprimer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyReceipt(receiptTicket)}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      {copiedReceipt ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copiedReceipt ? 'Copié' : 'Copier'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReceiptTicket(null)}
-                      className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      Fermer
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
+            <ReceiptPrintPreviewModal
+              key={receiptTicket.id}
+              ticket={receiptTicket}
+              station={station}
+              bayName={receiptBay ? `Baie ${receiptBay.number}` : undefined}
+              washerNames={receiptWashers || undefined}
+              canEditBranding={canEditBranding && Boolean(onUpdateBranding)}
+              onSaveBranding={onUpdateBranding}
+              onClose={() => setReceiptTicket(null)}
+            />
           );
         })()}
       </AnimatePresence>

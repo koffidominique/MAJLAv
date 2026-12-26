@@ -159,7 +159,7 @@ const handleUpdateEmployeePermissions = async (employeeId: string, nextPermissio
   }
   const normalized = normalizePermissions(nextPermissions, employee.role);
   if (isSupabaseConfigured) {
-    if (!isUuid(employee.id)) throw new Error('Le profil Supabase de cet employé est introuvable.');
+    if (!isUuid(employee.id)) throw new Error('Le profil de cet employé est introuvable.');
     const result = await updateTeamMemberPermissionsSupabase({ stationId: activeStation.id, memberId: employee.id, permissions: normalized });
     if ('error' in result) throw new Error(result.error);
   }

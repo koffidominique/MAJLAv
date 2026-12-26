@@ -29,7 +29,7 @@ if (shouldAwaitSupabaseAuth) {
   // Email callbacks must be consumed before App reads the hash route.
   root.render(<div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">Chargement de LavePro…</div>);
   void authInitialization
-    .catch(() => ({ error: 'La vérification Supabase est momentanément indisponible.' }))
+    .catch(() => ({ error: 'La vérification de votre session est momentanément indisponible.' }))
     .then((result) => renderApp(result.error));
 } else {
   // Normal/offline startup must not wait for a network session refresh.

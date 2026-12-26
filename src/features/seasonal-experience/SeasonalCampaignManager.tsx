@@ -70,14 +70,14 @@ function remainingLabel(endAt: string | null): string {
 }
 
 async function loadAdminData(): Promise<AdminData> {
-  if (!supabase) throw new Error('Connexion Supabase non configurée.');
+  if (!supabase) throw new Error('Connexion au serveur non configurée.');
   const [settingsResult, campaignsResult] = await Promise.all([
     supabase.from('seasonal_experience_settings').select('global_enabled, suspended_until').eq('singleton', true).maybeSingle(),
     supabase.from('seasonal_campaigns').select('*').order('start_at', { ascending: true }),
   ]);
   if (settingsResult.error) throw settingsResult.error;
   if (campaignsResult.error) throw campaignsResult.error;
-  if (!settingsResult.data) throw new Error('Configuration événementielle absente : appliquez la migration Supabase de l’Experience Engine.');
+  if (!settingsResult.data) throw new Error('Configuration événementielle absente : le module n’est pas encore initialisé.');
   return {
     globalEnabled: settingsResult.data.global_enabled,
     suspendedUntil: settingsResult.data.suspended_until,
@@ -127,7 +127,7 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
   const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
   const campaignMutation = useMutation({
     mutationFn: async ({ campaign, mode }: { campaign: SeasonalCampaign; mode: 'save' | 'publish' | 'suspend' | 'archive' | 'duplicate' | 'delete' }) => {
-      if (!supabase) throw new Error('Connexion Supabase non configurée.');
+      if (!supabase) throw new Error('Connexion au serveur non configurée.');
       if (mode === 'delete') {
         const { error } = await supabase.from('seasonal_campaigns').delete().eq('id', campaign.id);
         if (error) throw error;
@@ -150,7 +150,7 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
       }
     },
     onSuccess: async () => {
-      setFormNotice('Modifications enregistrées dans Supabase.');
+      setFormNotice('Modifications enregistrées.');
       setFormError(null);
       await refresh();
     },
@@ -159,7 +159,7 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
 
   const settingsMutation = useMutation({
     mutationFn: async (patch: { global_enabled?: boolean; suspended_until?: string | null }) => {
-      if (!supabase) throw new Error('Connexion Supabase non configurée.');
+      if (!supabase) throw new Error('Connexion au serveur non configurée.');
       const { error } = await supabase.from('seasonal_experience_settings').update({ ...patch, updated_by: currentUser.id }).eq('singleton', true);
       if (error) throw error;
     },
@@ -266,7 +266,7 @@ export function SeasonalCampaignManager({ currentUser }: { currentUser: UserAcco
       {adminQuery.isLoading && <Panel className="p-5 text-sm text-slate-500">Chargement de la configuration des campagnes…</Panel>}
       {adminQuery.error && (
         <Panel className="border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-semibold text-amber-900">Configuration Supabase indisponible</h2>
+          <h2 className="font-semibold text-amber-900">Configuration serveur indisponible</h2>
           <p className="mt-1 text-sm text-amber-800">{adminQuery.error instanceof Error ? adminQuery.error.message : 'Vérifiez la migration et vos droits SuperAdmin.'}</p>
           <button type="button" onClick={() => void adminQuery.refetch()} className="mt-3 rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">Réessayer</button>
         </Panel>

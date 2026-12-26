@@ -513,7 +513,7 @@ export function AccountSettingsView({
               <label className="block text-xs font-semibold text-slate-600">
                 E-mail
                 <input value={user.email} readOnly className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal text-slate-500" />
-                <span className="mt-1 block text-[0.625rem] font-normal text-slate-400">L’e-mail de connexion est géré par Supabase Auth.</span>
+                <span className="mt-1 block text-[0.625rem] font-normal text-slate-400">L’e-mail de connexion ne peut pas être modifié ici.</span>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-slate-600">

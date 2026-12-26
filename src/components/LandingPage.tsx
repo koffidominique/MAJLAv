@@ -168,7 +168,7 @@ export function LandingPage() {
         <section className="border-y border-slate-200/80 bg-white/70">
           <div className="mx-auto grid max-w-7xl grid-cols-1 gap-5 px-4 py-6 sm:grid-cols-3 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3"><Smartphone className="h-5 w-5 shrink-0 text-sky-700" /><p className="text-xs font-semibold text-slate-700">Pensé mobile-first</p></div>
-            <div className="flex items-center gap-3"><ShieldCheck className="h-5 w-5 shrink-0 text-sky-700" /><p className="text-xs font-semibold text-slate-700">Supabase Auth pour l’identité</p></div>
+            <div className="flex items-center gap-3"><ShieldCheck className="h-5 w-5 shrink-0 text-sky-700" /><p className="text-xs font-semibold text-slate-700">Comptes protégés et sécurisés</p></div>
             <div className="flex items-center gap-3"><CreditCard className="h-5 w-5 shrink-0 text-sky-700" /><p className="text-xs font-semibold text-slate-700">Mode espèces conservé</p></div>
           </div>
         </section>

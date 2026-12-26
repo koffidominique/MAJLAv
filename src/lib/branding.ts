@@ -99,6 +99,8 @@ export function getDefaultBranding(): Required<Pick<
   | 'showLogoOnReceipt'
   | 'showWashersOnReceipt'
   | 'showClientPhoneOnReceipt'
+  | 'receiptLogoSize'
+  | 'receiptLogoShape'
   | 'loyaltyThreshold'
   | 'estimatedWaitMinutes'
 >> & StationBranding {
@@ -118,6 +120,8 @@ export function getDefaultBranding(): Required<Pick<
     showLogoOnReceipt: true,
     showWashersOnReceipt: true,
     showClientPhoneOnReceipt: true,
+    receiptLogoSize: 'md',
+    receiptLogoShape: 'rounded',
     wifiName: '',
     wifiPassword: '',
     googleMapsUrl: '',
@@ -164,6 +168,12 @@ export function sanitizeBranding(input: StationBranding): StationBranding {
   const receiptTemplate = input.receiptTemplate === 'thermal' || input.receiptTemplate === 'elegant'
     ? input.receiptTemplate
     : 'modern';
+  const receiptLogoSize = input.receiptLogoSize === 'sm' || input.receiptLogoSize === 'lg'
+    ? input.receiptLogoSize
+    : 'md';
+  const receiptLogoShape = input.receiptLogoShape === 'square' || input.receiptLogoShape === 'circle'
+    ? input.receiptLogoShape
+    : 'rounded';
 
   return {
     appName: sanitizeText(input.appName ?? DEFAULT_APP_NAME, 60) || DEFAULT_APP_NAME,
@@ -182,6 +192,8 @@ export function sanitizeBranding(input: StationBranding): StationBranding {
     showLogoOnReceipt: input.showLogoOnReceipt !== false,
     showWashersOnReceipt: input.showWashersOnReceipt !== false,
     showClientPhoneOnReceipt: input.showClientPhoneOnReceipt !== false,
+    receiptLogoSize,
+    receiptLogoShape,
     wifiName: sanitizeText(input.wifiName ?? '', 60),
     wifiPassword: sanitizeText(input.wifiPassword ?? '', 60),
     googleMapsUrl: safeMapsUrl,

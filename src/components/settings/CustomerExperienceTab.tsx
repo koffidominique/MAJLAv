@@ -1,10 +1,12 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import {
   Award,
   Clock,
   LayoutTemplate,
   MapPin,
   MessageSquareText,
+  Printer,
   ReceiptText,
   Save,
   Sparkles,
@@ -19,6 +21,7 @@ import {
   getAccentPalette,
   isSafeHttpUrl,
 } from '../../lib/branding';
+import { ReceiptPrintPreviewModal } from '../ReceiptPrintPreviewModal';
 import { TicketReceipt } from '../TicketReceipt';
 
 interface Props {
@@ -53,6 +56,7 @@ export function CustomerExperienceTab({
   onSave,
   onError,
 }: Props) {
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const accent = getAccentPalette(value.accentColor);
   const displayName = value.appName?.trim() || station.name || DEFAULT_APP_NAME;
   const activeTemplate: ReceiptTemplate = value.receiptTemplate ?? 'modern';
@@ -421,8 +425,36 @@ export function CustomerExperienceTab({
               templateOverride={activeTemplate}
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setPrintPreviewOpen(true)}
+            className="mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800"
+          >
+            <Printer className="h-4 w-4" />
+            Ouvrir l’aperçu d’impression &amp; logo
+          </button>
         </div>
       </aside>
+
+      <AnimatePresence>
+        {printPreviewOpen && (
+          <ReceiptPrintPreviewModal
+            ticket={sampleTicket}
+            station={station}
+            bayName="Baie 2"
+            washerNames="Moussa, Yao"
+            initialBranding={value}
+            canEditBranding={canEdit}
+            isSamplePreview
+            onBrandingDraftChange={onChange}
+            onSaveBranding={async (_stationId, nextBranding) => {
+              await onSave(nextBranding);
+            }}
+            onClose={() => setPrintPreviewOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </form>
   );
 }

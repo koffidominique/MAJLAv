@@ -282,7 +282,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
               Configuration initiale
             </p>
             <p className="text-[0.6875rem] text-slate-500 mt-0.5">
-              Étape {step} sur {STEPS.length} · {isSupabaseConfigured ? 'Synchro Supabase' : 'Sauvegarde locale'}
+              Étape {step} sur {STEPS.length} · {isSupabaseConfigured ? 'Synchro cloud' : 'Sauvegarde locale'}
             </p>
           </div>
         </div>

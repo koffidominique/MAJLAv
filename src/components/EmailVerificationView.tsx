@@ -105,7 +105,7 @@ export function EmailVerificationView({ supabaseConfigured, initialError = null,
         </span>
         <h1 className="mt-5 font-display text-2xl font-extrabold">{verified ? 'E-mail vérifié' : 'Vérifiez votre adresse e-mail'}</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          {verified ? 'Votre session est confirmée. Redirection vers votre station…' : 'Cliquez sur le lien reçu dans votre e-mail. Cette page vérifie automatiquement la session Supabase.'}
+          {verified ? 'Votre session est confirmée. Redirection vers votre station…' : 'Cliquez sur le lien reçu dans votre e-mail. Cette page vérifie automatiquement votre connexion.'}
         </p>
         {checking && !verified && <p className="mt-5 inline-flex items-center gap-2 text-xs text-slate-500"><RefreshCw className="h-4 w-4 animate-spin" />Vérification de la session…</p>}
         {error && <div role="alert" className="mt-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-left text-xs text-red-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
@@ -117,7 +117,7 @@ export function EmailVerificationView({ supabaseConfigured, initialError = null,
             <button type="submit" disabled={submitting || !supabaseConfigured} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Send className="h-4 w-4" />{submitting ? 'Envoi…' : 'Renvoyer le lien de confirmation'}</button>
           </form>
         )}
-        {!supabaseConfigured && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Supabase Auth doit être configuré pour vérifier l’e-mail.</p>}
+        {!supabaseConfigured && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">La vérification par e-mail est momentanément indisponible.</p>}
         <button type="button" onClick={onBack} className="mt-6 text-xs font-semibold text-slate-500 hover:text-slate-800">Retour à la connexion</button>
       </main>
     </div>

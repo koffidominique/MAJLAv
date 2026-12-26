@@ -54,7 +54,7 @@ async function invokeRpc<T>(
   fnName: string,
   params: Record<string, unknown>
 ): Promise<FinancialRpcResult<T>> {
-  if (!supabase) return { ok: false, rpcUnavailable: true, error: 'Supabase non configuré.' };
+  if (!supabase) return { ok: false, rpcUnavailable: true, error: 'Service serveur non configuré.' };
   const client = supabase;
   return measureRpcLatency(fnName, async () => {
     const { data, error } = await client.rpc(fnName, params);

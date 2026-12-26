@@ -401,6 +401,9 @@ export type BrandAccentColor =
   | 'indigo'
   | `#${string}`;
 export type ReceiptTemplate = 'modern' | 'thermal' | 'elegant';
+export type ReceiptLogoSize = 'sm' | 'md' | 'lg';
+export type ReceiptLogoShape = 'rounded' | 'square' | 'circle';
+export type ReceiptPaperFormat = '58mm' | '80mm' | 'a5' | 'a4';
 
 export interface StationBranding {
   appName?: string;
@@ -418,6 +421,8 @@ export interface StationBranding {
   showLogoOnReceipt?: boolean;
   showWashersOnReceipt?: boolean;
   showClientPhoneOnReceipt?: boolean;
+  receiptLogoSize?: ReceiptLogoSize;
+  receiptLogoShape?: ReceiptLogoShape;
   wifiName?: string;
   wifiPassword?: string;
   googleMapsUrl?: string;

@@ -137,7 +137,7 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
   ]);
 
   if (profilesRes.error) {
-    throw new Error('Impossible de charger les données Supabase.');
+    throw new Error('Impossible de charger les données.');
   }
   const failedQuery = [
     stationsRes,
@@ -152,7 +152,7 @@ export async function fetchSupabaseDatabase(): Promise<Partial<ERPDatabase> | nu
     msgRes,
   ].find((result) => result.error);
   if (failedQuery?.error) {
-    throw new Error(`Impossible de charger les données Supabase : ${failedQuery.error.message}`);
+    throw new Error(`Impossible de charger les données : ${failedQuery.error.message}`);
   }
 
   const users: UserAccount[] = (profilesRes.data ?? []).map((p) => ({
@@ -410,7 +410,7 @@ export async function signInWithSupabase(
   email: string,
   password: string
 ): Promise<{ userId: string } | { error: string }> {
-  if (!supabase) return { error: 'Supabase non configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     return { error: error ? mapSupabaseAuthError(error.message) : 'Identifiants invalides.' };
@@ -430,7 +430,7 @@ export async function signUpWithSupabase(payload: {
 }): Promise<
   { userId: string; needsEmailConfirmation: boolean } | { error: string }
 > {
-  if (!supabase) return { error: 'Supabase non configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const avatarUrl = await getEmailAvatarUrl(payload.email);
   const { data, error } = await supabase.auth.signUp({
     email: payload.email.trim().toLowerCase(),
@@ -468,7 +468,7 @@ export async function getSupabaseSessionUserId(): Promise<string | null> {
 export async function requestPasswordResetSupabase(
   email: string
 ): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase non configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const parsed = emailSchema.safeParse(email);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? 'Adresse e-mail invalide.' };
@@ -528,7 +528,7 @@ export async function saveOnboardingToSupabase(
   | { stationId: string; bayIds: string[]; washerIds: string[]; taskIds: string[]; subscriptionRequestId?: string }
   | { error: string }
 > {
-  if (!supabase) return { error: 'Supabase non configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
 
   const subscription = input.subscriptionRequest;
   // The profile lock in complete_onboarding makes a retry idempotent. This
@@ -631,7 +631,7 @@ export async function saveOnboardingToSupabase(
 }
 
 export async function updatePasswordSupabase(password: string): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase Auth n’est pas configuré.' };
+  if (!supabase) return { error: 'Le service de connexion n’est pas configuré.' };
   const validation = passwordSchema.safeParse(password);
   if (!validation.success) return { error: validation.error.issues[0]?.message ?? 'Mot de passe invalide.' };
   const { error } = await supabase.auth.updateUser({ password });
@@ -640,7 +640,7 @@ export async function updatePasswordSupabase(password: string): Promise<{ ok: tr
 }
 
 export async function resendVerificationSupabase(email: string): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase Auth n’est pas configuré.' };
+  if (!supabase) return { error: 'Le service de connexion n’est pas configuré.' };
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { error: 'Adresse e-mail requise.' };
   const { error } = await supabase.auth.resend({
@@ -672,7 +672,7 @@ export async function updateTeamMemberPermissionsSupabase(input: {
   memberId: string;
   permissions: ManagerPermissions;
 }): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const { error } = await supabase.rpc('update_team_member_permissions', {
     p_station_id: input.stationId,
     p_member_id: input.memberId,
@@ -688,7 +688,7 @@ export async function updateProfileSupabase(input: {
   phone: string;
   city: string;
 }): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const { error } = await supabase.from('profiles').update({
     full_name: input.fullName.trim(),
     phone: input.phone.trim(),
@@ -711,7 +711,7 @@ export async function updateStationSupabase(
     commissionRate: number;
   }
 ): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const { error } = await supabase.from('stations').update({
     name: input.name.trim(),
     city: input.city.trim(),
@@ -731,7 +731,7 @@ export async function updateStationBrandingSupabase(
   stationId: string,
   branding: Record<string, unknown>
 ): Promise<{ ok: true } | { error: string }> {
-  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  if (!supabase) return { error: 'Service serveur non configuré.' };
   const { error } = await supabase
     .from('stations')
     .update({ branding, updated_at: new Date().toISOString() })
@@ -868,7 +868,7 @@ export function mapTicketRow(t: Record<string, unknown>): WashTicket {
  * not by slicing the local IndexedDB snapshot, so large histories remain usable.
  */
 export async function fetchSupabaseTicketPage(queryInput: TicketQuery): Promise<TicketPage> {
-  if (!supabase) throw new Error('Supabase non configuré.');
+  if (!supabase) throw new Error('Service serveur non configuré.');
   const page = Math.max(1, Math.floor(queryInput.page ?? 1));
   const pageSize = Math.min(100, Math.max(10, Math.floor(queryInput.pageSize ?? 50)));
   let query = supabase

@@ -263,6 +263,62 @@
   background: rgba(71, 85, 105, 0.65);
 }
 
+/* Keep receipt preview sheets crisp white like real paper in dark mode */
+html.dark .receipt-paper-surface {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.dark .receipt-paper-surface .bg-white,
+html.dark .receipt-paper-surface .bg-white\/80 {
+  background-color: #ffffff !important;
+}
+
+html.dark .receipt-paper-surface .bg-slate-50,
+html.dark .receipt-paper-surface .bg-slate-50\/80,
+html.dark .receipt-paper-surface .bg-slate-50\/40 {
+  background-color: #f8fafc !important;
+}
+
+html.dark .receipt-paper-surface .border-slate-100,
+html.dark .receipt-paper-surface .border-slate-200,
+html.dark .receipt-paper-surface .border-slate-200\/80,
+html.dark .receipt-paper-surface .border-slate-300 {
+  border-color: #e2e8f0 !important;
+}
+
+html.dark .receipt-paper-surface .divide-slate-200 > :not(:first-child) {
+  border-color: #e2e8f0 !important;
+}
+
+html.dark .receipt-paper-surface .text-slate-950,
+html.dark .receipt-paper-surface .text-slate-900,
+html.dark .receipt-paper-surface .text-slate-800 {
+  color: #0f172a !important;
+}
+
+html.dark .receipt-paper-surface .text-slate-700,
+html.dark .receipt-paper-surface .text-slate-600 {
+  color: #475569 !important;
+}
+
+html.dark .receipt-paper-surface .text-slate-500,
+html.dark .receipt-paper-surface .text-slate-400 {
+  color: #64748b !important;
+}
+
+.receipt-preview-stage {
+  background-color: #e2e8f0;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+html.dark .receipt-preview-stage {
+  background-color: #09101f;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -281,7 +337,9 @@
   }
 
   .receipt-print-sheet,
-  .receipt-print-sheet * {
+  .receipt-print-sheet *,
+  .receipt-print-bundle,
+  .receipt-print-bundle * {
     visibility: visible;
   }
 
@@ -296,6 +354,56 @@
     border-color: #cbd5e1 !important;
     background: #ffffff !important;
     color: #0f172a !important;
+  }
+
+  .receipt-print-bundle {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 16px !important;
+    padding: 12px !important;
+    background: #ffffff !important;
+    transform: none !important;
+  }
+
+  .receipt-print-bundle .receipt-copy-item {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: center !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .receipt-print-bundle .receipt-copy-item:not(:last-child) {
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .receipt-print-bundle .receipt-paper-surface {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  .receipt-print-bundle[data-paper-format="58mm"] .receipt-paper-surface {
+    max-width: 58mm !important;
+  }
+
+  .receipt-print-bundle[data-paper-format="80mm"] .receipt-paper-surface {
+    max-width: 80mm !important;
+  }
+
+  .receipt-print-bundle[data-paper-format="a5"] .receipt-paper-surface {
+    max-width: 132mm !important;
+  }
+
+  .receipt-print-bundle[data-paper-format="a4"] .receipt-paper-surface {
+    max-width: 160mm !important;
   }
 }
 

@@ -148,10 +148,10 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
                   <LegalList items={['Identité, adresse e-mail, téléphone et ville du propriétaire.', 'Informations de la station et de son équipe.', 'Tickets, plaques, formules, montants et opérations de caisse enregistrés.', 'Dates, auteurs et motifs des entrées du journal d’audit.']} />
                 </LegalBlock>
                 <LegalBlock title="2. Finalités">
-                  <LegalParagraph>Ces données servent à fournir le service, authentifier les utilisateurs, suivre l’activité des stations, assurer le support et conserver une trace des actions sensibles. Le mode de paiement actuellement proposé est l’encaissement en espèces.</LegalParagraph>
+                  <LegalParagraph>Ces données servent à fournir le service, identifier les utilisateurs, suivre l’activité des stations, assurer le support et conserver une trace des actions sensibles. Le mode de paiement actuellement proposé est l’encaissement en espèces.</LegalParagraph>
                 </LegalBlock>
                 <LegalBlock title="3. Stockage et accès">
-                  <LegalParagraph>L’authentification est gérée par Supabase Auth. L’application utilise également le stockage local du navigateur et IndexedDB pour conserver une copie de travail et permettre l’accès hors ligne. L’écran du journal global est réservé au propriétaire des stations concernées et au webmaster.</LegalParagraph>
+                  <LegalParagraph>L’accès aux comptes est protégé par un service de connexion sécurisé. L’application utilise également le stockage local du navigateur et IndexedDB pour conserver une copie de travail et permettre l’accès hors ligne. L’écran du journal global est réservé au propriétaire des stations concernées et au webmaster.</LegalParagraph>
                   <LegalParagraph>Les prestataires techniques, leur localisation et les mesures de sous-traitance doivent être documentés dans la version finale de cette politique.</LegalParagraph>
                 </LegalBlock>
                 <LegalBlock title="4. Conservation et sécurité">
@@ -194,7 +194,7 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
                 </LegalBlock>
                 <LegalBlock title="2. Hébergement">
                   <LegalParagraph>Nom du prestataire, adresse, pays et coordonnées : <strong className="text-amber-800">À COMPLÉTER</strong>.</LegalParagraph>
-                  <LegalParagraph>Les informations techniques de Supabase Auth ne remplacent pas les mentions légales de l’hébergeur du site.</LegalParagraph>
+                  <LegalParagraph>Les informations techniques du service d’accès ne remplacent pas les mentions légales de l’hébergeur du site.</LegalParagraph>
                 </LegalBlock>
                 <LegalBlock title="3. Propriété intellectuelle">
                   <LegalParagraph>La marque LavePro CI, l’interface et les contenus propres au service sont protégés. Toute reproduction ou utilisation sans autorisation devra être examinée par l’éditeur.</LegalParagraph>

@@ -326,6 +326,8 @@ const appActions = useAppActions();
                 if (ticket) appActions.setModal('receipt', ticket.id);
                 else appActions.setModal(null);
               }}
+              canEditBranding={permissions.canManageStations}
+              onUpdateBranding={handleUpdateBranding}
             />
         );
       case 'loyalty':

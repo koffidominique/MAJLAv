@@ -72,7 +72,7 @@ export function sanitizeAuthRoute(value: string | null): string | null {
 /** Build a root callback URL while retaining the final hash route. */
 export function buildAuthCallbackUrl(route: string, origin: string): string {
   const target = sanitizeAuthRoute(route);
-  if (!target) throw new Error('Route de retour Auth invalide.');
+  if (!target) throw new Error('Lien de retour invalide.');
   const url = new URL('/', origin);
   url.searchParams.set(AUTH_CALLBACK_TARGET_PARAM, target);
   return url.toString();

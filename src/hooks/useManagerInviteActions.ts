@@ -168,7 +168,7 @@ export function useManagerInviteActions(deps: ManagerInviteActionsDeps) {
     const passwordValidation = passwordSchema.safeParse(password);
     if (!passwordValidation.success) throw new Error(passwordValidation.error.issues[0]?.message ?? 'Mot de passe invalide.');
     const authUser = await getSupabaseAuthUser();
-    if (!authUser?.email) throw new Error('La session Supabase ou son adresse email est introuvable.');
+    if (!authUser?.email) throw new Error('Votre session ou votre adresse e-mail est introuvable.');
     const remoteBeforeAccept = await fetchSupabaseDatabase().catch(() => null);
     const invitation = remoteBeforeAccept?.managerInvites?.find((item) => item.inviteToken === inviteToken)
       ?? db.managerInvites.find((item) => item.inviteToken === inviteToken);

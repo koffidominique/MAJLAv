@@ -57,7 +57,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel className="overflow-hidden">
-          <PanelHeader title="Annuaire des accès" description="Profils Supabase visibles pour le webmaster." />
+          <PanelHeader title="Annuaire des accès" description="Comptes visibles pour le webmaster." />
           <div className="border-b border-slate-100 p-4">
             <label className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un nom, e-mail ou rôle…" className="min-h-[44px] w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-sky-600" /></label>
           </div>
@@ -102,7 +102,7 @@ export function SuperAdminAccessCenter({ users, managerInvites }: Props) {
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-violet-100 bg-violet-50 p-4 text-xs leading-relaxed text-violet-800"><KeyRound className="mt-0.5 h-4 w-4 shrink-0" /><div><p className="font-bold">Attribution des rôles protégée</p><p className="mt-1">Pour éviter une élévation de privilèges depuis le navigateur, la création d’un webmaster et la modification de son rôle se font dans Supabase Auth / SQL Editor par un administrateur autorisé. Cette vue ne propose aucune mutation de rôle.</p></div></div>
+      <div className="flex items-start gap-3 rounded-2xl border border-violet-100 bg-violet-50 p-4 text-xs leading-relaxed text-violet-800"><KeyRound className="mt-0.5 h-4 w-4 shrink-0" /><div><p className="font-bold">Attribution des rôles protégée</p><p className="mt-1">Pour éviter une élévation de privilèges depuis le navigateur, la création d’un webmaster et la modification de son rôle se font uniquement par un administrateur système autorisé. Cette vue ne propose aucune mutation de rôle.</p></div></div>
     </div>
   );
 }

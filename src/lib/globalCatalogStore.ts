@@ -231,7 +231,7 @@ export async function publishGlobalCatalog(
           ok: false,
           snapshot: current,
           remoteSaved: false,
-          error: 'Publication refusée : droits SuperAdmin insuffisants sur Supabase.',
+          error: 'Publication refusée : droits administrateur insuffisants.',
         };
       }
       if (code === '23505') {
@@ -239,7 +239,7 @@ export async function publishGlobalCatalog(
           ok: false,
           snapshot: current,
           remoteSaved: false,
-          error: `La version v${snapshot.version} existe déjà sur Supabase. Rechargez le catalogue avant de republier.`,
+          error: `La version v${snapshot.version} existe déjà. Rechargez le catalogue avant de republier.`,
         };
       }
       saveGlobalCatalogLocal(snapshot);
@@ -250,7 +250,7 @@ export async function publishGlobalCatalog(
         error:
           code === '42P01' || code === 'PGRST205'
             ? 'Publié localement (la table distante global_service_catalog n’est pas encore migrée).'
-            : `Publié localement uniquement (${error.message || 'erreur réseau Supabase'}).`,
+            : `Publié localement uniquement (${error.message || 'erreur réseau'}).`,
       };
     }
     saveGlobalCatalogLocal(snapshot);
@@ -261,7 +261,7 @@ export async function publishGlobalCatalog(
       ok: true,
       snapshot,
       remoteSaved: false,
-      error: 'Publié localement (serveur Supabase inaccessible).',
+      error: 'Publié localement (serveur inaccessible).',
     };
   }
 }

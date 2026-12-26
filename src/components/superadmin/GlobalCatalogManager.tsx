@@ -266,7 +266,7 @@ export function GlobalCatalogManager() {
       result.remoteSaved
         ? {
             tone: 'success',
-            message: `Catalogue global v${result.snapshot.version} publié sur Supabase. Les stations existantes conservent leurs personnalisations.`,
+            message: `Catalogue global v${result.snapshot.version} publié. Les stations existantes conservent leurs personnalisations.`,
           }
         : {
             tone: 'warning',

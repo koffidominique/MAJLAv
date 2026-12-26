@@ -54,7 +54,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
   // Public client login — Supabase Auth is the only production identity provider.
   const handleLogin = async (email: string, password: string) => {
     if (!isSupabaseConfigured) {
-      return { ok: false, error: 'La connexion Supabase Auth n’est pas configurée.' };
+      return { ok: false, error: 'Le service de connexion n’est pas configuré.' };
     }
     if (!offlineSync.isOnline) {
       return { ok: false, error: 'La connexion nécessite une connexion internet.' };
@@ -84,7 +84,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
       (!profile.onboardingCompleted || !remote?.stations?.some((s) => s.ownerId === profile.id));
     fireToast(
       `Bienvenue, ${profile.fullName}`,
-      needsOnb ? 'Terminons la configuration de votre station.' : 'Connecté via Supabase Auth.',
+      needsOnb ? 'Terminons la configuration de votre station.' : 'Vous êtes maintenant connecté.',
       'info'
     );
     return { ok: true };
@@ -93,7 +93,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
   // Restricted Webmaster login (#/webmaster only), always through Supabase Auth.
   const handleWebmasterLogin = async (email: string, password: string) => {
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      return { ok: false, error: 'Supabase Auth et une connexion internet sont requis.' };
+      return { ok: false, error: 'Une connexion internet est requise.' };
     }
     const authRes = await signInWithSupabase(email, password);
     if ('error' in authRes) return { ok: false, error: 'Identifiants webmaster invalides.' };
@@ -138,7 +138,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
 
   const handleRegister = async (payload: RegisterPayload) => {
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      return { ok: false, error: 'L’inscription nécessite Supabase Auth et une connexion internet.' };
+      return { ok: false, error: 'L’inscription nécessite une connexion internet.' };
     }
     const cleanEmail = payload.email.trim().toLowerCase();
     const nowIso = new Date().toISOString();
@@ -186,7 +186,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
 
   const handleForgotPassword = async (email: string) => {
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      return { ok: false, error: 'La réinitialisation nécessite Supabase Auth et internet.' };
+      return { ok: false, error: 'La réinitialisation nécessite une connexion internet.' };
     }
     const res = await requestPasswordResetSupabase(email);
     if ('error' in res) return { ok: false, error: res.error };
@@ -195,7 +195,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
 
   const handleResetPassword = async (password: string): Promise<ActionResult> => {
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      return { ok: false, error: 'La réinitialisation nécessite Supabase Auth et internet.' };
+      return { ok: false, error: 'La réinitialisation nécessite une connexion internet.' };
     }
     const result = await updatePasswordSupabase(password);
     if ('error' in result) return { ok: false, error: result.error };
@@ -204,7 +204,7 @@ export function useAuthActions(deps: AuthActionsDeps) {
 
   const handleResendVerification = async (email: string): Promise<ActionResult> => {
     if (!isSupabaseConfigured || !offlineSync.isOnline) {
-      return { ok: false, error: 'Le renvoi nécessite Supabase Auth et internet.' };
+      return { ok: false, error: 'Le renvoi nécessite une connexion internet.' };
     }
     const result = await resendVerificationSupabase(email);
     if ('error' in result) return { ok: false, error: result.error };

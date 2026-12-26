@@ -18,7 +18,7 @@ export async function createWaveCheckout(
     throw new Error('Le Checkout Wave est désactivé en mode espèces. Demandez une référence au webmaster.');
   }
   if (!supabase) {
-    throw new Error('Wave Business est disponible après configuration du backend Supabase.');
+    throw new Error('Wave Business est momentanément indisponible.');
   }
   const { data, error } = await supabase.functions.invoke('wave-checkout', {
     body: {
@@ -66,7 +66,7 @@ export async function sendManagerInviteEmail(input: {
 }
 
 export async function requestManagerMagicLink(email: string, inviteToken: string): Promise<void> {
-  if (!supabase) throw new Error('La connexion magic link nécessite Supabase Auth.');
+  if (!supabase) throw new Error('L’envoi du lien de connexion est momentanément indisponible.');
   // The server validates the pending invitation and its recipient before
   // asking Supabase Auth to send a magic link. No password is stored locally.
   const { data, error } = await supabase.functions.invoke('manager-invite', {
@@ -82,7 +82,7 @@ export async function requestManagerMagicLink(email: string, inviteToken: string
 }
 
 export async function acceptManagerInvite(inviteToken: string): Promise<void> {
-  if (!supabase) throw new Error('L’acceptation Supabase nécessite une session authentifiée.');
+  if (!supabase) throw new Error('L’acceptation nécessite une session active.');
   const { error } = await supabase.rpc('accept_manager_invite', { p_token: inviteToken });
   if (error) throw new Error(error.message);
 }

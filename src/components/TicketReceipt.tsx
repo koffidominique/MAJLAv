@@ -12,7 +12,15 @@ import {
   Wallet,
   Wifi,
 } from 'lucide-react';
-import type { ReceiptTemplate, Station, StationBranding, WashTicket } from '../types';
+import type {
+  ReceiptLogoShape,
+  ReceiptLogoSize,
+  ReceiptPaperFormat,
+  ReceiptTemplate,
+  Station,
+  StationBranding,
+  WashTicket,
+} from '../types';
 import {
   DEFAULT_APP_NAME,
   DEFAULT_RECEIPT_FOOTER,
@@ -39,7 +47,36 @@ export interface TicketReceiptProps {
   washerNames?: string;
   brandingOverride?: StationBranding;
   templateOverride?: ReceiptTemplate;
+  paperFormat?: ReceiptPaperFormat;
+  grayscale?: boolean;
+  /** Disable fixed-position print class when nested inside a multi-copy print bundle */
+  embeddedInBundle?: boolean;
 }
+
+const LOGO_SIZE_CLASS: Record<ReceiptLogoSize, string> = {
+  sm: 'h-9 w-9',
+  md: 'h-11 w-11',
+  lg: 'h-14 w-14',
+};
+
+const LOGO_ICON_SIZE_CLASS: Record<ReceiptLogoSize, string> = {
+  sm: 'h-4 w-4',
+  md: 'h-5 w-5',
+  lg: 'h-6 w-6',
+};
+
+const LOGO_SHAPE_CLASS: Record<ReceiptLogoShape, string> = {
+  rounded: 'rounded-xl',
+  square: 'rounded-none',
+  circle: 'rounded-full',
+};
+
+const PAPER_WIDTH_CLASS: Record<ReceiptPaperFormat, string> = {
+  '58mm': 'max-w-[235px]',
+  '80mm': 'max-w-[320px]',
+  a5: 'max-w-[440px]',
+  a4: 'max-w-[480px]',
+};
 
 export function TicketReceipt({
   ticket,
@@ -48,6 +85,9 @@ export function TicketReceipt({
   washerNames,
   brandingOverride,
   templateOverride,
+  paperFormat,
+  grayscale = false,
+  embeddedInBundle = false,
 }: TicketReceiptProps) {
   const baseBranding = resolveStationBranding(station);
   const branding = brandingOverride
@@ -56,7 +96,22 @@ export function TicketReceipt({
 
   const template: ReceiptTemplate = templateOverride ?? branding.receiptTemplate ?? 'modern';
   const accent = getAccentPalette(branding.accentColor);
-  const displayName = station.name || branding.appName || DEFAULT_APP_NAME;
+  const customAppName = branding.appName?.trim();
+  const displayName =
+    brandingOverride?.appName?.trim() ||
+    (customAppName && customAppName !== DEFAULT_APP_NAME ? customAppName : '') ||
+    station.name ||
+    customAppName ||
+    DEFAULT_APP_NAME;
+  const logoSize: ReceiptLogoSize = branding.receiptLogoSize ?? 'md';
+  const logoShape: ReceiptLogoShape = branding.receiptLogoShape ?? 'rounded';
+  const logoSizeClass = LOGO_SIZE_CLASS[logoSize];
+  const logoIconClass = LOGO_ICON_SIZE_CLASS[logoSize];
+  const logoShapeClass = LOGO_SHAPE_CLASS[logoShape];
+  const thermalWidthClass = paperFormat ? PAPER_WIDTH_CLASS[paperFormat] : 'max-w-[320px]';
+  const cardWidthClass = paperFormat ? PAPER_WIDTH_CLASS[paperFormat] : 'max-w-sm';
+  const printSheetClass = embeddedInBundle ? 'receipt-paper-surface' : 'receipt-print-sheet receipt-paper-surface';
+  const grayscaleClass = grayscale ? 'grayscale contrast-110' : '';
   const discount = Math.max(0, Math.round(ticket.discountAmount ?? 0));
   const netAmount = ticketNetAmount(ticket);
   const lineItems = getTicketLineItems(ticket);
@@ -93,14 +148,16 @@ export function TicketReceipt({
      -------------------------------------------------------------------------- */
   if (template === 'thermal') {
     return (
-      <article className="receipt-print-sheet mx-auto w-full max-w-[320px] rounded-xl border border-slate-300 bg-white px-5 py-5 font-mono text-[0.6875rem] leading-relaxed text-slate-900 shadow-sm">
+      <article
+        className={`${printSheetClass} ${grayscaleClass} mx-auto w-full ${thermalWidthClass} rounded-xl border border-slate-300 bg-white px-5 py-5 font-mono text-[0.6875rem] leading-relaxed text-slate-900 shadow-sm`}
+      >
         {/* Header */}
         <div className="text-center">
           {showLogo && branding.logoDataUrl && (
             <img
               src={branding.logoDataUrl}
               alt={displayName}
-              className="mx-auto mb-2 h-11 w-11 rounded-lg border border-slate-200 object-cover grayscale contrast-125"
+              className={`mx-auto mb-2 ${logoSizeClass} ${logoShapeClass} border border-slate-200 object-cover grayscale contrast-125`}
             />
           )}
           <p className="text-sm font-extrabold uppercase tracking-wider text-slate-950">
@@ -284,7 +341,9 @@ export function TicketReceipt({
      -------------------------------------------------------------------------- */
   if (template === 'elegant') {
     return (
-      <article className="receipt-print-sheet mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
+      <article
+        className={`${printSheetClass} ${grayscaleClass} mx-auto w-full ${cardWidthClass} overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm`}
+      >
         <div className="h-1.5 w-full" style={{ background: `linear-gradient(90deg, ${accent.gradientFrom}, ${accent.gradientTo})` }} />
         <div className="p-6 space-y-5">
           {/* Header */}
@@ -295,14 +354,14 @@ export function TicketReceipt({
                   <img
                     src={branding.logoDataUrl}
                     alt={displayName}
-                    className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 object-cover"
+                    className={`${logoSizeClass} ${logoShapeClass} shrink-0 border border-slate-200 object-cover`}
                   />
                 ) : (
                   <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+                    className={`flex ${logoSizeClass} ${logoShapeClass} shrink-0 items-center justify-center text-white`}
                     style={{ background: `linear-gradient(135deg, ${accent.gradientFrom}, ${accent.gradientTo})` }}
                   >
-                    <Droplets className="h-5 w-5" />
+                    <Droplets className={logoIconClass} />
                   </span>
                 )
               )}
@@ -517,7 +576,9 @@ export function TicketReceipt({
      MODERN CARD TEMPLATE (Default)
      -------------------------------------------------------------------------- */
   return (
-    <article className="receipt-print-sheet mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
+    <article
+      className={`${printSheetClass} ${grayscaleClass} mx-auto w-full ${cardWidthClass} overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm`}
+    >
       {/* Branded Top Band */}
       <div
         className="px-5 py-4 text-white"
@@ -532,11 +593,11 @@ export function TicketReceipt({
                 <img
                   src={branding.logoDataUrl}
                   alt={displayName}
-                  className="h-11 w-11 shrink-0 rounded-xl border border-white/30 bg-white/15 object-cover"
+                  className={`${logoSizeClass} ${logoShapeClass} shrink-0 border border-white/30 bg-white/15 object-cover`}
                 />
               ) : (
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white">
-                  <Droplets className="h-5 w-5" />
+                <span className={`flex ${logoSizeClass} ${logoShapeClass} shrink-0 items-center justify-center border border-white/25 bg-white/15 text-white`}>
+                  <Droplets className={logoIconClass} />
                 </span>
               )
             )}

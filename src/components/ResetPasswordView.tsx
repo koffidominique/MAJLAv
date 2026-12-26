@@ -120,7 +120,7 @@ export function ResetPasswordView({ supabaseConfigured, initialError = null, onR
       <main className="w-full max-w-md rounded-3xl surface-elevated p-6 sm:p-8">
         <div className="flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-700"><KeyRound className="h-6 w-6" /></span>
-          <div><h1 className="font-display text-2xl font-extrabold">Nouveau mot de passe</h1><p className="mt-1 text-xs text-slate-500">Réinitialisation sécurisée Supabase Auth</p></div>
+          <div><h1 className="font-display text-2xl font-extrabold">Nouveau mot de passe</h1><p className="mt-1 text-xs text-slate-500">Réinitialisation sécurisée du mot de passe</p></div>
         </div>
 
         {error && <div role="alert" className="mt-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
@@ -129,7 +129,7 @@ export function ResetPasswordView({ supabaseConfigured, initialError = null, onR
         {checking ? (
           <p className="mt-8 text-center text-sm text-slate-500">Vérification de la session de récupération…</p>
         ) : !supabaseConfigured ? (
-          <div className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">La réinitialisation nécessite la configuration de Supabase Auth.</div>
+          <div className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">La réinitialisation est momentanément indisponible.</div>
         ) : hasSession ? (
           <form onSubmit={submit} className="mt-6 space-y-4">
             <p className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">La session de récupération est valide. Choisissez un nouveau mot de passe.</p>

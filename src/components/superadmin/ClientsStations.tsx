@@ -207,7 +207,7 @@ export function SuperAdminClientsStations({
                   </div>
                 )}
                 {selected.role !== 'owner' && (
-                  <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Les rôles opérationnels sont rattachés à un propriétaire. Leur attribution reste gérée par les invitations Supabase.</p>
+                  <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Les rôles opérationnels sont rattachés à un propriétaire. Leur attribution reste gérée par les invitations envoyées par e-mail.</p>
                 )}
               </div>
             </Panel>

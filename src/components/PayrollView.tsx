@@ -219,7 +219,7 @@ export function PayrollView({
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-sky-950"><UserPlus className="h-4 w-4" />Inviter un gérant ou caissier</h3>
-            <p className="mt-1 text-xs text-sky-800">Lien unique + email. En mode Supabase, un magic link sans mot de passe est envoyé ; le rôle est appliqué après acceptation.</p>
+            <p className="mt-1 text-xs text-sky-800">Lien unique + e-mail. Un lien de connexion sans mot de passe est envoyé ; le rôle est appliqué après acceptation.</p>
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="gerant@station.ci" className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs" />
               <select value={role} onChange={(e) => setRole(e.target.value as 'manager' | 'cashier')} className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs"><option value="manager">Gérant</option><option value="cashier">Caissier</option></select>
@@ -244,7 +244,7 @@ export function PayrollView({
             })}
           </div>
           {!permissions.canManageTeam && <p className="text-xs text-amber-700">Seul un propriétaire ou un gérant autorisé peut inviter des membres.</p>}
-          <p className="flex items-center gap-1 text-[0.6875rem] text-slate-500"><ReceiptText className="h-3.5 w-3.5" />Les permissions sont aussi appliquées dans les policies Supabase après migration.</p>
+          <p className="flex items-center gap-1 text-[0.6875rem] text-slate-500"><ReceiptText className="h-3.5 w-3.5" />Les permissions sont également appliquées côté serveur.</p>
         </div>
       )}
     </section>

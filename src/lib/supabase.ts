@@ -79,7 +79,7 @@ export function initializeSupabaseAuth(): Promise<AuthInitializationResult> {
         'Auth initialization failed'
       );
       replaceBrowserUrl(completed.href);
-      return { error: 'La vérification Supabase est momentanément indisponible.' };
+      return { error: 'La vérification de votre session est momentanément indisponible.' };
     });
   return authInitialization;
 }

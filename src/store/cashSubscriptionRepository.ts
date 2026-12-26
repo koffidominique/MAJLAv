@@ -117,7 +117,7 @@ function rpcError(error: unknown, fallback: string): Error {
 
 function requireClient(): NonNullable<typeof supabase> {
   if (!supabase) {
-    throw new Error('La validation en espèces nécessite Supabase Auth et une connexion internet.');
+    throw new Error('La validation en espèces nécessite une connexion internet.');
   }
   return supabase;
 }

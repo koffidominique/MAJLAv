@@ -106,7 +106,7 @@ async function updateWithVersionRetry(
   body: Record<string, unknown>,
   missingMessage: string
 ): Promise<VersionUpdateResult> {
-  if (!supabase) throw new Error('Supabase non configuré.');
+  if (!supabase) throw new Error('Service serveur non configuré.');
   let currentBody = body;
   for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
     const latest = await findById(table, remoteId);
@@ -152,7 +152,7 @@ async function deleteWithVersionRetry(
   remoteId: string,
   clientUpdatedAt: string
 ): Promise<PushResult> {
-  if (!supabase) throw new Error('Supabase non configuré.');
+  if (!supabase) throw new Error('Service serveur non configuré.');
   for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
     const latest = await findById(table, remoteId);
     if (!latest) return {};
@@ -186,7 +186,7 @@ async function deleteWithVersionRetry(
  * method for wash-ticket collections.
  */
 async function replayQueuedTicketPayment(ticketId: string): Promise<void> {
-  if (!supabase) throw new Error('Supabase non configuré.');
+  if (!supabase) throw new Error('Service serveur non configuré.');
   const { error } = await supabase.rpc('pay_wash_ticket', {
     p_ticket_id: ticketId,
     p_payment_method: 'cash',
@@ -201,9 +201,9 @@ export async function pushQueuedMutationToSupabase(
   item: SyncQueueItem,
   identityStore: SyncIdentityStore
 ): Promise<PushResult> {
-  if (!isSupabaseConfigured || !supabase) throw new Error('Supabase non configuré.');
+  if (!isSupabaseConfigured || !supabase) throw new Error('Service serveur non configuré.');
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) throw new Error('Session Supabase requise.');
+  if (!sessionData.session) throw new Error('Session active requise.');
 
   const mappings = await identityStore.getIdMappings();
   const resolved = resolveQueuedItem(item, mappings);
@@ -353,7 +353,7 @@ export async function pushQueuedMutationToSupabase(
       }
     }
     if (error) throw error;
-    if (!data?.id) throw new Error('Supabase n’a pas retourné l’UUID créé.');
+    if (!data?.id) throw new Error('Identifiant distant manquant après création.');
     const remoteId = String(data.id);
     if (localId !== remoteId) await identityStore.registerIdMapping(localId, remoteId);
     if (preparedCreate.wantsPayment) {
@@ -377,7 +377,7 @@ export async function pushQueuedMutationToSupabase(
 
   if (!remoteRow) {
     if (resolved.action === 'delete') return {};
-    throw new Error('L’élément Supabase est introuvable ; la mutation reste en file d’erreurs.');
+    throw new Error('L’élément distant est introuvable ; la mutation reste en file d’erreurs.');
   }
   remoteId = String(remoteRow.id);
   const isFinancial = isFinancialSyncEntity(resolved.entity);
@@ -435,7 +435,7 @@ export async function pushQueuedMutationToSupabase(
           remoteId,
           clientUpdatedAt,
           body,
-          'L’élément a été supprimé sur Supabase ; vérifiez la file d’erreurs.'
+          'L’élément a été supprimé sur le serveur ; vérifiez la file d’erreurs.'
         );
         if (pushed.remoteWins) return { remoteId, remoteRow: pushed.row, remoteWins: true };
         pushedRow = pushed.row;

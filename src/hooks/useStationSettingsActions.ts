@@ -87,7 +87,7 @@ export function useStationSettingsActions(deps: StationSettingsActionsDeps) {
     }
     if (isSupabaseConfigured) {
       if (!offlineSync.isOnline) return { ok: false, error: 'La modification du profil nécessite une connexion internet.' };
-      if (!isUuid(currentUser.id)) return { ok: false, error: 'Le profil Supabase est introuvable.' };
+      if (!isUuid(currentUser.id)) return { ok: false, error: 'Votre profil est introuvable.' };
       const result = await updateProfileSupabase({ userId: currentUser.id, ...input });
       if ('error' in result) return { ok: false, error: result.error };
     }

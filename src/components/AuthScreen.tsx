@@ -260,7 +260,7 @@ export function AuthScreen({
                 </div>
                 <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-slate-500">
                   <Database className="h-3 w-3 text-emerald-600" />
-                  {isSupabaseConfigured ? 'Supabase Auth' : 'Supabase Auth requis'}
+                  {isSupabaseConfigured ? 'Connexion sécurisée' : 'Mode hors ligne'}
                 </span>
               </div>
 
@@ -429,7 +429,7 @@ export function AuthScreen({
                 ERP mobile-first & hors ligne · Côte d’Ivoire
               </p>
               <h2 className="mt-1.5 font-display text-xl sm:text-3xl font-extrabold text-white leading-snug max-w-xl [text-wrap:balance]">
-                Baies chronométrées, tickets digitaux, fidélité 10 lavages et synchronisation Supabase.
+                Baies chronométrées, tickets digitaux, fidélité 10 lavages et sauvegarde cloud sécurisée.
               </h2>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-200">
                 <span>Wave & Orange Money</span>

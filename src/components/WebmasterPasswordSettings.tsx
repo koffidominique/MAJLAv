@@ -64,8 +64,8 @@ export function WebmasterPasswordSettings({ onUpdatePassword }: Props) {
       </div>
 
       <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-        Cette action concerne uniquement votre compte administrateur. Le nouveau mot de passe est transmis
-        directement à Supabase Auth et n’est pas enregistré dans l’application.
+        Cette action concerne uniquement votre compte administrateur. Le nouveau mot de passe est chiffré
+        et n’est jamais enregistré en clair dans l’application.
       </p>
 
       {error && (
