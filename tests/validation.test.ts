@@ -9,6 +9,7 @@ import {
   normalizePlate,
   positiveFcfAmountSchema,
   pricingFormulaSchema,
+  registerSchema,
   ticketSchema,
 } from '../src/lib/validation/schemas.ts';
 
@@ -35,6 +36,21 @@ test('validation: FCFA amounts enforce finite non-negative integers with upper b
 
   assert.equal(positiveFcfAmountSchema.safeParse(0).success, false);
   assert.equal(positiveFcfAmountSchema.safeParse(500).success, true);
+});
+
+test('validation: registration only accepts the free trial', () => {
+  const registration = {
+    fullName: 'Awa Koffi',
+    email: 'awa@example.ci',
+    phone: '+225 07 12 34 56 78',
+    password: 'secret123',
+    confirmPassword: 'secret123',
+    city: 'Abidjan',
+  };
+
+  assert.equal(registerSchema.safeParse({ ...registration, requestedPlan: 'free_trial' }).success, true);
+  assert.equal(registerSchema.safeParse({ ...registration, requestedPlan: 'starter' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...registration, requestedPlan: 'pro' }).success, false);
 });
 
 test('validation: service categories are optional for legacy pricing and bounded for custom services', () => {

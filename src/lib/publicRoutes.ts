@@ -1,5 +1,3 @@
-import type { PlanId } from '../types';
-
 export type LegalSection = 'cgu' | 'privacy' | 'legal';
 
 /** Return the route portion of a hash URL, without its query string. */
@@ -22,12 +20,9 @@ export function getAuthRoute(hash: string): 'login' | 'register' | null {
   return null;
 }
 
-/** Read only the two paid plans from a registration link. */
-export function getRequestedPlan(hash: string): PlanId {
-  const queryStart = hash.indexOf('?');
-  if (queryStart < 0) return 'free_trial';
-  const plan = new URLSearchParams(hash.slice(queryStart + 1)).get('plan');
-  return plan === 'starter' || plan === 'pro' ? plan : 'free_trial';
+/** Registration only offers the free trial; ignore legacy paid-plan links. */
+export function getRequestedPlan(_hash: string): 'free_trial' {
+  return 'free_trial';
 }
 
 /** Legal pages have stable URLs so they can be shared and opened directly. */

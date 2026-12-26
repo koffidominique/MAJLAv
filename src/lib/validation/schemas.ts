@@ -99,7 +99,7 @@ export const registerSchema = z.object({
   password: passwordSchema,
   confirmPassword: z.string(),
   city: z.string().trim().min(2, 'La ville est requise.').max(100),
-  requestedPlan: z.enum(['free_trial', 'starter', 'pro']),
+  requestedPlan: z.literal('free_trial'),
 }).refine((value) => value.password === value.confirmPassword, {
   message: 'Les deux mots de passe ne correspondent pas.',
   path: ['confirmPassword'],
