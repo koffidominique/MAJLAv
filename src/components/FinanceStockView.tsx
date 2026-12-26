@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
-  Award,
   Clock,
   Copy,
   Download,
@@ -16,7 +15,7 @@ import {
   Wallet,
   ArrowUpRight,
 } from 'lucide-react';
-import type { FleetClient, InventoryItem, PlanDefinition, Station, WashTicket } from '../types';
+import type { InventoryItem, PlanDefinition, Station, WashTicket } from '../types';
 import type { FireToast } from '../hooks/appDeps';
 import type { InventoryItemPatch } from '../hooks/useInventoryActions';
 import { PAYMENT_METHODS } from '../constants';
@@ -29,7 +28,6 @@ interface Props {
   station: Station;
   tickets: WashTicket[];
   inventory: InventoryItem[];
-  clients: FleetClient[];
   plan: PlanDefinition;
   canViewFinancials?: boolean;
   onUpdateStock: (itemId: string, delta: number) => void;
@@ -57,7 +55,6 @@ export function FinanceStockView({
   station,
   tickets,
   inventory,
-  clients,
   plan,
   canViewFinancials = true,
   onUpdateStock,
@@ -265,10 +262,10 @@ export function FinanceStockView({
         </div>
       </section>
 
-      {/* Pro-gated modules: Inventory & Loyalty */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Stock produits & consommables */}
+      <div className="grid grid-cols-1 gap-6">
         {/* Inventory */}
-        <section className="lg:col-span-7 surface-elevated rounded-2xl p-5">
+        <section className="surface-elevated rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
@@ -632,64 +629,6 @@ export function FinanceStockView({
           )}
         </section>
 
-        {/* Loyalty / Fleets */}
-        <section className="lg:col-span-5 surface-elevated rounded-2xl p-5">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-amber-600" />
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Fidélité & flottes (VTC)
-              </h2>
-            </div>
-            {!plan.hasFleetLoyalty && (
-              <span className="text-xs font-medium text-amber-700">Plan Pro</span>
-            )}
-          </div>
-
-          {!plan.hasFleetLoyalty ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-              <Lock className="mx-auto h-6 w-6 text-slate-400" />
-              <p className="mt-2 text-sm font-semibold text-slate-800">
-                Programme fidélité réservé au Plan Pro
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Fidélisez vos clients réguliers et vos partenaires flottes Yango / entreprises (ex. 10e lavage offert).
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {clients.map((c) => {
-                const progress = Math.min(100, Math.round(((c.washesCount % c.freeWashThreshold) / c.freeWashThreshold) * 100));
-                const freeReady = c.washesCount >= c.freeWashThreshold;
-                return (
-                  <div key={c.id} className="rounded-xl border border-slate-200 p-3.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900 truncate">{c.name}</p>
-                      <span className="font-mono text-xs font-bold text-slate-900 tabular-nums shrink-0">
-                        {money(c.totalSpent)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">{c.company || c.phone}</p>
-                    <div className="mt-2.5 flex items-center justify-between text-[0.6875rem] mb-1">
-                      <span className="text-slate-600 tabular-nums">
-                        {c.washesCount} lavages cumulés
-                      </span>
-                      <span className={freeReady ? 'font-semibold text-emerald-700' : 'text-slate-500'}>
-                        {freeReady ? '1 lavage offert dispo !' : `${c.freeWashThreshold - (c.washesCount % c.freeWashThreshold)} avant gratuit`}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${freeReady ? 'bg-emerald-600' : 'bg-amber-500'}`}
-                        style={{ width: `${freeReady ? 100 : progress}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
       </div>
     </div>
   );
