@@ -6,11 +6,13 @@ import type {
   ServicePackage,
   ServicePricingMode,
   ServiceTier,
+  ServiceTypeDefinition,
   StationEquipment,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../../types';
 import { formatDuration, formatFCFA, generateId } from '../../utils/format';
-import { ALL_VEHICLE_TYPES } from '../../lib/serviceCatalog';
+import { getDefaultServiceTypes } from '../../lib/serviceCatalog';
 import { checkEquipmentAvailability, getServiceCompatibilityStatus } from '../../lib/pricingEngine';
 import { servicePackageSchema } from '../../lib/validation/schemas';
 
@@ -25,23 +27,28 @@ interface Props {
   packages: ServicePackage[];
   services: ServiceDefinition[];
   equipments: StationEquipment[];
+  vehicleCategories?: VehicleCategoryDefinition[];
+  serviceTypes?: ServiceTypeDefinition[];
   canManage: boolean;
   onSavePackage: (pkg: ServicePackage, isNew: boolean) => boolean;
   onDeletePackage: (pkg: ServicePackage) => void;
   onTogglePackage: (pkgId: string) => void;
 }
 
-function emptyPackage(): ServicePackage {
+function emptyPackage(vehicleCategories: VehicleCategoryDefinition[]): ServicePackage {
+  const basePrice = 5000;
   return {
     id: generateId('pkg'),
     name: '',
     tier: 'custom',
     description: '',
     serviceIds: [],
-    compatibleVehicles: [...ALL_VEHICLE_TYPES],
+    compatibleVehicles: vehicleCategories.map((v) => v.id),
     pricingMode: 'by_vehicle',
-    basePrice: 5000,
-    vehiclePrices: { moto: 2000, berline: 5000, suv: 7000, pickup: 7500, minibus: 10000, truck: 15000 },
+    basePrice,
+    vehiclePrices: Object.fromEntries(
+      vehicleCategories.map((v) => [v.id, Math.max(0, Math.round((basePrice * v.multiplier) / 100) * 100)])
+    ),
     estimatedMinutes: 45,
     enabled: true,
     archived: false,
@@ -52,11 +59,21 @@ export function PackagesTab({
   packages,
   services,
   equipments,
+  vehicleCategories: vehicleCategoriesProp,
+  serviceTypes: serviceTypesProp,
   canManage,
   onSavePackage,
   onDeletePackage,
   onTogglePackage,
 }: Props) {
+  const vehicleCategories = useMemo(
+    () => (vehicleCategoriesProp && vehicleCategoriesProp.length > 0 ? vehicleCategoriesProp : VEHICLE_CATEGORIES),
+    [vehicleCategoriesProp]
+  );
+  const serviceTypes = useMemo(
+    () => (serviceTypesProp && serviceTypesProp.length > 0 ? serviceTypesProp : getDefaultServiceTypes()),
+    [serviceTypesProp]
+  );
   const [editing, setEditing] = useState<{ pkg: ServicePackage; isNew: boolean } | null>(null);
   const [error, setError] = useState('');
   const [serviceQuery, setServiceQuery] = useState('');
@@ -154,7 +171,7 @@ export function PackagesTab({
       });
       if (missingVehicles.length > 0) {
         const labels = missingVehicles
-          .map((id) => VEHICLE_CATEGORIES.find((c) => c.id === id)?.shortLabel ?? id)
+          .map((id) => vehicleCategories.find((c) => c.id === id)?.shortLabel ?? id)
           .join(', ');
         setError(`Renseignez un tarif supérieur à 0 FCFA pour : ${labels} (ou passez en « Sur devis »).`);
         return;
@@ -195,7 +212,7 @@ export function PackagesTab({
           {canManage && (
             <button
               type="button"
-              onClick={() => { setEditing({ pkg: emptyPackage(), isNew: true }); setServiceQuery(''); setServiceCategory('all'); setError(''); }}
+              onClick={() => { setEditing({ pkg: emptyPackage(vehicleCategories), isNew: true }); setServiceQuery(''); setServiceCategory('all'); setError(''); }}
               className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2 text-xs font-bold text-white hover:bg-sky-800"
             >
               <Plus className="h-4 w-4" />
@@ -237,6 +254,19 @@ export function PackagesTab({
                 <option value="premium">Premium</option>
                 <option value="prestige">Prestige</option>
                 <option value="custom">Personnalisé</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Type de prestation
+              <select
+                value={editing.pkg.serviceTypeId ?? ''}
+                onChange={(event) => setEditing({ ...editing, pkg: { ...editing.pkg, serviceTypeId: event.target.value || undefined } })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="">Multi-types</option>
+                {serviceTypes.map((type) => (
+                  <option key={type.id} value={type.id}>{type.name}</option>
+                ))}
               </select>
             </label>
             <label className="text-xs font-semibold text-slate-700">
@@ -285,7 +315,7 @@ export function PackagesTab({
           <div>
             <p className="text-xs font-semibold text-slate-700">Véhicules compatibles</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {VEHICLE_CATEGORIES.map((vehicle) => {
+              {vehicleCategories.map((vehicle) => {
                 const selected = editing.pkg.compatibleVehicles.includes(vehicle.id);
                 return (
                   <button
@@ -306,7 +336,7 @@ export function PackagesTab({
             <div>
               <p className="text-xs font-semibold text-slate-700">Prix du forfait par véhicule (FCFA)</p>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {VEHICLE_CATEGORIES.map((vehicle) => {
+                {vehicleCategories.map((vehicle) => {
                   const compatible = editing.pkg.compatibleVehicles.includes(vehicle.id);
                   return (
                     <label key={vehicle.id} className={`text-[0.6875rem] font-medium ${compatible ? 'text-slate-700' : 'text-slate-400'}`}>
@@ -456,7 +486,7 @@ export function PackagesTab({
                 <div className="mt-3 space-y-1">
                   <p className="text-[0.625rem] font-bold uppercase tracking-wider text-slate-400">Tarifs par véhicule</p>
                   <div className="grid grid-cols-2 gap-1.5 text-[0.6875rem]">
-                    {VEHICLE_CATEGORIES.filter((v) => pkg.compatibleVehicles.includes(v.id)).map((vehicle) => {
+                    {vehicleCategories.filter((v) => pkg.compatibleVehicles.includes(v.id)).map((vehicle) => {
                       const rawPrice = pkg.vehiclePrices?.[vehicle.id] ?? pkg.basePrice;
                       const label = pkg.pricingMode === 'on_quote'
                         ? 'Devis'

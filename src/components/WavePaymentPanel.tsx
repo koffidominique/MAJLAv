@@ -47,8 +47,8 @@ export function WavePaymentPanel({ user, paymentIntents, onCheckout, cashOnly = 
   return (
     <section id="wave-checkout" className="rounded-2xl border border-sky-200 bg-sky-50 p-5 scroll-mt-20">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="font-display text-lg font-bold text-sky-950">{cashOnly ? 'Paiements · espèces' : 'Abonnement automatisé · Wave Business'}</h2><p className="mt-1 max-w-2xl text-xs text-sky-800">{cashOnly ? 'Les paiements sont acceptés en espèces au comptoir pour le moment. Le Checkout Wave est désactivé.' : 'Créez un Checkout Wave sécurisé. L’activation Starter/Pro est effectuée par le webhook signé, jamais par un simple clic.'}</p></div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[0.6875rem] font-bold text-sky-700"><Lock className="h-3.5 w-3.5" />{cashOnly ? 'Mode espèces' : 'Clés serveur uniquement'}</span>
+        <div><h2 className="font-display text-lg font-bold text-sky-950">{cashOnly ? 'Paiements · espèces' : 'Abonnement · Wave'}</h2><p className="mt-1 max-w-2xl text-xs text-sky-800">{cashOnly ? 'Les paiements sont acceptés en espèces au comptoir pour le moment.' : 'Effectuez un paiement Wave sécurisé. Votre offre est activée automatiquement dès confirmation du paiement.'}</p></div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[0.6875rem] font-bold text-sky-700"><Lock className="h-3.5 w-3.5" />{cashOnly ? 'Mode espèces' : 'Paiement sécurisé'}</span>
       </div>
       {!cashOnly && (
         <>
@@ -59,7 +59,7 @@ export function WavePaymentPanel({ user, paymentIntents, onCheckout, cashOnly = 
       </div>
       {plan === user.plan && <p className="mt-2 text-xs text-sky-700">Vous êtes déjà sur cette offre. Choisissez l’autre offre pour la renouveler ou la changer.</p>}
       {error && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{error} Une demande serveur peut rester en attente ; aucune activation automatique n’a été effectuée.</p>}
-      {launchUrl && <p className="mt-3 text-xs text-emerald-700">Checkout créé. Le plan sera activé après confirmation Wave par webhook.</p>}
+      {launchUrl && <p className="mt-3 text-xs text-emerald-700">Paiement créé. Votre offre sera activée dès confirmation de Wave.</p>}
         </>
       )}
       {cashOnly && (
@@ -83,7 +83,7 @@ export function WavePaymentPanel({ user, paymentIntents, onCheckout, cashOnly = 
       )}
       <div className="mt-4 border-t border-sky-200 pt-3">
         <h3 className="text-xs font-bold text-sky-950">{cashOnly ? 'Paiements Wave historiques' : 'Paiements récents'}</h3>
-        {intents.length === 0 ? <p className="mt-2 text-xs text-sky-700">Aucun paiement enregistré.</p> : <div className="mt-2 space-y-2">{intents.map((intent) => <div key={intent.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 text-xs"><div><p className="font-mono text-[0.6875rem] text-slate-600">{intent.reference} · {PLANS[intent.plan]?.name ?? intent.plan}</p><p className="text-slate-500">{formatFCFA(intent.amount)} · {new Date(intent.startedAt).toLocaleString('fr-FR')}</p></div><span className={`inline-flex items-center gap-1 font-semibold ${intent.status === 'succeeded' ? 'text-emerald-700' : intent.status === 'failed' ? 'text-rose-700' : 'text-amber-700'}`}>{intent.status === 'succeeded' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}{intent.status === 'succeeded' ? 'Payé · webhook validé' : intent.status === 'failed' ? 'Échec' : intent.status === 'expired' ? 'Expiré' : 'En attente Wave'}</span></div>)}</div>}
+        {intents.length === 0 ? <p className="mt-2 text-xs text-sky-700">Aucun paiement enregistré.</p> : <div className="mt-2 space-y-2">{intents.map((intent) => <div key={intent.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 text-xs"><div><p className="font-mono text-[0.6875rem] text-slate-600">{intent.reference} · {PLANS[intent.plan]?.name ?? intent.plan}</p><p className="text-slate-500">{formatFCFA(intent.amount)} · {new Date(intent.startedAt).toLocaleString('fr-FR')}</p></div><span className={`inline-flex items-center gap-1 font-semibold ${intent.status === 'succeeded' ? 'text-emerald-700' : intent.status === 'failed' ? 'text-rose-700' : 'text-amber-700'}`}>{intent.status === 'succeeded' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}{intent.status === 'succeeded' ? 'Payé et confirmé' : intent.status === 'failed' ? 'Échec' : intent.status === 'expired' ? 'Expiré' : 'En attente Wave'}</span></div>)}</div>}
       </div>
     </section>
   );

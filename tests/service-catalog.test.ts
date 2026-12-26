@@ -10,10 +10,20 @@ import {
   computeCatalogUpdates,
   createDefaultGlobalCatalog,
   ensureStationCatalog,
+  getStationServiceCategories,
+  getStationServiceTypes,
+  getStationVehicleCategories,
   importGlobalEquipmentsToStation,
   importGlobalServicesToStation,
   importGlobalSupplementsToStation,
+  syncPricingCategories,
 } from '../src/lib/serviceCatalog';
+import {
+  serviceCategoryDefinitionSchema,
+  serviceTypeDefinitionSchema,
+  ticketSchema,
+  vehicleCategoryDefinitionSchema,
+} from '../src/lib/validation/schemas';
 import { validateGlobalCatalogSnapshot } from '../src/lib/globalCatalogStore';
 import {
   calculateTicketPricing,
@@ -366,5 +376,115 @@ test('Phase 6 receipt message reflects vehicle category, approved quotes, partia
   const cancelledMsg = buildReceiptMessage({ ...baseTicket, status: 'cancelled' }, station);
   assert.ok(cancelledMsg.includes('annulé'));
 });
+
+test('customizable vehicle categories, service types, and enriched service categories persist and calculate cleanly', () => {
+  const station = makeStation('st_custom_tax', 'Station Detailing Custom');
+  const pricing = ensureStationCatalog(station);
+
+  // Defaults are populated cleanly
+  const defaultVehicles = getStationVehicleCategories(pricing);
+  assert.equal(defaultVehicles.length, 6);
+  const defaultTypes = getStationServiceTypes(pricing, { includeDisabled: true });
+  assert.ok(defaultTypes.length >= 8);
+  const defaultCats = getStationServiceCategories(pricing);
+  assert.ok(defaultCats.length >= 12);
+
+  // Owner adds a custom vehicle category ("tricycle")
+  const customVehicle = {
+    id: 'tricycle',
+    label: 'Tricycle / Moto-taxi',
+    shortLabel: 'Tricycle',
+    description: 'Triporteurs et taxis à trois roues.',
+    multiplier: 0.75,
+    baseType: 'moto' as const,
+    color: 'amber',
+    enabled: true,
+    sortOrder: 6,
+    isCustom: true,
+  };
+  assert.equal(vehicleCategoryDefinitionSchema.safeParse(customVehicle).success, true);
+
+  // Owner adds a custom service type ("climatisation")
+  const customType = {
+    id: 'climatisation',
+    name: 'Climatisation auto',
+    description: 'Recharge gaz et désinfection circuit.',
+    color: 'cyan',
+    defaultPricingMode: 'fixed' as const,
+    defaultEstimatedMinutes: 45,
+    enabled: true,
+    sortOrder: defaultTypes.length,
+    isCustom: true,
+  };
+  assert.equal(serviceTypeDefinitionSchema.safeParse(customType).success, true);
+
+  // Owner adds a custom enriched service category linked to customType
+  const customCat = {
+    id: 'recharge_clim',
+    name: 'Recharge climatisation',
+    description: 'Gaz R134a et contrôle fuite.',
+    color: 'cyan',
+    serviceTypeId: 'climatisation',
+    enabled: true,
+    sortOrder: defaultCats.length,
+    isCustom: true,
+  };
+  assert.equal(serviceCategoryDefinitionSchema.safeParse(customCat).success, true);
+
+  const customizedPricing = syncPricingCategories({
+    ...pricing,
+    vehicleCategories: [...defaultVehicles, customVehicle],
+    serviceTypes: [...defaultTypes, customType],
+    serviceCategories: [...defaultCats, customCat],
+  });
+
+  // Flat categories[] stays synchronized for backward compatibility
+  assert.ok(customizedPricing.categories!.includes('Recharge climatisation'));
+
+  // Ticket schema accepts custom vehicle category IDs
+  assert.equal(
+    ticketSchema.safeParse({
+      plateNumber: '1234 AB 01',
+      vehicleType: 'tricycle',
+      formulaId: customizedPricing.formulas[0]!.formulaId,
+      paymentMethod: 'cash',
+      paid: false,
+      washerIds: [],
+    }).success,
+    true
+  );
+
+  // Legacy formula resolves custom multiplier price cleanly
+  const calc = calculateTicketPricing({
+    pricing: customizedPricing,
+    vehicleType: 'tricycle',
+    formulaId: customizedPricing.formulas[0]!.formulaId,
+  });
+  assert.equal(calc.ok, true);
+  assert.ok(calc.netTotal > 0);
+
+  // Receipt message renders the owner's custom vehicle label
+  const receiptTicket: WashTicket = {
+    id: 'tkt_custom_veh',
+    ticketNumber: 'SC-001',
+    stationId: station.id,
+    plateNumber: '4567 CD 01',
+    clientName: 'Client Tricycle',
+    clientPhone: '+225 07 00 00 00 00',
+    vehicleType: 'tricycle',
+    formulaId: customizedPricing.formulas[0]!.formulaId,
+    formulaName: customizedPricing.formulas[0]!.name,
+    price: calc.netTotal,
+    paymentMethod: 'cash',
+    paid: true,
+    status: 'completed',
+    washerIds: [],
+    createdAt: '2026-12-26T10:00:00.000Z',
+    estimatedMinutes: 20,
+  };
+  const msg = buildReceiptMessage(receiptTicket, { ...station, pricing: customizedPricing });
+  assert.ok(msg.includes('Tricycle / Moto-taxi'));
+});
+
 
 

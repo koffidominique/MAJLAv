@@ -217,7 +217,7 @@ export function SubscriptionView({
             </div>
           </div>
           <p className="text-xs text-amber-900 max-w-sm">
-            {cashOnly ? 'Les paiements sont acceptés en espèces au comptoir pour le moment.' : 'Choisissez l’offre Starter (10 000 FCFA) ou Professionnel (25 000 FCFA), puis utilisez le Checkout Wave ci-dessus. L’activation attend la confirmation signée du webhook.'}
+            {cashOnly ? 'Les paiements sont acceptés en espèces au comptoir pour le moment.' : 'Choisissez l’offre Starter (10 000 FCFA) ou Professionnel (25 000 FCFA), puis réglez via Wave ci-dessus. L’activation est automatique dès confirmation du paiement.'}
           </p>
         </div>
       )}

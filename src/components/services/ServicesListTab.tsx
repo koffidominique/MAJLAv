@@ -2,14 +2,17 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Archive, Copy, Pencil, Plus, Power, Search, Trash2, Wrench, X } from 'lucide-react';
 import { VEHICLE_CATEGORIES } from '../../constants';
 import type {
+  ServiceCategoryDefinition,
   ServiceDefinition,
   ServicePricingMode,
   ServiceTier,
+  ServiceTypeDefinition,
   StationEquipment,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../../types';
 import { formatDuration, formatFCFA, generateId } from '../../utils/format';
-import { ALL_VEHICLE_TYPES } from '../../lib/serviceCatalog';
+import { getDefaultServiceTypes, getTaxonomyColorStyle, inferServiceTypeIdFromCategory } from '../../lib/serviceCatalog';
 import { checkEquipmentAvailability, getServiceCompatibilityStatus } from '../../lib/pricingEngine';
 import { serviceDefinitionSchema } from '../../lib/validation/schemas';
 
@@ -32,6 +35,9 @@ const TIER_BADGES: Record<ServiceTier, { label: string; className: string }> = {
 interface Props {
   services: ServiceDefinition[];
   categories: string[];
+  serviceCategories?: ServiceCategoryDefinition[];
+  serviceTypes?: ServiceTypeDefinition[];
+  vehicleCategories?: VehicleCategoryDefinition[];
   equipments: StationEquipment[];
   usedInPackages: Set<string>;
   canManage: boolean;
@@ -42,27 +48,33 @@ interface Props {
   onDeleteService: (service: ServiceDefinition) => void;
 }
 
-function emptyDraft(defaultCategory: string): ServiceDefinition {
+function emptyDraft(
+  defaultCategory: string,
+  vehicleCategories: VehicleCategoryDefinition[],
+  serviceTypes: ServiceTypeDefinition[],
+  serviceCategories: ServiceCategoryDefinition[]
+): ServiceDefinition {
+  const catMeta = serviceCategories.find((c) => c.name === defaultCategory);
+  const resolvedTypeId = catMeta?.serviceTypeId ?? inferServiceTypeIdFromCategory(defaultCategory);
+  const typeMeta = serviceTypes.find((t) => t.id === resolvedTypeId) ?? serviceTypes[0];
+  const activeVehicleIds = vehicleCategories.map((v) => v.id);
+  const basePrice = 2000;
   return {
     id: generateId('svc'),
     name: '',
     category: defaultCategory || 'Lavage extérieur',
+    serviceTypeId: typeMeta?.id,
     description: '',
     instructions: '',
-    compatibleVehicles: [...ALL_VEHICLE_TYPES],
-    compatibility: {
-      moto: 'yes',
-      berline: 'yes',
-      suv: 'yes',
-      pickup: 'yes',
-      minibus: 'yes',
-      truck: 'yes',
-    },
+    compatibleVehicles: [...activeVehicleIds],
+    compatibility: Object.fromEntries(activeVehicleIds.map((id) => [id, 'yes'])),
     recommendedTier: 'standard',
-    estimatedMinutes: 20,
-    pricingMode: 'by_vehicle',
-    basePrice: 2000,
-    vehiclePrices: { moto: 800, berline: 2000, suv: 2800, pickup: 3000, minibus: 3600, truck: 6000 },
+    estimatedMinutes: typeMeta?.defaultEstimatedMinutes ?? 20,
+    pricingMode: typeMeta?.defaultPricingMode ?? 'by_vehicle',
+    basePrice,
+    vehiclePrices: Object.fromEntries(
+      vehicleCategories.map((v) => [v.id, Math.max(0, Math.round((basePrice * v.multiplier) / 100) * 100)])
+    ),
     requiredEquipmentIds: [],
     optionalEquipmentIds: [],
     enabled: true,
@@ -74,6 +86,9 @@ function emptyDraft(defaultCategory: string): ServiceDefinition {
 export function ServicesListTab({
   services,
   categories,
+  serviceCategories = [],
+  serviceTypes: serviceTypesProp,
+  vehicleCategories: vehicleCategoriesProp,
   equipments,
   usedInPackages,
   canManage,
@@ -83,18 +98,45 @@ export function ServicesListTab({
   onArchiveService,
   onDeleteService,
 }: Props) {
+  const vehicleCategories = useMemo(
+    () => (vehicleCategoriesProp && vehicleCategoriesProp.length > 0 ? vehicleCategoriesProp : VEHICLE_CATEGORIES),
+    [vehicleCategoriesProp]
+  );
+  const serviceTypes = useMemo(
+    () => (serviceTypesProp && serviceTypesProp.length > 0 ? serviceTypesProp : getDefaultServiceTypes()),
+    [serviceTypesProp]
+  );
+  const serviceTypeById = useMemo(() => new Map(serviceTypes.map((t) => [t.id, t])), [serviceTypes]);
+  const serviceCategoryByName = useMemo(
+    () => new Map(serviceCategories.map((c) => [c.name.trim().toLocaleLowerCase('fr-FR'), c])),
+    [serviceCategories]
+  );
+
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<ServiceStatusFilter>('all');
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<{ service: ServiceDefinition; isNew: boolean } | null>(null);
   const [formError, setFormError] = useState('');
+
+  const getEffectiveTypeId = (service: ServiceDefinition): string => {
+    if (service.serviceTypeId) return service.serviceTypeId;
+    const cat = serviceCategoryByName.get(service.category.trim().toLocaleLowerCase('fr-FR'));
+    return cat?.serviceTypeId ?? inferServiceTypeIdFromCategory(service.category);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('fr-FR');
     return services.filter((service) => {
       if (!showArchived && service.archived) return false;
       if (categoryFilter !== 'all' && service.category !== categoryFilter) return false;
+      if (typeFilter !== 'all') {
+        const effTypeId = service.serviceTypeId
+          ?? serviceCategoryByName.get(service.category.trim().toLocaleLowerCase('fr-FR'))?.serviceTypeId
+          ?? inferServiceTypeIdFromCategory(service.category);
+        if (effTypeId !== typeFilter) return false;
+      }
       if (statusFilter !== 'all') {
         const eqCheck = checkEquipmentAvailability(service.requiredEquipmentIds, service.optionalEquipmentIds, equipments);
         if (statusFilter === 'active' && (service.archived || !service.enabled || !eqCheck.available)) return false;
@@ -105,7 +147,7 @@ export function ServicesListTab({
       if (!q) return true;
       return `${service.name} ${service.category} ${service.description}`.toLocaleLowerCase('fr-FR').includes(q);
     });
-  }, [services, query, categoryFilter, statusFilter, showArchived, equipments]);
+  }, [services, query, categoryFilter, typeFilter, statusFilter, showArchived, equipments, serviceCategoryByName]);
 
   const submitForm = (event: FormEvent) => {
     event.preventDefault();
@@ -199,6 +241,15 @@ export function ServicesListTab({
             />
           </label>
           <select
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            aria-label="Filtrer par type de prestation"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600"
+          >
+            <option value="all">Tous les types</option>
+            {serviceTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+          </select>
+          <select
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
             aria-label="Filtrer par catégorie"
@@ -227,7 +278,13 @@ export function ServicesListTab({
         {canManage && (
           <button
             type="button"
-            onClick={() => { setEditing({ service: emptyDraft(categories[0] ?? 'Lavage extérieur'), isNew: true }); setFormError(''); }}
+            onClick={() => {
+              setEditing({
+                service: emptyDraft(categories[0] ?? 'Lavage extérieur', vehicleCategories, serviceTypes, serviceCategories),
+                isNew: true,
+              });
+              setFormError('');
+            }}
             className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2 text-xs font-bold text-white hover:bg-sky-800"
           >
             <Plus className="h-4 w-4" />
@@ -260,12 +317,51 @@ export function ServicesListTab({
               />
             </label>
             <label className="text-xs font-semibold text-slate-700">
+              Type de prestation
+              <select
+                value={editing.service.serviceTypeId ?? getEffectiveTypeId(editing.service)}
+                onChange={(event) => {
+                  const nextTypeId = event.target.value;
+                  const meta = serviceTypeById.get(nextTypeId);
+                  setEditing({
+                    ...editing,
+                    service: {
+                      ...editing.service,
+                      serviceTypeId: nextTypeId,
+                      ...(editing.isNew && meta
+                        ? {
+                            pricingMode: meta.defaultPricingMode,
+                            estimatedMinutes: meta.defaultEstimatedMinutes,
+                          }
+                        : {}),
+                    },
+                  });
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                {serviceTypes.map((type) => (
+                  <option key={type.id} value={type.id}>{type.name}{type.enabled ? '' : ' (inactif)'}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
               Catégorie *
               <input
                 list="station-service-categories"
                 required
                 value={editing.service.category}
-                onChange={(event) => setEditing({ ...editing, service: { ...editing.service, category: event.target.value } })}
+                onChange={(event) => {
+                  const nextCat = event.target.value;
+                  const catMeta = serviceCategoryByName.get(nextCat.trim().toLocaleLowerCase('fr-FR'));
+                  setEditing({
+                    ...editing,
+                    service: {
+                      ...editing.service,
+                      category: nextCat,
+                      ...(editing.isNew && catMeta?.serviceTypeId ? { serviceTypeId: catMeta.serviceTypeId } : {}),
+                    },
+                  });
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
               />
               <datalist id="station-service-categories">
@@ -343,7 +439,7 @@ export function ServicesListTab({
           <div>
             <p className="text-xs font-semibold text-slate-700">Véhicules compatibles</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {VEHICLE_CATEGORIES.map((vehicle) => {
+              {vehicleCategories.map((vehicle) => {
                 const selected = getServiceCompatibilityStatus(editing.service, vehicle.id) !== 'no' && editing.service.compatibleVehicles.includes(vehicle.id);
                 return (
                   <button
@@ -364,7 +460,7 @@ export function ServicesListTab({
             <div>
               <p className="text-xs font-semibold text-slate-700">Tarifs par catégorie de véhicule (FCFA)</p>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                {VEHICLE_CATEGORIES.map((vehicle) => {
+                {vehicleCategories.map((vehicle) => {
                   const compatible = getServiceCompatibilityStatus(editing.service, vehicle.id) !== 'no' && editing.service.compatibleVehicles.includes(vehicle.id);
                   return (
                     <label key={vehicle.id} className={`text-[0.6875rem] font-medium ${compatible ? 'text-slate-700' : 'text-slate-400'}`}>
@@ -525,10 +621,30 @@ export function ServicesListTab({
                       </p>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-slate-600">{service.category}</td>
+                  <td className="px-3 py-3 text-slate-600">
+                    {(() => {
+                      const catMeta = serviceCategoryByName.get(service.category.trim().toLocaleLowerCase('fr-FR'));
+                      const typeMeta = serviceTypeById.get(getEffectiveTypeId(service));
+                      const typeStyle = typeMeta ? getTaxonomyColorStyle(typeMeta.color) : undefined;
+                      const catStyle = catMeta ? getTaxonomyColorStyle(catMeta.color) : undefined;
+                      return (
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                            {catStyle && <span className={`h-2 w-2 rounded-full ${catStyle.dot}`} />}
+                            {service.category}
+                          </span>
+                          {typeMeta && typeStyle && (
+                            <span className={`block w-fit rounded border px-1.5 py-0.5 text-[0.5625rem] font-bold ${typeStyle.badge}`}>
+                              {typeMeta.name}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-wrap gap-1 max-w-[180px]">
-                      {VEHICLE_CATEGORIES.filter((meta) => getServiceCompatibilityStatus(service, meta.id) !== 'no' && service.compatibleVehicles.includes(meta.id)).map((meta) => (
+                      {vehicleCategories.filter((meta) => getServiceCompatibilityStatus(service, meta.id) !== 'no' && service.compatibleVehicles.includes(meta.id)).map((meta) => (
                         <span key={meta.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.625rem] font-medium text-slate-600">{meta.shortLabel}</span>
                       ))}
                     </div>

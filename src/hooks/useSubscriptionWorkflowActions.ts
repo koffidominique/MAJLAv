@@ -236,7 +236,7 @@ export function useSubscriptionWorkflowActions(
     } catch {
       // The launch URL is still valid; Realtime/manual sync will reconcile.
     }
-    fireToast('Checkout Wave créé', 'Finalisez le paiement dans Wave ; l’activation attend le webhook.', 'info');
+    fireToast('Paiement Wave créé', 'Finalisez le paiement dans Wave ; l’activation se fera dès confirmation.', 'info');
     return result.waveLaunchUrl;
   };
 

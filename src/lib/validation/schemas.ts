@@ -137,20 +137,53 @@ export const stationSchema = z.object({
   commissionRate: z.coerce.number().finite().min(0).max(60),
 });
 
-export const vehicleTypeSchema = z.enum(['berline', 'suv', 'pickup', 'moto', 'minibus', 'truck']);
+export const vehicleTypeSchema = z.string()
+  .trim()
+  .min(2, 'Sélectionnez un type de véhicule valide.')
+  .max(40, 'L’identifiant de catégorie véhicule est trop long.')
+  .regex(/^[a-z0-9][a-z0-9_-]{1,39}$/, 'Utilisez uniquement des lettres minuscules, chiffres, tirets ou underscores.');
 export const servicePricingModeSchema = z.enum(['fixed', 'by_vehicle', 'by_quantity', 'on_quote']);
 export const serviceTierSchema = z.enum(['standard', 'premium', 'prestige', 'custom']);
 export const equipmentStatusSchema = z.enum(['operational', 'unavailable', 'maintenance']);
 export const compatibilityStatusSchema = z.enum(['yes', 'conditional', 'on_quote', 'no']);
 export const vehicleDirtLevelSchema = z.enum(['leger', 'normal', 'sale', 'tres_sale']);
 
-export const vehiclePricesMapSchema = z.object({
-  berline: fcfAmountSchema.optional(),
-  suv: fcfAmountSchema.optional(),
-  pickup: fcfAmountSchema.optional(),
-  moto: fcfAmountSchema.optional(),
-  minibus: fcfAmountSchema.optional(),
-  truck: fcfAmountSchema.optional(),
+export const vehiclePricesMapSchema = z.record(z.string(), fcfAmountSchema.optional());
+
+export const vehicleCategoryDefinitionSchema = z.object({
+  id: vehicleTypeSchema,
+  label: z.string().trim().min(2, 'Le libellé doit contenir au moins 2 caractères.').max(60),
+  shortLabel: z.string().trim().min(1, 'Le libellé court est requis.').max(24),
+  description: z.string().trim().max(240),
+  multiplier: z.coerce.number().finite().min(0.1, 'Le coefficient doit être supérieur à 0,1.').max(20, 'Le coefficient dépasse la limite.'),
+  color: z.string().trim().max(32).optional(),
+  baseType: z.enum(['berline', 'suv', 'pickup', 'moto', 'minibus', 'truck']).optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+  isCustom: z.boolean().optional(),
+});
+
+export const serviceTypeDefinitionSchema = z.object({
+  id: z.string().trim().min(2).max(60).regex(/^[a-z0-9][a-z0-9_-]{1,59}$/, 'Identifiant de type invalide.'),
+  name: z.string().trim().min(2, 'Le nom du type doit contenir au moins 2 caractères.').max(60),
+  description: z.string().trim().max(240).optional(),
+  color: z.string().trim().min(1).max(32),
+  defaultPricingMode: servicePricingModeSchema,
+  defaultEstimatedMinutes: z.coerce.number().int().min(5).max(1440),
+  enabled: z.boolean(),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  isCustom: z.boolean().optional(),
+});
+
+export const serviceCategoryDefinitionSchema = z.object({
+  id: z.string().trim().min(2).max(60).regex(/^[a-z0-9][a-z0-9_-]{1,59}$/, 'Identifiant de catégorie invalide.'),
+  name: z.string().trim().min(2, 'Le nom de la catégorie doit contenir au moins 2 caractères.').max(60),
+  description: z.string().trim().max(240).optional(),
+  color: z.string().trim().min(1).max(32),
+  serviceTypeId: z.string().trim().max(60).optional(),
+  enabled: z.boolean(),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  isCustom: z.boolean().optional(),
 });
 
 export const vehicleMetaSchema = z.object({
@@ -169,16 +202,10 @@ export const serviceDefinitionSchema = z.object({
   sourceVersion: z.coerce.number().int().positive().optional(),
   name: z.string().trim().min(2, 'Le nom de la prestation est requis.').max(120),
   category: z.string().trim().min(1, 'La catégorie est requise.').max(60),
+  serviceTypeId: z.string().trim().max(60).optional(),
   description: z.string().trim().max(500),
   compatibleVehicles: z.array(vehicleTypeSchema).min(1, 'Sélectionnez au moins un type de véhicule.'),
-  compatibility: z.object({
-    berline: compatibilityStatusSchema.optional(),
-    suv: compatibilityStatusSchema.optional(),
-    pickup: compatibilityStatusSchema.optional(),
-    moto: compatibilityStatusSchema.optional(),
-    minibus: compatibilityStatusSchema.optional(),
-    truck: compatibilityStatusSchema.optional(),
-  }).optional(),
+  compatibility: z.record(z.string(), compatibilityStatusSchema.optional()).optional(),
   recommendedTier: serviceTierSchema,
   estimatedMinutes: z.coerce.number().int().min(5).max(1440),
   pricingMode: servicePricingModeSchema,
@@ -201,6 +228,7 @@ export const servicePackageSchema = z.object({
   sourceVersion: z.coerce.number().int().positive().optional(),
   name: z.string().trim().min(2, 'Le nom du forfait est requis.').max(100),
   tier: serviceTierSchema,
+  serviceTypeId: z.string().trim().max(60).optional(),
   description: z.string().trim().max(500),
   serviceIds: z.array(z.string().trim().min(1).max(120)),
   compatibleVehicles: z.array(vehicleTypeSchema).min(1, 'Sélectionnez au moins un type de véhicule.'),

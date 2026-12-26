@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Menu, ScanLine, Plus, WifiOff, Zap } from 'lucide-react';
+import { Menu, ScanLine, Plus, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AppTheme } from '../store/app/types';
 import type { UserAccount, PlanDefinition, Station, Bay, WashTicket, DailyTask } from '../types';
@@ -8,15 +8,11 @@ import type { OwnerTab } from '../router';
 import type { useDatabaseSyncBridge } from '../hooks/useDatabaseSyncBridge';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { OfflineSyncPanel } from './OfflineSyncPanel';
-import { PWAInstallButton } from './PWAInstallButton';
 import { TrialCountdownBar } from './TrialCountdownBar';
-import { UrgentTasksStack } from './UrgentTasksStack';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MOTION_SPRING } from './MotionPrimitives';
 import { getVisibleOwnerNavItems, OwnerNavigation } from './OwnerNavigation';
-import { PowerUpDock, loadPowerUpPrefs, savePowerUpPrefs } from './PowerUpDock';
 import { ThemeToggle } from './ThemeToggle';
-import { SeasonalExperience } from '../features/seasonal-experience/components/SeasonalExperience';
 import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
 import { useEffect, useState } from 'react';
 
@@ -71,11 +67,6 @@ export function OwnerLayout({
   offlineSync,
   setNewTicketOpen,
   nowMs,
-  stationTasks,
-  stationBays,
-  stationTickets,
-  handleCompleteTask,
-  onPowerUpToast,
   children,
   overlays,
 }: OwnerLayoutProps) {
@@ -83,27 +74,7 @@ export function OwnerLayout({
   const branding = resolveStationBranding(activeStation);
   const appName = branding.appName?.trim() || DEFAULT_APP_NAME;
   const [syncPanelOpen, setSyncPanelOpen] = useState(false);
-  const [powerUpPrefs, setPowerUpPrefs] = useState(() => loadPowerUpPrefs(currentUser.id));
   const accent = getAccentPalette(branding.accentColor);
-
-  useEffect(() => {
-    setPowerUpPrefs(loadPowerUpPrefs(currentUser.id));
-  }, [currentUser.id]);
-
-  const updatePowerUpPrefs = (next: { visible: boolean; expanded: boolean }) => {
-    setPowerUpPrefs(next);
-    savePowerUpPrefs(currentUser.id, next);
-  };
-
-  const togglePowerUpVisibility = () => {
-    const nextVisible = !powerUpPrefs.visible;
-    updatePowerUpPrefs({ visible: nextVisible, expanded: false });
-    if (!nextVisible) {
-      onPowerUpToast?.('PowerUp masqué', 'Réactivez-le à tout moment via l’icône éclair en haut.');
-    } else {
-      onPowerUpToast?.('PowerUp affiché', 'Vos actions rapides sont prêtes (Alt+P pour déplier).');
-    }
-  };
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -203,22 +174,7 @@ export function OwnerLayout({
               userId={currentUser?.id}
               stationId={activeStation?.id}
             />
-            <button
-              type="button"
-              onClick={togglePowerUpVisibility}
-              aria-pressed={powerUpPrefs.visible}
-              aria-label={powerUpPrefs.visible ? 'Masquer PowerUp' : 'Afficher PowerUp'}
-              title={powerUpPrefs.visible ? 'Masquer la barre PowerUp' : 'Afficher la barre PowerUp'}
-              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
-                powerUpPrefs.visible
-                  ? 'border-amber-300/80 bg-amber-50 text-amber-600 hover:bg-amber-100'
-                  : 'border-slate-200 bg-white/80 text-slate-400 hover:bg-slate-50 hover:text-slate-700'
-              }`}
-            >
-              <Zap className={`h-4 w-4 ${powerUpPrefs.visible ? 'fill-current' : ''}`} />
-            </button>
             <ThemeToggle variant="icon" />
-            <PWAInstallButton variant="header" compact />
             <OfflineSyncPanel
               isOnline={offlineSync.isOnline}
               pendingCount={offlineSync.pendingCount}
@@ -248,7 +204,7 @@ export function OwnerLayout({
               }}
             >
               <Plus className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">Ticket rapide</span>
+              <span className="hidden sm:inline">Nouveau ticket</span>
               <span className="sm:hidden">Ticket</span>
             </motion.button>
           </div>
@@ -265,8 +221,8 @@ export function OwnerLayout({
             <span>
               Hors ligne —{' '}
               {offlineSync.pendingCount > 0
-                ? `${offlineSync.pendingCount} transaction${offlineSync.pendingCount > 1 ? 's' : ''} en attente dans IndexedDB · Voir le détail`
-                : 'vos données sont enregistrées localement dans IndexedDB.'}
+                ? `${offlineSync.pendingCount} transaction${offlineSync.pendingCount > 1 ? 's' : ''} en attente sur cet appareil · Voir le détail`
+                : 'vos données sont enregistrées localement sur cet appareil.'}
             </span>
           </button>
         )}
@@ -298,40 +254,6 @@ export function OwnerLayout({
         </main>
       </div>
 
-      {activeStation && (
-        <UrgentTasksStack
-          tasks={stationTasks}
-          bays={stationBays}
-          tickets={stationTickets}
-          nowMs={nowMs}
-          onCompleteTask={handleCompleteTask}
-          onGoToBays={() => setActiveTab('bays')}
-          offsetForPowerUp={powerUpPrefs.visible}
-        />
-      )}
-
-      <PowerUpDock
-        visible={powerUpPrefs.visible}
-        expanded={powerUpPrefs.expanded}
-        onExpandedChange={(nextExpanded) => updatePowerUpPrefs({ ...powerUpPrefs, expanded: nextExpanded })}
-        onHide={() => {
-          updatePowerUpPrefs({ visible: false, expanded: false });
-          onPowerUpToast?.('PowerUp masqué', 'Réactivez-le à tout moment via l’icône éclair en haut.');
-        }}
-        currentUser={currentUser}
-        plan={plan}
-        activeTab={activeTab}
-        accentGradientFrom={accent.gradientFrom}
-        accentGradientTo={accent.gradientTo}
-        isOnline={offlineSync.isOnline}
-        pendingSyncCount={offlineSync.pendingCount}
-        syncing={offlineSync.syncing}
-        onNewTicket={() => setNewTicketOpen(true)}
-        onOpenScanner={() => setScannerOpen(true)}
-        onSelectTab={(tab) => setActiveTab(tab)}
-        onOpenSync={() => setSyncPanelOpen(true)}
-      />
-
       <MobileBottomNav
         activeTab={activeTab}
         showLoyalty={navItems.some((item) => item.id === 'loyalty')}
@@ -340,7 +262,6 @@ export function OwnerLayout({
       />
 
         {overlays}
-        <SeasonalExperience surface="professional" />
     </div>
     </MotionConfig>
   );

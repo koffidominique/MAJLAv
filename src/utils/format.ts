@@ -1,4 +1,4 @@
-import type { PaymentMethod, TicketStatus, VehicleType } from '../types';
+import type { PaymentMethod, TicketStatus, VehicleCategoryDefinition, VehicleType } from '../types';
 import { PAYMENT_METHODS, VEHICLE_TYPES } from '../constants';
 
 export function formatFCFA(amount: number): string {
@@ -84,8 +84,16 @@ export function getPaymentLabel(method: PaymentMethod): string {
   return PAYMENT_METHODS.find((m) => m.id === method)?.label ?? method;
 }
 
-export function getVehicleLabel(type: VehicleType): string {
-  return VEHICLE_TYPES.find((v) => v.id === type)?.label ?? type;
+export function getVehicleLabel(
+  type: VehicleType,
+  vehicleCategories?: VehicleCategoryDefinition[]
+): string {
+  const custom = vehicleCategories?.find((v) => v.id === type)?.label;
+  if (custom) return custom;
+  const builtIn = VEHICLE_TYPES.find((v) => v.id === type)?.label;
+  if (builtIn) return builtIn;
+  const pretty = String(type).replace(/[_-]+/g, ' ').trim();
+  return pretty ? pretty.charAt(0).toUpperCase() + pretty.slice(1) : String(type);
 }
 
 export function getTicketStatusLabel(status: TicketStatus): string {

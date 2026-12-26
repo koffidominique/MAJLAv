@@ -9,10 +9,9 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
-import { VEHICLE_CATEGORIES } from '../../constants';
+import { getStationServiceCategories, getStationServiceTypes, getStationVehicleCategories, getTaxonomyColorStyle, type CatalogUpdateDiff } from '../../lib/serviceCatalog';
 import type { GlobalCatalogSnapshot, StationPricing } from '../../types';
 import { formatDateShort } from '../../utils/format';
-import type { CatalogUpdateDiff } from '../../lib/serviceCatalog';
 
 interface Props {
   pricing: StationPricing;
@@ -20,7 +19,7 @@ interface Props {
   updates: CatalogUpdateDiff;
   canManage: boolean;
   onImportAllUpdates: () => void;
-  onNavigateTab: (tab: 'services' | 'packages' | 'matrix' | 'compatibility' | 'equipment' | 'supplements') => void;
+  onNavigateTab: (tab: 'taxonomy' | 'services' | 'packages' | 'matrix' | 'compatibility' | 'equipment' | 'supplements') => void;
 }
 
 export function ServicesOverviewTab({
@@ -40,12 +39,18 @@ export function ServicesOverviewTab({
   const operationalEquipments = equipments.filter((eq) => eq.status === 'operational' && eq.quantity > 0);
   const unavailableEquipments = equipments.filter((eq) => eq.status !== 'operational' || eq.quantity <= 0);
   const supplements = (pricing.supplements ?? []).filter((sup) => sup.enabled);
+  const allVehicleCategories = getStationVehicleCategories(pricing, { includeDisabled: true });
+  const enabledVehicleCategories = allVehicleCategories.filter((v) => v.enabled !== false);
+  const allServiceTypes = getStationServiceTypes(pricing, { includeDisabled: true });
+  const enabledServiceTypes = allServiceTypes.filter((t) => t.enabled);
+  const allServiceCategories = getStationServiceCategories(pricing, { includeDisabled: true });
+  const enabledServiceCategories = allServiceCategories.filter((c) => c.enabled);
 
   const cards = [
     { label: 'Prestations totales', value: services.length, sub: `${activeServices.length} active(s) · ${inactiveServices.length} inactive(s)`, icon: Sparkles, tone: 'text-sky-700 bg-sky-50', tab: 'services' as const },
     { label: 'Forfaits configurés', value: packages.length, sub: `${packages.filter((p) => p.enabled).length} actif(s)`, icon: Layers, tone: 'text-indigo-700 bg-indigo-50', tab: 'packages' as const },
     { label: 'Prestations sur devis', value: quoteServices.length, sub: 'Montant validé à la création', icon: ShieldAlert, tone: 'text-amber-700 bg-amber-50', tab: 'matrix' as const },
-    { label: 'Catégories véhicules', value: VEHICLE_CATEGORIES.length, sub: 'Inclut Camion / Poids lourd', icon: Package, tone: 'text-emerald-700 bg-emerald-50', tab: 'compatibility' as const },
+    { label: 'Catégories véhicules', value: `${enabledVehicleCategories.length}/${allVehicleCategories.length}`, sub: `${enabledServiceTypes.length} type(s) · ${enabledServiceCategories.length} cat. actives`, icon: Package, tone: 'text-emerald-700 bg-emerald-50', tab: 'taxonomy' as const },
     { label: 'Équipements prêts', value: `${operationalEquipments.length}/${equipments.length}`, sub: unavailableEquipments.length > 0 ? `${unavailableEquipments.length} indispo./maintenance` : 'Parc opérationnel', icon: Wrench, tone: unavailableEquipments.length > 0 ? 'text-rose-700 bg-rose-50' : 'text-emerald-700 bg-emerald-50', tab: 'equipment' as const },
     { label: 'Suppléments actifs', value: supplements.length, sub: 'Soumis à accord client', icon: CheckCircle2, tone: 'text-slate-700 bg-slate-100', tab: 'supplements' as const },
   ];
@@ -108,15 +113,35 @@ export function ServicesOverviewTab({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <h3 className="font-display text-sm font-bold text-slate-900">Catégories de véhicules prises en charge</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold text-slate-900">Catégories de véhicules actives ({enabledVehicleCategories.length})</h3>
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('taxonomy')}
+                className="text-xs font-bold text-sky-700 hover:underline"
+              >
+                Personnaliser →
+              </button>
+            )}
+          </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {VEHICLE_CATEGORIES.map((vehicle) => (
-              <div key={vehicle.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                <p className="text-xs font-bold text-slate-900">{vehicle.label}</p>
-                <p className="mt-0.5 text-[0.6875rem] text-slate-500">{vehicle.description}</p>
-                <p className="mt-1 font-mono text-[0.625rem] uppercase text-slate-400">id : {vehicle.id}</p>
-              </div>
-            ))}
+            {enabledVehicleCategories.map((vehicle) => {
+              const colorStyle = getTaxonomyColorStyle(vehicle.color);
+              return (
+                <div key={vehicle.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${colorStyle.dot}`} />
+                    <p className="text-xs font-bold text-slate-900">{vehicle.label}</p>
+                    {vehicle.isCustom && (
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[0.5625rem] font-bold text-indigo-700">Perso</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[0.6875rem] text-slate-500">{vehicle.description}</p>
+                  <p className="mt-1 font-mono text-[0.625rem] uppercase text-slate-400">id : {vehicle.id}</p>
+                </div>
+              );
+            })}
           </div>
         </section>
 

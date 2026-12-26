@@ -5,6 +5,7 @@ import type {
   ServiceDefinition,
   ServicePricingMode,
   StationFormulaPricing,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../../types';
 import { formatFCFA } from '../../utils/format';
@@ -13,6 +14,7 @@ import { getServiceCompatibilityStatus, toIntegerFcfa } from '../../lib/pricingE
 interface Props {
   services: ServiceDefinition[];
   legacyFormulas: StationFormulaPricing[];
+  vehicleCategories?: VehicleCategoryDefinition[];
   canManage: boolean;
   onUpdateService: (serviceId: string, patch: Partial<ServiceDefinition>) => void;
   onUpdateLegacyFormula: (formulaId: string, patch: Partial<StationFormulaPricing>) => void;
@@ -31,6 +33,7 @@ const MODE_LABELS: Record<ServicePricingMode, string> = {
 export function PricingMatrixTab({
   services,
   legacyFormulas,
+  vehicleCategories: vehicleCategoriesProp,
   canManage,
   onUpdateService,
   onUpdateLegacyFormula,
@@ -38,10 +41,14 @@ export function PricingMatrixTab({
   onApplyBulkToService,
   onResetServicePrice,
 }: Props) {
+  const vehicleCategories = useMemo(
+    () => (vehicleCategoriesProp && vehicleCategoriesProp.length > 0 ? vehicleCategoriesProp : VEHICLE_CATEGORIES),
+    [vehicleCategoriesProp]
+  );
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [copyFrom, setCopyFrom] = useState<VehicleType>('berline');
-  const [copyTo, setCopyTo] = useState<VehicleType>('suv');
+  const [copyFrom, setCopyFrom] = useState<VehicleType>(() => vehicleCategories[0]?.id ?? 'berline');
+  const [copyTo, setCopyTo] = useState<VehicleType>(() => vehicleCategories[1]?.id ?? vehicleCategories[0]?.id ?? 'suv');
   const [bulkAmounts, setBulkAmounts] = useState<Record<string, string>>({});
 
   const visibleServices = useMemo(() => {
@@ -92,7 +99,7 @@ export function PricingMatrixTab({
               aria-label="Véhicule source"
               className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
             >
-              {VEHICLE_CATEGORIES.map((v) => <option key={v.id} value={v.id}>{v.shortLabel}</option>)}
+              {vehicleCategories.map((v) => <option key={v.id} value={v.id}>{v.shortLabel}</option>)}
             </select>
             <span className="text-slate-400">→</span>
             <select
@@ -101,7 +108,7 @@ export function PricingMatrixTab({
               aria-label="Véhicule destination"
               className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
             >
-              {VEHICLE_CATEGORIES.map((v) => <option key={v.id} value={v.id}>{v.shortLabel}</option>)}
+              {vehicleCategories.map((v) => <option key={v.id} value={v.id}>{v.shortLabel}</option>)}
             </select>
             <button
               type="button"
@@ -136,7 +143,7 @@ export function PricingMatrixTab({
                 <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3">Prestation</th>
                 <th className="px-2.5 py-3">Mode</th>
                 <th className="px-2.5 py-3">Durée</th>
-                {VEHICLE_CATEGORIES.map((vehicle) => (
+                {vehicleCategories.map((vehicle) => (
                   <th key={vehicle.id} className="px-2.5 py-3 text-right whitespace-nowrap">
                     {vehicle.shortLabel}
                   </th>
@@ -197,7 +204,7 @@ export function PricingMatrixTab({
                         <span className="text-[0.625rem] text-slate-400">m</span>
                       </div>
                     </td>
-                    {VEHICLE_CATEGORIES.map((vehicle) => {
+                    {vehicleCategories.map((vehicle) => {
                       const compat = getServiceCompatibilityStatus(service, vehicle.id);
                       if (compat === 'no') {
                         return (
@@ -288,7 +295,7 @@ export function PricingMatrixTab({
               })}
               {visibleServices.length === 0 && (
                 <tr>
-                  <td colSpan={VEHICLE_CATEGORIES.length + (canManage ? 4 : 3)} className="px-4 py-8 text-center text-xs text-slate-500">
+                  <td colSpan={vehicleCategories.length + (canManage ? 4 : 3)} className="px-4 py-8 text-center text-xs text-slate-500">
                     Aucune prestation ne correspond à ce filtre.
                   </td>
                 </tr>
@@ -317,7 +324,7 @@ export function PricingMatrixTab({
               <thead className="bg-slate-50 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-2.5">Formule</th>
-                  {VEHICLE_CATEGORIES.map((vehicle) => (
+                  {vehicleCategories.map((vehicle) => (
                     <th key={vehicle.id} className="px-2.5 py-2.5 text-right">{vehicle.shortLabel}</th>
                   ))}
                 </tr>
@@ -329,7 +336,7 @@ export function PricingMatrixTab({
                       <p className="font-semibold text-slate-900">{formula.name}</p>
                       <p className="text-[0.625rem] text-slate-400">{formula.category ?? 'Lavage'} · {formula.enabled ? 'Active' : 'Inactive'}</p>
                     </td>
-                    {VEHICLE_CATEGORIES.map((vehicle) => {
+                    {vehicleCategories.map((vehicle) => {
                       const val = toIntegerFcfa(formula.vehiclePrices?.[vehicle.id] ?? formula.basePrice);
                       return (
                         <td key={vehicle.id} className="px-2.5 py-2.5 text-right">

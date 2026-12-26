@@ -17,6 +17,7 @@ import type {
   ServiceDefinition,
   ServiceSupplement,
   StationEquipment,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../../types';
 import { formatFCFA, generateId } from '../../utils/format';
@@ -35,13 +36,19 @@ const COMPAT_OPTIONS: Array<{ value: CompatibilityStatus; label: string; tone: s
 
 export function CompatibilityMatrixTab({
   services,
+  vehicleCategories: vehicleCategoriesProp,
   canManage,
   onSetCompatibility,
 }: {
   services: ServiceDefinition[];
+  vehicleCategories?: VehicleCategoryDefinition[];
   canManage: boolean;
   onSetCompatibility: (serviceId: string, vehicleType: VehicleType, status: CompatibilityStatus) => void;
 }) {
+  const vehicleCategories = useMemo(
+    () => (vehicleCategoriesProp && vehicleCategoriesProp.length > 0 ? vehicleCategoriesProp : VEHICLE_CATEGORIES),
+    [vehicleCategoriesProp]
+  );
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
@@ -93,7 +100,7 @@ export function CompatibilityMatrixTab({
           <thead className="bg-slate-50 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3">Prestation</th>
-              {VEHICLE_CATEGORIES.map((vehicle) => (
+              {vehicleCategories.map((vehicle) => (
                 <th key={vehicle.id} className="px-2.5 py-3 text-center whitespace-nowrap">
                   {vehicle.shortLabel}
                 </th>
@@ -107,7 +114,7 @@ export function CompatibilityMatrixTab({
                   <p className="font-semibold text-slate-900">{service.name}</p>
                   <p className="text-[0.625rem] text-slate-500">{service.category}</p>
                 </td>
-                {VEHICLE_CATEGORIES.map((vehicle) => {
+                {vehicleCategories.map((vehicle) => {
                   const status = getServiceCompatibilityStatus(service, vehicle.id);
                   const style = COMPAT_OPTIONS.find((opt) => opt.value === status) ?? COMPAT_OPTIONS[3]!;
                   return (
@@ -132,7 +139,7 @@ export function CompatibilityMatrixTab({
             ))}
             {activeServices.length === 0 && (
               <tr>
-                <td colSpan={VEHICLE_CATEGORIES.length + 1} className="px-4 py-8 text-center text-xs text-slate-500">
+                <td colSpan={vehicleCategories.length + 1} className="px-4 py-8 text-center text-xs text-slate-500">
                   Aucune prestation ne correspond à ce filtre.
                 </td>
               </tr>
@@ -537,15 +544,21 @@ export function EquipmentManagerTab({
 
 export function SupplementsManagerTab({
   supplements,
+  vehicleCategories: vehicleCategoriesProp,
   canManage,
   onSaveSupplement,
   onDeleteSupplement,
 }: {
   supplements: ServiceSupplement[];
+  vehicleCategories?: VehicleCategoryDefinition[];
   canManage: boolean;
   onSaveSupplement: (supplement: ServiceSupplement, isNew: boolean) => void;
   onDeleteSupplement: (supplement: ServiceSupplement) => void;
 }) {
+  const vehicleCategories = useMemo(
+    () => (vehicleCategoriesProp && vehicleCategoriesProp.length > 0 ? vehicleCategoriesProp : VEHICLE_CATEGORIES),
+    [vehicleCategoriesProp]
+  );
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [pricingMode, setPricingMode] = useState<'fixed' | 'by_vehicle'>('fixed');
@@ -559,7 +572,7 @@ export function SupplementsManagerTab({
     const vehicleAmounts =
       pricingMode === 'by_vehicle'
         ? Object.fromEntries(
-            VEHICLE_CATEGORIES.map((v) => [v.id, Math.max(0, Math.round((base * v.multiplier) / 100) * 100)])
+            vehicleCategories.map((v) => [v.id, Math.max(0, Math.round((base * v.multiplier) / 100) * 100)])
           )
         : undefined;
     onSaveSupplement(
@@ -700,7 +713,7 @@ export function SupplementsManagerTab({
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-6">
-                {VEHICLE_CATEGORIES.map((vehicle) => {
+                {vehicleCategories.map((vehicle) => {
                   const val = toIntegerFcfa(supplement.vehicleAmounts?.[vehicle.id] ?? supplement.amount);
                   return (
                     <label key={vehicle.id} className="text-[0.6875rem] font-semibold text-slate-600">

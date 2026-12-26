@@ -214,7 +214,7 @@ export function useDatabaseSyncBridge(deps: DatabaseSyncBridgeDeps) {
     onOffline: () => {
       fireToast(
         'Mode hors ligne activé',
-        'Vos actions sont sauvegardées localement dans IndexedDB.',
+        'Vos actions sont sauvegardées localement sur cet appareil.',
         'warning'
       );
     },

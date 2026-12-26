@@ -133,6 +133,11 @@ export function useTicketActions(deps: TicketActionsDeps) {
     const ticketId = generateId('tkt');
     const startingNow = Boolean(values.bayId);
     const plateNumber = normalizePlate(values.plateNumber);
+    const assignedBay = values.bayId ? db.bays.find((b) => b.id === values.bayId) : undefined;
+    const assignedWasherNames = db.washers
+      .filter((w) => values.washerIds.includes(w.id))
+      .map((w) => w.fullName.split(' ')[0])
+      .join(', ');
     const auditEntry = createAuditEntry({
       stationId: activeStation.id,
       ticketId,
@@ -140,7 +145,9 @@ export function useTicketActions(deps: TicketActionsDeps) {
       actorName: currentUser.fullName,
       action: 'ticket_created',
       label: `Création ${ticketNumber}`,
-      newValue: `${ticketNumber} · ${calculation.formulaName}`,
+      newValue: `${ticketNumber} · ${calculation.formulaName}${
+        startingNow ? ` · ${assignedBay?.name ?? 'Baie'}` : ' · File d’attente'
+      }${assignedWasherNames ? ` · Laveur : ${assignedWasherNames}` : ''}`,
       amount: netTotal,
     });
 
@@ -202,10 +209,16 @@ export function useTicketActions(deps: TicketActionsDeps) {
     }));
 
     fireToast(
-      `Ticket ${ticketNumber} créé`,
       startingNow
-        ? `${plateNumber} envoyé en lavage immédiatement.`
-        : `${plateNumber} ajouté en file d’attente.`,
+        ? `Ticket ${ticketNumber} · En lavage`
+        : `Ticket ${ticketNumber} en attente`,
+      startingNow
+        ? `${plateNumber} affecté à ${assignedBay?.name ?? 'la baie'}${
+            assignedWasherNames ? ` · Laveur : ${assignedWasherNames}` : ''
+          }`
+        : `${plateNumber} ajouté en file d’attente${
+            assignedWasherNames ? ` · Laveur prévu : ${assignedWasherNames}` : ''
+          }`,
       'success', 'wash'
     );
   };
@@ -306,7 +319,19 @@ export function useTicketActions(deps: TicketActionsDeps) {
         washerIds.includes(w.id) ? { ...w, status: 'occupe' } : w
       ),
     }));
-    fireToast('Lavage démarré !', `${ticket.ticketNumber} · ${ticket.plateNumber} en baie.`, 'info', 'wash');
+    const bay = db.bays.find((b) => b.id === bayId);
+    const washerNames = db.washers
+      .filter((w) => washerIds.includes(w.id))
+      .map((w) => w.fullName.split(' ')[0])
+      .join(', ');
+    fireToast(
+      `Lavage démarré · ${ticket.ticketNumber}`,
+      `${ticket.plateNumber} affecté à ${bay?.name ?? 'la baie'}${
+        washerNames ? ` · Laveur : ${washerNames}` : ''
+      }`,
+      'info',
+      'wash'
+    );
   };
 
   const handleAdvanceBayStatus = (bayId: string, nextStatus: BayStatus | 'complete') => {

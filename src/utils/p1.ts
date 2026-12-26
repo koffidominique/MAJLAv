@@ -283,7 +283,10 @@ export function buildReceiptMessage(ticket: WashTicket, station: Station): strin
     `Reçu ${displayName} · ${ticket.ticketNumber}`,
   ];
   if (branding.address) lines.push(branding.address);
-  const vehicleLabel = VEHICLE_TYPES.find((item) => item.id === ticket.vehicleType)?.label;
+  const vehicleLabel =
+    station.pricing?.vehicleCategories?.find((item) => item.id === ticket.vehicleType)?.label ??
+    VEHICLE_TYPES.find((item) => item.id === ticket.vehicleType)?.label ??
+    String(ticket.vehicleType).replace(/[_-]+/g, ' ');
   const vehicleParts = [ticket.plateNumber];
   if (vehicleLabel) vehicleParts.push(vehicleLabel);
   if (ticket.vehicleMeta?.brand || ticket.vehicleMeta?.model) {

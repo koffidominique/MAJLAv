@@ -43,6 +43,7 @@ interface Props {
   isPersistent: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  hideWhenIdle?: boolean;
   onSyncNow: () => void;
   onRetryItem?: (id: string) => void;
   onRetryAllFailed?: () => void;
@@ -77,6 +78,7 @@ export function OfflineSyncPanel({
   isPersistent,
   open: controlledOpen,
   onOpenChange,
+  hideWhenIdle = false,
   onSyncNow,
   onRetryItem,
   onRetryAllFailed,
@@ -143,48 +145,113 @@ export function OfflineSyncPanel({
         ? 'bg-sky-50 border-sky-300/80 text-sky-800'
         : 'bg-emerald-50 border-emerald-300/80 text-emerald-800';
 
-  const desktopLabel = !isOnline
-    ? effectivePendingCount > 0
-      ? `Hors ligne · ${effectivePendingCount}`
-      : 'Hors ligne'
+  const dbLabel = storageEngine === 'indexeddb' ? 'IndexedDB' : 'LocalStorage';
+  const problemCount =
+    summary.byStatus.retryableError + summary.byStatus.conflict + summary.byStatus.failed;
+  const activeSyncCount = summary.byStatus.syncing;
+  const queuedCount = summary.byStatus.pending;
+
+  const queueDetails: string[] = [];
+  if (queuedCount > 0) queueDetails.push(`${queuedCount} en file`);
+  if (activeSyncCount > 0) queueDetails.push(`${activeSyncCount} en cours`);
+  if (summary.byStatus.retryableError > 0) {
+    queueDetails.push(`${summary.byStatus.retryableError} à réessayer`);
+  }
+  if (summary.byStatus.conflict > 0) {
+    queueDetails.push(`${summary.byStatus.conflict} conflit${summary.byStatus.conflict > 1 ? 's' : ''}`);
+  }
+  if (summary.byStatus.failed > 0) {
+    queueDetails.push(`${summary.byStatus.failed} échec${summary.byStatus.failed > 1 ? 's' : ''}`);
+  }
+  const queueBreakdownText =
+    queueDetails.length > 0
+      ? queueDetails.join(' · ')
+      : effectivePendingCount > 0
+        ? `${effectivePendingCount} en attente`
+        : 'File vide';
+
+  const primaryLabel = !isOnline
+    ? 'Hors ligne'
     : hasProblem
-      ? `Erreur synchro (${summary.byStatus.retryableError + summary.byStatus.conflict + summary.byStatus.failed})`
-      : syncing
-        ? 'Synchronisation…'
+      ? `${problemCount} erreur${problemCount > 1 ? 's' : ''} file`
+      : syncing || activeSyncCount > 0
+        ? 'Synchro…'
         : effectivePendingCount > 0
-          ? `${effectivePendingCount} en attente`
+          ? `${effectivePendingCount} en file`
           : 'Synchronisé';
 
-  const dbLabel = storageEngine === 'indexeddb' ? 'IndexedDB' : 'LocalStorage';
+  const secondaryLabel =
+    queueDetails.length > 0
+      ? `${dbLabel} · ${queueDetails.slice(0, 2).join(' · ')}`
+      : effectivePendingCount > 0
+        ? `${dbLabel} · ${effectivePendingCount} en attente`
+        : lastSyncedAt
+          ? `${dbLabel} · file vide (${formatTime(lastSyncedAt)})`
+          : `${dbLabel} · file vide`;
+
+  const tooltipLabel = `${primaryLabel} — ${dbLabel} : ${queueBreakdownText}${
+    lastSyncedAt ? ` · dernière synchro ${formatTime(lastSyncedAt)}` : ''
+  }`;
+
+  const showTrigger =
+    !hideWhenIdle || !isOnline || hasProblem || syncing || effectivePendingCount > 0;
 
   return (
     <>
-      {/* Compact Trigger Button */}
+      {/* Detailed Top-Bar Queue Status Trigger */}
+      {showTrigger && (
       <motion.button
         type="button"
-        whileHover={{ scale: 1.03 }}
-        whileTap={{ scale: 0.95 }}
+        whileHover={{ scale: 1.02 }}
+        whileTap={{ scale: 0.96 }}
         transition={MOTION_SPRING}
         onClick={() => setOpen(true)}
-        aria-label={`État de synchronisation locale : ${desktopLabel}`}
-        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors min-h-[38px] ${statusTone}`}
+        title={tooltipLabel}
+        aria-label={tooltipLabel}
+        className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left whitespace-nowrap shrink-0 transition-colors min-h-[40px] ${statusTone}`}
       >
-        {syncing ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
-        ) : hasProblem ? (
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        ) : isOnline ? (
-          <Wifi className="h-3.5 w-3.5 shrink-0" />
-        ) : (
-          <WifiOff className="h-3.5 w-3.5 shrink-0" />
-        )}
-        <span className="hidden sm:inline tabular-nums">{desktopLabel}</span>
-        {effectivePendingCount > 0 && (
-          <span className="sm:hidden font-mono text-[0.6875rem] font-extrabold tabular-nums">
-            {effectivePendingCount}
+        <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
+          {syncing || activeSyncCount > 0 ? (
+            <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+          ) : hasProblem ? (
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          ) : isOnline ? (
+            <Wifi className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          )}
+        </span>
+        <span className="hidden md:flex flex-col leading-tight min-w-0">
+          <span className="flex items-center gap-1.5 text-[0.6875rem] font-extrabold tabular-nums">
+            <span>{primaryLabel}</span>
+            {syncedItemsCount > 0 && effectivePendingCount === 0 && !hasProblem && isOnline && (
+              <span className="rounded bg-emerald-100/90 px-1 py-0.5 text-[0.5625rem] font-bold text-emerald-800">
+                {syncedItemsCount} ok
+              </span>
+            )}
+          </span>
+          <span className="text-[0.625rem] font-medium opacity-80 tabular-nums max-w-[180px] truncate">
+            {secondaryLabel}
+          </span>
+        </span>
+        <span className="hidden sm:inline md:hidden text-xs font-bold tabular-nums">
+          {primaryLabel}
+        </span>
+        {(effectivePendingCount > 0 || problemCount > 0) && (
+          <span
+            className={`sm:hidden rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-extrabold tabular-nums ${
+              hasProblem
+                ? 'bg-rose-600 text-white'
+                : !isOnline
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-sky-700 text-white'
+            }`}
+          >
+            {hasProblem ? problemCount : effectivePendingCount}
           </span>
         )}
       </motion.button>
+      )}
 
       {/* Bottom Sheet (mobile) / Centered Dialog (desktop) */}
       <AnimatePresence>
@@ -240,7 +307,7 @@ export function OfflineSyncPanel({
                     <p className="text-xs text-slate-500">
                       {isOnline
                         ? `Sauvegarde ${dbLabel} + synchronisation automatique`
-                        : `Vos opérations sont conservées localement dans ${dbLabel}`}
+                        : `Vos opérations sont conservées dans ${dbLabel}`}
                     </p>
                   </div>
                 </div>
@@ -299,7 +366,7 @@ export function OfflineSyncPanel({
               <section className="mt-4 rounded-2xl border border-slate-200/90 bg-white p-3.5">
                 <div className="flex items-center justify-between gap-2 mb-2.5">
                   <h3 className="text-xs font-extrabold text-slate-900">
-                    Transactions en attente ({dbLabel})
+                    File d’attente ({dbLabel})
                   </h3>
                   {summary.total > 0 && (
                     <span className="text-[0.6875rem] font-semibold text-slate-500 tabular-nums">
@@ -505,7 +572,7 @@ export function OfflineSyncPanel({
                 {filteredItems.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-500">
                     {filter === 'all'
-                      ? `Toutes vos opérations sont sauvegardées dans ${dbLabel}.`
+                      ? `Toutes vos opérations sont sauvegardées sur ${dbLabel}.`
                       : 'Aucune opération dans cette catégorie.'}
                   </p>
                 ) : (

@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Search, Printer, CheckCircle2, Wallet, Trash2, ShieldCheck } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { Search, SlidersHorizontal, Printer, CheckCircle2, Wallet, Trash2, ShieldCheck, CarFront } from 'lucide-react';
 import type { Bay, PaymentMethod, Station, StationBranding, TicketStatus, WashTicket, Washer } from '../types';
 import { CASH_ONLY_PAYMENTS } from '../constants';
 import type { TicketQuery } from '../store/supabaseRepository';
-import { MOTION_SPRING } from './MotionPrimitives';
 import {
   formatFCFA,
   formatTimeShort,
@@ -57,7 +56,6 @@ export function TicketsView({
   tickets,
   bays,
   washers,
-  onOpenNewTicket,
   onMarkPaid,
   onUpdateStatus,
   onDeleteTicket,
@@ -96,14 +94,34 @@ export function TicketsView({
   const setFromDate = (value: string) => updateFilters({ fromDate: value, page: 1 });
   const setToDate = (value: string) => updateFilters({ toDate: value, page: 1 });
   const [internalReceiptTicket, setInternalReceiptTicket] = useState<WashTicket | null>(null);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [bayFilter, setBayFilter] = useState<string>('all');
+  const activeAdvancedCount = [plateFilter.trim(), paymentFilter !== 'all' ? paymentFilter : '', fromDate, toDate].filter(Boolean).length;
   const receiptTicket = controlledReceiptTicket === undefined ? internalReceiptTicket : controlledReceiptTicket;
   const setReceiptTicket = (ticket: WashTicket | null) => {
     if (controlledReceiptTicket === undefined) setInternalReceiptTicket(ticket);
     onReceiptTicketChange?.(ticket);
   };
 
-  const filtered = (server ? [...server.tickets] : [...tickets])
+  const sourceTickets = server ? server.tickets : tickets;
+  const activeCountByBay = new Map<string, number>();
+  let unassignedActiveCount = 0;
+  for (const ticket of sourceTickets) {
+    const isInProgress = ticket.status === 'washing' || ticket.status === 'drying' || ticket.status === 'ready';
+    if (ticket.bayId && isInProgress) {
+      activeCountByBay.set(ticket.bayId, (activeCountByBay.get(ticket.bayId) ?? 0) + 1);
+    } else if (!ticket.bayId && ticket.status === 'waiting') {
+      unassignedActiveCount += 1;
+    }
+  }
+
+  const filtered = [...sourceTickets]
     .filter((t) => (statusFilter === 'all' ? true : t.status === statusFilter))
+    .filter((t) => {
+      if (bayFilter === 'all') return true;
+      if (bayFilter === 'unassigned') return !t.bayId;
+      return t.bayId === bayFilter;
+    })
     .filter((t) => {
       if (!search.trim()) return true;
       const q = search.toLowerCase();
@@ -158,17 +176,6 @@ export function TicketsView({
             {(server ? server.tickets : tickets).filter((t) => !t.paid && t.status !== 'cancelled').length} en attente de paiement
           </p>
         </div>
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          transition={MOTION_SPRING}
-          onClick={onOpenNewTicket}
-          className="btn-primary-elevated inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" />
-          Nouveau ticket
-        </motion.button>
       </div>
 
       {/* Filters & Search */}
@@ -200,22 +207,133 @@ export function TicketsView({
           ))}
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              const value = e.target.value;
-              setSearch(value);
-            }}
-            placeholder="Rechercher plaque, client, #ticket..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm outline-none focus:border-sky-600"
-          />
+        <div className="flex w-full sm:w-auto items-center gap-2">
+          <div className="relative flex-1 sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSearch(value);
+              }}
+              placeholder="Rechercher plaque, client, #ticket..."
+              className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm outline-none focus:border-sky-600"
+            />
+          </div>
+          {server && (
+            <button
+              type="button"
+              aria-expanded={showAdvancedFilters}
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                showAdvancedFilters || activeAdvancedCount > 0
+                  ? 'border-sky-300 bg-sky-50 text-sky-800'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filtres</span>
+              {activeAdvancedCount > 0 && (
+                <span className="rounded-full bg-sky-700 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">
+                  {activeAdvancedCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {server && (
+      {/* Quick bay filter bar */}
+      {bays.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filtrer par baie de lavage"
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          <span className="inline-flex shrink-0 items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">
+            <CarFront className="h-3.5 w-3.5" />
+            Baie :
+          </span>
+          <button
+            type="button"
+            aria-pressed={bayFilter === 'all'}
+            onClick={() => setBayFilter('all')}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              bayFilter === 'all'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Toutes
+          </button>
+          {bays.map((bay) => {
+            const activeCount = activeCountByBay.get(bay.id) ?? 0;
+            const selected = bayFilter === bay.id;
+            const hasVehicle = activeCount > 0 || bay.status === 'occupied' || bay.status === 'drying';
+            return (
+              <button
+                key={bay.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setBayFilter(selected ? 'all' : bay.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  selected
+                    ? 'border-sky-700 bg-sky-700 text-white'
+                    : hasVehicle
+                      ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    selected
+                      ? 'bg-white'
+                      : hasVehicle
+                        ? 'bg-sky-500'
+                        : bay.status === 'maintenance'
+                          ? 'bg-slate-400'
+                          : 'bg-emerald-500'
+                  }`}
+                />
+                <span>{bay.name}</span>
+                {activeCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-bold leading-none tabular-nums ${
+                      selected ? 'bg-white/20 text-white' : 'bg-sky-200/80 text-sky-950'
+                    }`}
+                  >
+                    {activeCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-pressed={bayFilter === 'unassigned'}
+            onClick={() => setBayFilter(bayFilter === 'unassigned' ? 'all' : 'unassigned')}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              bayFilter === 'unassigned'
+                ? 'border-amber-600 bg-amber-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <span>Sans baie</span>
+            {unassignedActiveCount > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-bold leading-none tabular-nums ${
+                  bayFilter === 'unassigned' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {unassignedActiveCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {server && showAdvancedFilters && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-slate-200 bg-white p-3">
           <label className="text-[0.6875rem] font-semibold text-slate-600">
             Plaque
@@ -326,7 +444,7 @@ export function TicketsView({
                       {t.plateNumber}
                     </p>
                     <p className="text-xs text-slate-600 truncate">
-                      <span className="font-semibold text-slate-800">{t.clientName}</span> · {getVehicleLabel(t.vehicleType)}
+                      <span className="font-semibold text-slate-800">{t.clientName}</span> · {getVehicleLabel(t.vehicleType, station.pricing?.vehicleCategories)}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
@@ -469,7 +587,7 @@ export function TicketsView({
                           {t.plateNumber}
                         </span>
                         <div className="mt-1 text-xs text-slate-500 truncate max-w-[210px]">
-                          <span className="font-medium text-slate-700">{t.clientName}</span> · {getVehicleLabel(t.vehicleType)}
+                          <span className="font-medium text-slate-700">{t.clientName}</span> · {getVehicleLabel(t.vehicleType, station.pricing?.vehicleCategories)}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">

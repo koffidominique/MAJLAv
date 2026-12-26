@@ -6,7 +6,11 @@ export type AccountStatus = 'active' | 'pending_approval' | 'suspended' | 'expir
 
 export type PaymentMethod = 'cash' | 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
 
-export type VehicleType = 'berline' | 'suv' | 'pickup' | 'moto' | 'minibus' | 'truck';
+export type BaseVehicleType = 'berline' | 'suv' | 'pickup' | 'moto' | 'minibus' | 'truck';
+
+// The six built-in categories remain available; stations can also define custom
+// vehicle categories in their station pricing JSON catalog.
+export type VehicleType = BaseVehicleType | (string & {});
 
 export type VehicleDirtLevel = 'leger' | 'normal' | 'sale' | 'tres_sale';
 
@@ -25,6 +29,40 @@ export interface VehicleCategoryDefinition {
   description: string;
   /** Indicative legacy multiplier retained solely for backwards compatibility with older formula defaults. */
   multiplier: number;
+  /** Optional accent color key (e.g. 'sky', 'emerald') for badges and selectors. */
+  color?: string;
+  /** Optional parent built-in vehicle type for pricing/compatibility reference. */
+  baseType?: BaseVehicleType;
+  /** Whether the category is active and shown in ticket creation and pricing matrices. Defaults to true. */
+  enabled?: boolean;
+  /** Display order within station selectors and matrices. */
+  sortOrder?: number;
+  /** True when created by the station owner rather than one of the 6 defaults. */
+  isCustom?: boolean;
+}
+
+export interface ServiceTypeDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  color: string;
+  defaultPricingMode: ServicePricingMode;
+  defaultEstimatedMinutes: number;
+  enabled: boolean;
+  sortOrder: number;
+  isCustom?: boolean;
+}
+
+export interface ServiceCategoryDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  color: string;
+  /** Optional default service type assigned to new services created under this category. */
+  serviceTypeId?: string;
+  enabled: boolean;
+  sortOrder: number;
+  isCustom?: boolean;
 }
 
 export interface VehicleMetadata {
@@ -187,6 +225,8 @@ export interface ServiceDefinition {
   sourceVersion?: number;
   name: string;
   category: string;
+  /** Optional link to a station-configured ServiceTypeDefinition (e.g. lavage_complet, detailing). */
+  serviceTypeId?: string;
   description: string;
   compatibleVehicles: VehicleType[];
   /** Fine-grained compatibility matrix (conditional / on_quote / no). Defaults to 'yes' if in compatibleVehicles. */
@@ -221,6 +261,8 @@ export interface ServicePackage {
   sourceVersion?: number;
   name: string;
   tier: ServiceTier;
+  /** Optional link to a station-configured ServiceTypeDefinition. */
+  serviceTypeId?: string;
   description: string;
   serviceIds: string[];
   compatibleVehicles: VehicleType[];
@@ -270,8 +312,14 @@ export interface StationPricing {
   /** Schema version: undefined / 1 = legacy formulas only, 2 = unified services, packages, equipment & supplements. */
   schemaVersion?: number;
   formulas: StationFormulaPricing[];
-  /** User-managed service categories; optional for compatibility with older station catalogs. */
+  /** User-managed service categories; kept synchronized with serviceCategories for backward compatibility. */
   categories?: string[];
+  /** Owner-customizable vehicle categories for this station. */
+  vehicleCategories?: VehicleCategoryDefinition[];
+  /** Owner-customizable service types (e.g. Lavage express, Detailing, Mécanique légère). */
+  serviceTypes?: ServiceTypeDefinition[];
+  /** Owner-customizable enriched service categories (description, color, ordering, linked service type). */
+  serviceCategories?: ServiceCategoryDefinition[];
   services?: ServiceDefinition[];
   packages?: ServicePackage[];
   supplements?: ServiceSupplement[];

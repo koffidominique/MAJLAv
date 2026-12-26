@@ -1,15 +1,19 @@
 import type {
+  BaseVehicleType,
   CompatibilityStatus,
   GlobalCatalogSnapshot,
+  ServiceCategoryDefinition,
   ServiceDefinition,
   ServicePackage,
   ServicePricingMode,
   ServiceSupplement,
   ServiceTier,
+  ServiceTypeDefinition,
   Station,
   StationEquipment,
   StationFormulaPricing,
   StationPricing,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../types';
 import { VEHICLE_CATEGORIES, WASH_FORMULAS } from '../constants';
@@ -35,6 +39,358 @@ export const GLOBAL_SERVICE_CATEGORIES: string[] = [
   'Services poids lourds',
   'Services professionnels et flottes',
 ];
+
+export interface TaxonomyColorStyle {
+  key: string;
+  label: string;
+  badge: string;
+  dot: string;
+  border: string;
+  swatch: string;
+}
+
+export const TAXONOMY_COLOR_PALETTE: TaxonomyColorStyle[] = [
+  { key: 'sky', label: 'Bleu ciel', badge: 'bg-sky-50 text-sky-800 border-sky-200', dot: 'bg-sky-500', border: 'border-sky-200', swatch: 'bg-sky-500' },
+  { key: 'emerald', label: 'Émeraude', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500', border: 'border-emerald-200', swatch: 'bg-emerald-500' },
+  { key: 'cyan', label: 'Cyan', badge: 'bg-cyan-50 text-cyan-800 border-cyan-200', dot: 'bg-cyan-500', border: 'border-cyan-200', swatch: 'bg-cyan-500' },
+  { key: 'amber', label: 'Ambre', badge: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-500', border: 'border-amber-200', swatch: 'bg-amber-500' },
+  { key: 'violet', label: 'Violet', badge: 'bg-violet-50 text-violet-800 border-violet-200', dot: 'bg-violet-500', border: 'border-violet-200', swatch: 'bg-violet-500' },
+  { key: 'indigo', label: 'Indigo', badge: 'bg-indigo-50 text-indigo-800 border-indigo-200', dot: 'bg-indigo-500', border: 'border-indigo-200', swatch: 'bg-indigo-500' },
+  { key: 'rose', label: 'Rose', badge: 'bg-rose-50 text-rose-800 border-rose-200', dot: 'bg-rose-500', border: 'border-rose-200', swatch: 'bg-rose-500' },
+  { key: 'slate', label: 'Ardoise', badge: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-500', border: 'border-slate-200', swatch: 'bg-slate-500' },
+];
+
+export function getTaxonomyColorStyle(color?: string): TaxonomyColorStyle {
+  return TAXONOMY_COLOR_PALETTE.find((item) => item.key === color) ?? TAXONOMY_COLOR_PALETTE[0]!;
+}
+
+const DEFAULT_VEHICLE_COLORS: Record<string, string> = {
+  moto: 'amber',
+  berline: 'sky',
+  suv: 'emerald',
+  pickup: 'cyan',
+  minibus: 'indigo',
+  truck: 'slate',
+};
+
+export const DEFAULT_SERVICE_TYPES: ServiceTypeDefinition[] = [
+  {
+    id: 'lavage_exterieur',
+    name: 'Lavage extérieur',
+    description: 'Prélavage, mousse, rinçage, carrosserie, jantes et vitres extérieures.',
+    color: 'sky',
+    defaultPricingMode: 'by_vehicle',
+    defaultEstimatedMinutes: 20,
+    enabled: true,
+    sortOrder: 0,
+    isCustom: false,
+  },
+  {
+    id: 'lavage_interieur',
+    name: 'Nettoyage intérieur',
+    description: 'Aspiration, dépoussiérage, plastiques, vitres intérieures et coffre.',
+    color: 'cyan',
+    defaultPricingMode: 'by_vehicle',
+    defaultEstimatedMinutes: 25,
+    enabled: true,
+    sortOrder: 1,
+    isCustom: false,
+  },
+  {
+    id: 'lavage_complet',
+    name: 'Lavage complet',
+    description: 'Prestations combinées intérieur et extérieur ou forfaits clés en main.',
+    color: 'emerald',
+    defaultPricingMode: 'by_vehicle',
+    defaultEstimatedMinutes: 40,
+    enabled: true,
+    sortOrder: 2,
+    isCustom: false,
+  },
+  {
+    id: 'detailing',
+    name: 'Detailing & Rénovation',
+    description: 'Polissage, lustre, décontamination, rénovation optiques et protections.',
+    color: 'violet',
+    defaultPricingMode: 'on_quote',
+    defaultEstimatedMinutes: 120,
+    enabled: true,
+    sortOrder: 3,
+    isCustom: false,
+  },
+  {
+    id: 'entretien_moteur',
+    name: 'Entretien & Mécanique légère',
+    description: 'Moteur, châssis, graissage, contrôles rapides et petits services atelier.',
+    color: 'amber',
+    defaultPricingMode: 'fixed',
+    defaultEstimatedMinutes: 30,
+    enabled: true,
+    sortOrder: 4,
+    isCustom: false,
+  },
+  {
+    id: 'pressing_textile',
+    name: 'Pressing & Textiles',
+    description: 'Shampouinage sièges, moquettes, tapis, ciel de toit et cuirs.',
+    color: 'rose',
+    defaultPricingMode: 'by_quantity',
+    defaultEstimatedMinutes: 45,
+    enabled: true,
+    sortOrder: 5,
+    isCustom: false,
+  },
+  {
+    id: 'flotte_pro',
+    name: 'Flotte & Professionnels',
+    description: 'Offres dédiées entreprises, VTC, taxis, utilitaires et poids lourds.',
+    color: 'indigo',
+    defaultPricingMode: 'by_vehicle',
+    defaultEstimatedMinutes: 35,
+    enabled: true,
+    sortOrder: 6,
+    isCustom: false,
+  },
+  {
+    id: 'service_mobile',
+    name: 'Intervention à domicile',
+    description: 'Déplacement sur site, bureau ou domicile avec matériel autonome.',
+    color: 'slate',
+    defaultPricingMode: 'on_quote',
+    defaultEstimatedMinutes: 60,
+    enabled: false,
+    sortOrder: 7,
+    isCustom: false,
+  },
+];
+
+export interface StationTaxonomyPreset {
+  id: string;
+  name: string;
+  description: string;
+  enabledVehicleIds: BaseVehicleType[];
+  enabledServiceTypeIds: string[];
+}
+
+export const STATION_TAXONOMY_PRESETS: StationTaxonomyPreset[] = [
+  {
+    id: 'standard',
+    name: 'Station standard',
+    description: 'Motos à minibus, lavages complet, extérieur, intérieur et pressing.',
+    enabledVehicleIds: ['moto', 'berline', 'suv', 'pickup', 'minibus'],
+    enabledServiceTypeIds: ['lavage_exterieur', 'lavage_interieur', 'lavage_complet', 'pressing_textile', 'entretien_moteur'],
+  },
+  {
+    id: 'detailing',
+    name: 'Centre Detailing',
+    description: 'Véhicules légers avec focus rénovation, céramique et pressing haut de gamme.',
+    enabledVehicleIds: ['berline', 'suv', 'pickup'],
+    enabledServiceTypeIds: ['lavage_exterieur', 'lavage_interieur', 'lavage_complet', 'detailing', 'pressing_textile'],
+  },
+  {
+    id: 'fleet_heavy',
+    name: 'Poids lourds & Flottes',
+    description: 'Pick-up, minibus et camions avec prestations flottes et châssis/moteur.',
+    enabledVehicleIds: ['pickup', 'minibus', 'truck'],
+    enabledServiceTypeIds: ['lavage_exterieur', 'lavage_complet', 'entretien_moteur', 'flotte_pro'],
+  },
+  {
+    id: 'express_mobile',
+    name: 'Motos & Express',
+    description: 'Rotation rapide motos/berlines/SUV et interventions à domicile.',
+    enabledVehicleIds: ['moto', 'berline', 'suv'],
+    enabledServiceTypeIds: ['lavage_exterieur', 'lavage_complet', 'service_mobile'],
+  },
+];
+
+export function slugifyTaxonomyId(value: string, prefix = 'cat'): string {
+  const normalized = value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32);
+  if (normalized.length >= 2) return normalized;
+  return `${prefix}_${Date.now().toString(36).slice(-5)}`;
+}
+
+export function inferServiceTypeIdFromCategory(categoryName: string): string {
+  const lower = categoryName.trim().toLocaleLowerCase('fr-FR');
+  if (lower.includes('detail') || lower.includes('rénov') || lower.includes('renov') || lower.includes('protect') || lower.includes('traitement')) {
+    return 'detailing';
+  }
+  if (lower.includes('moteur') || lower.includes('châssis') || lower.includes('chassis') || lower.includes('mécani') || lower.includes('entretien')) {
+    return 'entretien_moteur';
+  }
+  if (lower.includes('pressing') || lower.includes('textile') || lower.includes('siège') || lower.includes('tapis')) {
+    return 'pressing_textile';
+  }
+  if (lower.includes('flotte') || lower.includes('pro') || lower.includes('poids lourd') || lower.includes('utilitaire')) {
+    return 'flotte_pro';
+  }
+  if (lower.includes('domicile') || lower.includes('mobile')) {
+    return 'service_mobile';
+  }
+  if (lower.includes('intérieur') || lower.includes('interieur')) {
+    return 'lavage_interieur';
+  }
+  if (lower.includes('complet')) {
+    return 'lavage_complet';
+  }
+  return 'lavage_exterieur';
+}
+
+export function getDefaultVehicleCategories(): VehicleCategoryDefinition[] {
+  return VEHICLE_CATEGORIES.map((category, index) => ({
+    ...category,
+    baseType: category.id as BaseVehicleType,
+    color: DEFAULT_VEHICLE_COLORS[category.id] ?? 'slate',
+    enabled: true,
+    sortOrder: index,
+    isCustom: false,
+  }));
+}
+
+export function getDefaultServiceTypes(): ServiceTypeDefinition[] {
+  return DEFAULT_SERVICE_TYPES.map((item) => ({ ...item }));
+}
+
+export function buildDefaultServiceCategories(
+  categoryNames: string[] = GLOBAL_SERVICE_CATEGORIES
+): ServiceCategoryDefinition[] {
+  const seen = new Set<string>();
+  const result: ServiceCategoryDefinition[] = [];
+  for (const raw of categoryNames) {
+    const name = raw.trim();
+    const key = name.toLocaleLowerCase('fr-FR');
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    const serviceTypeId = inferServiceTypeIdFromCategory(name);
+    const linkedType = DEFAULT_SERVICE_TYPES.find((t) => t.id === serviceTypeId);
+    let id = slugifyTaxonomyId(name, 'cat');
+    if (result.some((item) => item.id === id)) {
+      id = `${id}_${result.length + 1}`;
+    }
+    result.push({
+      id,
+      name,
+      description: '',
+      color: linkedType?.color ?? TAXONOMY_COLOR_PALETTE[result.length % TAXONOMY_COLOR_PALETTE.length]!.key,
+      serviceTypeId,
+      enabled: true,
+      sortOrder: result.length,
+      isCustom: !GLOBAL_SERVICE_CATEGORIES.some((g) => g.toLocaleLowerCase('fr-FR') === key),
+    });
+  }
+  return result;
+}
+
+export function getStationVehicleCategories(
+  pricing?: Pick<StationPricing, 'vehicleCategories'> | null,
+  options: { includeDisabled?: boolean } = {}
+): VehicleCategoryDefinition[] {
+  const source =
+    Array.isArray(pricing?.vehicleCategories) && pricing.vehicleCategories.length > 0
+      ? pricing.vehicleCategories
+      : getDefaultVehicleCategories();
+  const sorted = [...source].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
+  return options.includeDisabled ? sorted : sorted.filter((item) => item.enabled !== false);
+}
+
+export function getStationServiceTypes(
+  pricing?: Pick<StationPricing, 'serviceTypes'> | null,
+  options: { includeDisabled?: boolean } = {}
+): ServiceTypeDefinition[] {
+  const source =
+    Array.isArray(pricing?.serviceTypes) && pricing.serviceTypes.length > 0
+      ? pricing.serviceTypes
+      : getDefaultServiceTypes();
+  const sorted = [...source].sort((a, b) => a.sortOrder - b.sortOrder);
+  return options.includeDisabled ? sorted : sorted.filter((item) => item.enabled);
+}
+
+export function getStationServiceCategories(
+  pricing?: Pick<StationPricing, 'serviceCategories' | 'categories' | 'services' | 'formulas'> | null,
+  options: { includeDisabled?: boolean } = {}
+): ServiceCategoryDefinition[] {
+  let source: ServiceCategoryDefinition[];
+  if (Array.isArray(pricing?.serviceCategories) && pricing.serviceCategories.length > 0) {
+    source = pricing.serviceCategories;
+  } else {
+    const names = [
+      ...(pricing?.categories ?? GLOBAL_SERVICE_CATEGORIES),
+      ...(pricing?.services ?? []).map((s) => s.category),
+      ...(pricing?.formulas ?? []).map((f) => f.category || 'Autres'),
+    ];
+    source = buildDefaultServiceCategories(names);
+  }
+  const sorted = [...source].sort((a, b) => a.sortOrder - b.sortOrder);
+  return options.includeDisabled ? sorted : sorted.filter((item) => item.enabled);
+}
+
+export function getVehicleCategoryMeta(
+  id: VehicleType,
+  pricing?: Pick<StationPricing, 'vehicleCategories'> | null
+): VehicleCategoryDefinition {
+  const found = getStationVehicleCategories(pricing, { includeDisabled: true }).find((item) => item.id === id);
+  if (found) return found;
+  const fallback = VEHICLE_CATEGORIES.find((item) => item.id === id);
+  if (fallback) {
+    return { ...fallback, baseType: fallback.id as BaseVehicleType, color: DEFAULT_VEHICLE_COLORS[fallback.id] ?? 'slate', enabled: true };
+  }
+  const pretty = String(id).replace(/[_-]+/g, ' ').trim();
+  const label = pretty ? pretty.charAt(0).toUpperCase() + pretty.slice(1) : String(id);
+  return {
+    id,
+    label,
+    shortLabel: label.slice(0, 14),
+    description: 'Catégorie personnalisée',
+    multiplier: 1,
+    baseType: 'berline',
+    color: 'slate',
+    enabled: true,
+    isCustom: true,
+  };
+}
+
+/** Ensure flat pricing.categories: string[] stays in sync with enriched serviceCategories and referenced items. */
+export function syncPricingCategories(pricing: StationPricing): StationPricing {
+  const enriched = getStationServiceCategories(pricing, { includeDisabled: true });
+  const existingKeys = new Set(enriched.map((c) => c.name.trim().toLocaleLowerCase('fr-FR')));
+  const nextEnriched = [...enriched];
+
+  const referencedNames = [
+    ...(pricing.services ?? []).map((s) => s.category),
+    ...pricing.formulas.map((f) => f.category || 'Autres'),
+  ];
+  for (const raw of referencedNames) {
+    const name = raw.trim();
+    const key = name.toLocaleLowerCase('fr-FR');
+    if (!name || existingKeys.has(key)) continue;
+    existingKeys.add(key);
+    const serviceTypeId = inferServiceTypeIdFromCategory(name);
+    const linkedType = getStationServiceTypes(pricing, { includeDisabled: true }).find((t) => t.id === serviceTypeId);
+    let id = slugifyTaxonomyId(name, 'cat');
+    if (nextEnriched.some((item) => item.id === id)) id = `${id}_${nextEnriched.length + 1}`;
+    nextEnriched.push({
+      id,
+      name,
+      description: '',
+      color: linkedType?.color ?? 'slate',
+      serviceTypeId,
+      enabled: true,
+      sortOrder: nextEnriched.length,
+      isCustom: true,
+    });
+  }
+
+  return {
+    ...pricing,
+    serviceCategories: nextEnriched.map((item, idx) => ({ ...item, sortOrder: idx })),
+    categories: nextEnriched.map((item) => item.name),
+  };
+}
 
 export const DEFAULT_EQUIPMENTS: StationEquipment[] = [
   {
@@ -510,6 +866,15 @@ export function cloneStationPricing(pricing: StationPricing): StationPricing {
       ...(formula.requiredEquipmentIds ? { requiredEquipmentIds: [...formula.requiredEquipmentIds] } : {}),
     })),
     ...(pricing.categories ? { categories: [...pricing.categories] } : {}),
+    ...(pricing.vehicleCategories
+      ? { vehicleCategories: pricing.vehicleCategories.map((item) => ({ ...item })) }
+      : {}),
+    ...(pricing.serviceTypes
+      ? { serviceTypes: pricing.serviceTypes.map((item) => ({ ...item })) }
+      : {}),
+    ...(pricing.serviceCategories
+      ? { serviceCategories: pricing.serviceCategories.map((item) => ({ ...item })) }
+      : {}),
     ...(pricing.services ? { services: pricing.services.map(cloneService) } : {}),
     ...(pricing.packages ? { packages: pricing.packages.map(clonePackage) } : {}),
     ...(pricing.supplements ? { supplements: pricing.supplements.map(cloneSupplement) } : {}),
@@ -534,12 +899,32 @@ export function ensureStationCatalog(
     : defaultLegacyFormulas();
   const hasCatalog = Boolean(existing?.services || existing?.packages || existing?.equipments || existing?.supplements);
   if (hasCatalog && existing) {
+    const baseCategories = existing.categories
+      ? [...existing.categories]
+      : [...new Set([...GLOBAL_SERVICE_CATEGORIES, ...formulas.map((f) => f.category || 'Autres')])];
+    const vehicleCategories =
+      Array.isArray(existing.vehicleCategories) && existing.vehicleCategories.length > 0
+        ? existing.vehicleCategories.map((item) => ({ ...item }))
+        : getDefaultVehicleCategories();
+    const serviceTypes =
+      Array.isArray(existing.serviceTypes) && existing.serviceTypes.length > 0
+        ? existing.serviceTypes.map((item) => ({ ...item }))
+        : getDefaultServiceTypes();
+    const serviceCategories =
+      Array.isArray(existing.serviceCategories) && existing.serviceCategories.length > 0
+        ? existing.serviceCategories.map((item) => ({ ...item }))
+        : buildDefaultServiceCategories([
+            ...baseCategories,
+            ...(existing.services ?? []).map((s) => s.category),
+            ...formulas.map((f) => f.category || 'Autres'),
+          ]);
     return {
       schemaVersion: existing.schemaVersion ?? 2,
       formulas,
-      categories: existing.categories
-        ? [...existing.categories]
-        : [...new Set([...GLOBAL_SERVICE_CATEGORIES, ...formulas.map((f) => f.category || 'Autres')])],
+      categories: serviceCategories.map((item) => item.name),
+      vehicleCategories,
+      serviceTypes,
+      serviceCategories,
       services: (existing.services ?? []).map(cloneService),
       packages: (existing.packages ?? []).map(clonePackage),
       supplements: (existing.supplements ?? []).map(cloneSupplement),
@@ -554,10 +939,23 @@ export function ensureStationCatalog(
     ...formulas.map((f) => f.category || 'Autres'),
     ...globalCatalog.categories,
   ])];
+  const serviceCategories =
+    Array.isArray(existing?.serviceCategories) && existing.serviceCategories.length > 0
+      ? existing.serviceCategories.map((item) => ({ ...item }))
+      : buildDefaultServiceCategories(categories);
   return {
     schemaVersion: 2,
     formulas,
-    categories,
+    categories: serviceCategories.map((item) => item.name),
+    vehicleCategories:
+      Array.isArray(existing?.vehicleCategories) && existing.vehicleCategories.length > 0
+        ? existing.vehicleCategories.map((item) => ({ ...item }))
+        : getDefaultVehicleCategories(),
+    serviceTypes:
+      Array.isArray(existing?.serviceTypes) && existing.serviceTypes.length > 0
+        ? existing.serviceTypes.map((item) => ({ ...item }))
+        : getDefaultServiceTypes(),
+    serviceCategories,
     services: globalCatalog.services.map(cloneService),
     packages: globalCatalog.packages.map(clonePackage),
     supplements: globalCatalog.supplements.map(cloneSupplement),

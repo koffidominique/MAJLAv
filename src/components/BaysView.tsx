@@ -51,7 +51,6 @@ export function BaysView({
   onAdvanceBayStatus,
   onToggleMaintenance,
   onDeleteBay,
-  onOpenNewTicket,
 }: Props) {
   const [assignModalBay, setAssignModalBay] = useState<Bay | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState('');
@@ -83,6 +82,13 @@ export function BaysView({
     if (!assignModalBay || !selectedTicketId) return;
     onAssignTicketToBay(assignModalBay.id, selectedTicketId, selectedWasherIds);
     setAssignModalBay(null);
+  };
+
+  const handleQuickAssign = (bay: Bay) => {
+    const nextTicket = waitingTickets[0];
+    if (!nextTicket) return;
+    const freeWasher = washers.find((w) => w.status === 'disponible') ?? washers[0];
+    onAssignTicketToBay(bay.id, nextTicket.id, freeWasher ? [freeWasher.id] : []);
   };
 
   const handleCreateBay = () => {
@@ -119,17 +125,6 @@ export function BaysView({
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.03, y: -1 }}
-            whileTap={{ scale: 0.96 }}
-            transition={MOTION_SPRING}
-            onClick={onOpenNewTicket}
-            className="btn-soft-elevated inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-slate-800 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4 text-sky-700" />
-            Nouveau ticket
-          </motion.button>
           <motion.button
             type="button"
             whileHover={canAddBay ? { scale: 1.03, y: -1 } : undefined}
@@ -380,13 +375,24 @@ export function BaysView({
                         whileHover={waitingTickets.length > 0 ? { scale: 1.025 } : undefined}
                         whileTap={waitingTickets.length > 0 ? { scale: 0.96 } : undefined}
                         transition={MOTION_SPRING}
-                        onClick={() => openAssignModal(bay)}
+                        onClick={() => handleQuickAssign(bay)}
                         disabled={waitingTickets.length === 0}
                         className="flex-1 btn-primary-elevated inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                       >
                         <Play className="h-3.5 w-3.5" />
-                        Assigner un ticket
+                        Lancer suivant
                       </motion.button>
+                      {waitingTickets.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openAssignModal(bay)}
+                          title="Choisir un autre ticket ou laveur"
+                          aria-label="Choisir manuellement"
+                          className="btn-soft-elevated rounded-xl px-2.5 py-2.5 text-xs font-semibold text-slate-600"
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <motion.button
                         type="button"
                         whileHover={{ scale: 1.08 }}

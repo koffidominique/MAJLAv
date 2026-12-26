@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, BellRing, CheckCheck, CarFront, CreditCard, LifeBuoy, PackageOpen, Wallet, X, XCircle } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, CarFront, ChevronDown, CreditCard, LifeBuoy, PackageOpen, Settings2, Wallet, X, XCircle } from 'lucide-react';
 import type { AppNotification } from '../lib/p2';
 import { useNotifications, type PushCategory } from '../hooks/useNotifications';
 
@@ -28,6 +28,7 @@ const KIND_ICON = {
   stock: PackageOpen,
   trial: BellRing,
   ready: CarFront,
+  assignment: CarFront,
   support: LifeBuoy,
   fleet: BellRing,
   cash: Wallet,
@@ -50,6 +51,7 @@ export function NotificationsDrawer({
     onOpenChange?.(next);
   };
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [showSettings, setShowSettings] = useState(false);
   const {
     history,
     read,
@@ -82,23 +84,37 @@ export function NotificationsDrawer({
                 <button type="button" onClick={() => setOpen(false)} aria-label="Fermer les notifications" className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
               </div>
 
-              <div className="border-b border-slate-100 bg-slate-50 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div><p className="text-sm font-bold text-slate-800">Push Web / PWA</p><p className="mt-0.5 text-[0.6875rem] text-slate-500">Autorisation : {permission} · {preferences.enabled ? 'activé' : 'désactivé'}</p></div>
-                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" checked={preferences.enabled} onChange={(event) => void toggleEnabled(event.target.checked)} />Activer</label>
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setFilter('all')} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${filter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>Tout</button>
+                  <button type="button" onClick={() => setFilter('unread')} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${filter === 'unread' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>Non lues ({unread.length})</button>
                 </div>
-                <button type="button" disabled={loading} onClick={() => void enable()} className="mt-3 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{permission === 'granted' ? 'Vérifier ou réactiver le push' : 'Autoriser dans le navigateur'}</button>
-                {message && <p className="mt-3 rounded-lg bg-white p-2 text-[0.6875rem] leading-relaxed text-slate-600">{message}</p>}
-                <div className="mt-3 space-y-2">
-                  {CATEGORY_LABELS.map((category) => <label key={category.key} className={`flex items-center justify-between gap-3 text-xs text-slate-600 ${!preferences.enabled ? 'opacity-50' : ''}`}><span>{category.label}</span><input type="checkbox" disabled={!preferences.enabled} checked={preferences[category.key]} onChange={(event) => setPreferences((previous) => ({ ...previous, [category.key]: event.target.checked }))} /></label>)}
-                </div>
-                <button type="button" onClick={() => void sendTest()} className="mt-3 text-xs font-semibold text-sky-700 underline">Envoyer une notification de test</button>
+                <button
+                  type="button"
+                  aria-expanded={showSettings}
+                  onClick={() => setShowSettings((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span>Réglages</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showSettings ? 'rotate-180' : ''}`} />
+                </button>
               </div>
 
-              <div className="flex gap-2 border-b border-slate-100 p-3">
-                <button type="button" onClick={() => setFilter('all')} className={`rounded-lg px-3 py-2 text-xs font-bold ${filter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>Tout l’historique</button>
-                <button type="button" onClick={() => setFilter('unread')} className={`rounded-lg px-3 py-2 text-xs font-bold ${filter === 'unread' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>Non lues ({unread.length})</button>
-              </div>
+              {showSettings && (
+                <div className="border-b border-slate-100 bg-slate-50 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div><p className="text-sm font-bold text-slate-800">Alertes navigateur</p><p className="mt-0.5 text-[0.6875rem] text-slate-500">Statut : {preferences.enabled && permission === 'granted' ? 'activées' : 'désactivées'}</p></div>
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" checked={preferences.enabled} onChange={(event) => void toggleEnabled(event.target.checked)} />Activer</label>
+                  </div>
+                  <button type="button" disabled={loading} onClick={() => void enable()} className="mt-3 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{permission === 'granted' ? 'Vérifier les alertes' : 'Autoriser les alertes'}</button>
+                  {message && <p className="mt-3 rounded-lg bg-white p-2 text-[0.6875rem] leading-relaxed text-slate-600">{message}</p>}
+                  <div className="mt-3 space-y-2">
+                    {CATEGORY_LABELS.map((category) => <label key={category.key} className={`flex items-center justify-between gap-3 text-xs text-slate-600 ${!preferences.enabled ? 'opacity-50' : ''}`}><span>{category.label}</span><input type="checkbox" disabled={!preferences.enabled} checked={preferences[category.key]} onChange={(event) => setPreferences((previous) => ({ ...previous, [category.key]: event.target.checked }))} /></label>)}
+                  </div>
+                  <button type="button" onClick={() => void sendTest()} className="mt-3 text-xs font-semibold text-sky-700 underline">Envoyer une alerte de test</button>
+                </div>
+              )}
               <div className="flex-1 overflow-y-auto p-4">
                 {visibleHistory.length === 0 ? <div className="flex h-full flex-col items-center justify-center text-center text-slate-400"><CheckCheck className="h-10 w-10" /><p className="mt-3 text-sm font-semibold text-slate-600">Aucune alerte</p><p className="mt-1 text-xs">Stock, essai, tickets, support, flottes, caisse et abonnements sont surveillés.</p></div> : <div className="space-y-2">{visibleHistory.map((notification) => {
                   const Icon = KIND_ICON[notification.kind];

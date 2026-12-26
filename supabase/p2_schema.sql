@@ -95,14 +95,45 @@ end;
 $$;
 
 -- Audit is append-only. The sole exception is the technical ON DELETE SET NULL
--- transition caused by removing a station; no business field may change.
+-- transition caused by removing a station, ticket, or user profile; no business
+-- field may change and the referenced row must already be deleted.
 create or replace function public.prevent_audit_log_mutation()
 returns trigger language plpgsql set search_path = public, pg_catalog, pg_temp as $$
 begin
-  if tg_op = 'UPDATE'
-    and old.station_id is not null and new.station_id is null
-    and (to_jsonb(new) - 'station_id') = (to_jsonb(old) - 'station_id') then
-    return new;
+  if tg_op = 'UPDATE' then
+    if (
+        new.station_id is not distinct from old.station_id
+        or (
+          old.station_id is not null
+          and new.station_id is null
+          and not exists (select 1 from public.stations where id = old.station_id)
+        )
+      )
+      and (
+        new.ticket_id is not distinct from old.ticket_id
+        or (
+          old.ticket_id is not null
+          and new.ticket_id is null
+          and not exists (select 1 from public.wash_tickets where id = old.ticket_id)
+        )
+      )
+      and (
+        new.actor_id is not distinct from old.actor_id
+        or (
+          old.actor_id is not null
+          and new.actor_id is null
+          and not exists (select 1 from public.profiles where id = old.actor_id)
+        )
+      )
+      and (
+        (old.station_id is not null and new.station_id is null)
+        or (old.ticket_id is not null and new.ticket_id is null)
+        or (old.actor_id is not null and new.actor_id is null)
+      )
+      and (to_jsonb(new) - array['station_id', 'ticket_id', 'actor_id'])
+        = (to_jsonb(old) - array['station_id', 'ticket_id', 'actor_id']) then
+      return new;
+    end if;
   end if;
   raise exception 'Les entrées du journal d’audit sont immuables.';
   return null;

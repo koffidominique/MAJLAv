@@ -11,23 +11,26 @@ import {
   Plus,
   Save,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   Trash2,
   Wrench,
 } from 'lucide-react';
-import { VEHICLE_CATEGORIES, VEHICLE_TYPES } from '../constants';
 import type {
   CompatibilityStatus,
   GlobalCatalogSnapshot,
   ManagerPermissions,
+  ServiceCategoryDefinition,
   ServiceDefinition,
   ServicePackage,
   ServiceSupplement,
+  ServiceTypeDefinition,
   Station,
   StationEquipment,
   StationFormulaPricing,
   StationPricing,
+  VehicleCategoryDefinition,
   VehicleType,
 } from '../types';
 import { formatFCFA } from '../utils/format';
@@ -36,16 +39,22 @@ import {
   cloneStationPricing,
   computeCatalogUpdates,
   ensureStationCatalog,
+  getStationServiceCategories,
+  getStationServiceTypes,
+  getStationVehicleCategories,
   importGlobalEquipmentsToStation,
   importGlobalPackagesToStation,
   importGlobalServicesToStation,
   importGlobalSupplementsToStation,
+  syncPricingCategories,
+  type StationTaxonomyPreset,
 } from '../lib/serviceCatalog';
 import { fetchGlobalCatalog, loadGlobalCatalogLocal } from '../lib/globalCatalogStore';
 import { getServiceCompatibilityStatus, toIntegerFcfa } from '../lib/pricingEngine';
 import { EmptyState } from './QueryState';
 import { useAlertDialog } from './ui/AlertDialogProvider';
 import { ServicesOverviewTab } from './services/ServicesOverviewTab';
+import { CatalogTaxonomyTab } from './services/CatalogTaxonomyTab';
 import { ServicesListTab } from './services/ServicesListTab';
 import { PackagesTab } from './services/PackagesTab';
 import { PricingMatrixTab } from './services/PricingMatrixTab';
@@ -57,6 +66,7 @@ import {
 
 type HubTab =
   | 'overview'
+  | 'taxonomy'
   | 'services'
   | 'packages'
   | 'matrix'
@@ -84,16 +94,19 @@ function uniqueCategories(values: Array<string | undefined>): string[] {
   return result;
 }
 
-function vehiclePricesFromBase(basePrice: number): StationFormulaPricing['vehiclePrices'] {
+function vehiclePricesFromBase(
+  basePrice: number,
+  vehicleCategories: VehicleCategoryDefinition[]
+): StationFormulaPricing['vehiclePrices'] {
   return Object.fromEntries(
-    VEHICLE_TYPES.map((vehicle) => [
+    vehicleCategories.map((vehicle) => [
       vehicle.id,
       Math.max(0, Math.round((basePrice * vehicle.multiplier) / 100) * 100),
     ])
   );
 }
 
-function emptyFormula(): StationFormulaPricing {
+function emptyFormula(vehicleCategories: VehicleCategoryDefinition[]): StationFormulaPricing {
   const basePrice = 2000;
   return {
     formulaId: `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
@@ -103,7 +116,7 @@ function emptyFormula(): StationFormulaPricing {
     basePrice,
     estimatedMinutes: 30,
     enabled: true,
-    vehiclePrices: vehiclePricesFromBase(basePrice),
+    vehiclePrices: vehiclePricesFromBase(basePrice, vehicleCategories),
   };
 }
 
@@ -138,6 +151,7 @@ function validateLegacy(formulas: StationFormulaPricing[], categories: string[])
 
 const HUB_TABS: Array<{ id: HubTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'overview', label: 'Vue d’ensemble', icon: LayoutGrid },
+  { id: 'taxonomy', label: 'Catégories & types', icon: SlidersHorizontal },
   { id: 'services', label: 'Mes prestations', icon: ListChecks },
   { id: 'packages', label: 'Mes forfaits', icon: Layers },
   { id: 'matrix', label: 'Grille tarifaire', icon: Grid },
@@ -155,7 +169,9 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
   const [creatingFormula, setCreatingFormula] = useState(false);
   const [categoryDraft, setCategoryDraft] = useState('');
   const [editingCategory, setEditingCategory] = useState<{ original: string; value: string } | null>(null);
-  const [formulaDraft, setFormulaDraft] = useState<StationFormulaPricing>(emptyFormula);
+  const [formulaDraft, setFormulaDraft] = useState<StationFormulaPricing>(() =>
+    emptyFormula(getStationVehicleCategories(ensureStationCatalog(station, loadGlobalCatalogLocal())))
+  );
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -186,14 +202,32 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
     setMessage('');
   }, [station.id]);
 
+  const allVehicleCategories = useMemo(
+    () => getStationVehicleCategories(pricing, { includeDisabled: true }),
+    [pricing]
+  );
+  const activeVehicleCategories = useMemo(
+    () => allVehicleCategories.filter((v) => v.enabled !== false),
+    [allVehicleCategories]
+  );
+  const allServiceTypes = useMemo(
+    () => getStationServiceTypes(pricing, { includeDisabled: true }),
+    [pricing]
+  );
+  const allServiceCategories = useMemo(
+    () => getStationServiceCategories(pricing, { includeDisabled: true }),
+    [pricing]
+  );
+
   const categories = useMemo(
     () =>
       uniqueCategories([
+        ...allServiceCategories.map((c) => c.name),
         ...(pricing.categories ?? []),
         ...(pricing.services ?? []).map((service) => service.category),
         ...pricing.formulas.map((formula) => formula.category || 'Autres'),
       ]),
-    [pricing.categories, pricing.services, pricing.formulas]
+    [allServiceCategories, pricing.categories, pricing.services, pricing.formulas]
   );
 
   const usedInPackages = useMemo(() => {
@@ -234,13 +268,13 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
       setError(validationError);
       return false;
     }
-    const normalized: StationPricing = {
+    const normalized: StationPricing = syncPricingCategories({
       ...cloneStationPricing(next),
       schemaVersion: 2,
       formulas: normalizedFormulas,
       categories: normalizedCategories,
       updatedAt: new Date().toISOString(),
-    };
+    });
     onUpdatePricing(normalized);
     setPricing(normalized);
     setDirty(false);
@@ -279,6 +313,78 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
     persist(
       next,
       `Catalogue global v${globalCatalog.version} importé sans écraser vos tarifs locaux.`
+    );
+  };
+
+  /* -------------------- Taxonomy customization CRUD -------------------- */
+  const handleSaveVehicleCategories = (next: VehicleCategoryDefinition[], successMessage = 'Catégories de véhicules mises à jour.'): boolean => {
+    if (!canManage) return false;
+    return persist(
+      { ...pricing, vehicleCategories: next.map((item, idx) => ({ ...item, sortOrder: idx })) },
+      successMessage
+    );
+  };
+
+  const handleSaveServiceTypes = (next: ServiceTypeDefinition[], successMessage = 'Types de prestations mis à jour.'): boolean => {
+    if (!canManage) return false;
+    return persist(
+      { ...pricing, serviceTypes: next.map((item, idx) => ({ ...item, sortOrder: idx })) },
+      successMessage
+    );
+  };
+
+  const handleSaveServiceCategories = (
+    next: ServiceCategoryDefinition[],
+    options?: { rename?: { from: string; to: string }; message?: string }
+  ): boolean => {
+    if (!canManage) return false;
+    const rename = options?.rename;
+    const nextServices = rename
+      ? (pricing.services ?? []).map((service) =>
+          service.category.trim().toLocaleLowerCase('fr-FR') === rename.from.trim().toLocaleLowerCase('fr-FR')
+            ? { ...service, category: rename.to }
+            : service
+        )
+      : pricing.services;
+    const nextFormulas = rename
+      ? pricing.formulas.map((formula) =>
+          (formula.category?.trim() ?? '').toLocaleLowerCase('fr-FR') === rename.from.trim().toLocaleLowerCase('fr-FR')
+            ? { ...formula, category: rename.to }
+            : formula
+        )
+      : pricing.formulas;
+    return persist(
+      {
+        ...pricing,
+        serviceCategories: next.map((item, idx) => ({ ...item, sortOrder: idx })),
+        categories: next.map((item) => item.name),
+        services: nextServices,
+        formulas: nextFormulas,
+      },
+      options?.message ?? 'Catégories de prestations mises à jour.'
+    );
+  };
+
+  const handleApplyPreset = async (preset: StationTaxonomyPreset) => {
+    if (!canManage) return;
+    if (!await confirm({
+      title: `Appliquer le profil « ${preset.name} » ?`,
+      description: 'Les catégories de véhicules et types de prestations actifs seront ajustés selon ce profil. Vos tarifs, prestations et catégories personnalisées sont conservés.',
+      confirmLabel: 'Appliquer le profil',
+    })) return;
+    const nextVehicleCategories = allVehicleCategories.map((item) =>
+      item.isCustom
+        ? item
+        : { ...item, enabled: preset.enabledVehicleIds.includes(item.id as typeof preset.enabledVehicleIds[number]) }
+    );
+    const nextServiceTypes = allServiceTypes.map((item) =>
+      item.isCustom
+        ? item
+        : { ...item, enabled: preset.enabledServiceTypeIds.includes(item.id) }
+    );
+    persist(
+      { ...pricing, vehicleCategories: nextVehicleCategories, serviceTypes: nextServiceTypes },
+      `Profil « ${preset.name} » appliqué. Vos tarifs personnalisés sont conservés.`
     );
   };
 
@@ -437,7 +543,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
           return { ...service, basePrice: amount };
         }
         const vehiclePrices = { ...service.vehiclePrices };
-        for (const v of VEHICLE_CATEGORIES) {
+        for (const v of activeVehicleCategories) {
           if (getServiceCompatibilityStatus(service, v.id) !== 'no') vehiclePrices[v.id] = amount;
         }
         return { ...service, basePrice: amount, vehiclePrices };
@@ -594,7 +700,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
     }
     const next = { ...pricing, formulas: [...pricing.formulas, formulaDraft] };
     if (persist(next, 'Formule enregistrée pour les nouveaux tickets.')) {
-      setFormulaDraft(emptyFormula());
+      setFormulaDraft(emptyFormula(activeVehicleCategories));
       setCreatingFormula(false);
     }
   };
@@ -694,7 +800,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
         <div>
           <h1 className="font-display text-2xl font-extrabold text-slate-900">Services & Prestations</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Catalogue {station.name} · {(pricing.services ?? []).filter((s) => !s.archived && s.enabled).length} prestation(s) active(s) · {(pricing.packages ?? []).filter((p) => !p.archived && p.enabled).length} forfait(s) · {VEHICLE_CATEGORIES.length} catégories véhicules
+            Catalogue {station.name} · {(pricing.services ?? []).filter((s) => !s.archived && s.enabled).length} prestation(s) active(s) · {(pricing.packages ?? []).filter((p) => !p.archived && p.enabled).length} forfait(s) · {activeVehicleCategories.length} catégories véhicules · {allServiceTypes.filter((t) => t.enabled).length} types
           </p>
         </div>
         {canManage && (dirty || activeTab === 'matrix' || activeTab === 'compatibility' || activeTab === 'legacy') && (
@@ -784,10 +890,29 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
         />
       )}
 
+      {activeTab === 'taxonomy' && (
+        <CatalogTaxonomyTab
+          vehicleCategories={allVehicleCategories}
+          serviceTypes={allServiceTypes}
+          serviceCategories={allServiceCategories}
+          services={pricing.services ?? []}
+          packages={pricing.packages ?? []}
+          formulas={pricing.formulas}
+          canManage={canManage}
+          onSaveVehicleCategories={handleSaveVehicleCategories}
+          onSaveServiceTypes={handleSaveServiceTypes}
+          onSaveServiceCategories={handleSaveServiceCategories}
+          onApplyPreset={(preset) => { void handleApplyPreset(preset); }}
+        />
+      )}
+
       {activeTab === 'services' && (
         <ServicesListTab
           services={pricing.services ?? []}
           categories={categories}
+          serviceCategories={allServiceCategories}
+          serviceTypes={allServiceTypes}
+          vehicleCategories={activeVehicleCategories}
           equipments={pricing.equipments ?? []}
           usedInPackages={usedInPackages}
           canManage={canManage}
@@ -804,6 +929,8 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
           packages={pricing.packages ?? []}
           services={pricing.services ?? []}
           equipments={pricing.equipments ?? []}
+          vehicleCategories={activeVehicleCategories}
+          serviceTypes={allServiceTypes}
           canManage={canManage}
           onSavePackage={handleSavePackage}
           onDeletePackage={(pkg) => { void handleDeletePackage(pkg); }}
@@ -815,6 +942,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
         <PricingMatrixTab
           services={pricing.services ?? []}
           legacyFormulas={pricing.formulas}
+          vehicleCategories={activeVehicleCategories}
           canManage={canManage}
           onUpdateService={handleUpdateServiceLocal}
           onUpdateLegacyFormula={updateLegacyFormula}
@@ -827,6 +955,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
       {activeTab === 'compatibility' && (
         <CompatibilityMatrixTab
           services={pricing.services ?? []}
+          vehicleCategories={activeVehicleCategories}
           canManage={canManage}
           onSetCompatibility={handleSetCompatibility}
         />
@@ -845,6 +974,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
       {activeTab === 'supplements' && (
         <SupplementsManagerTab
           supplements={pricing.supplements ?? []}
+          vehicleCategories={activeVehicleCategories}
           canManage={canManage}
           onSaveSupplement={handleSaveSupplement}
           onDeleteSupplement={(sup) => { void handleDeleteSupplement(sup); }}
@@ -989,7 +1119,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                     value={formulaDraft.basePrice}
                     onChange={(event) => {
                       const basePrice = toIntegerFcfa(Number(event.target.value));
-                      setFormulaDraft({ ...formulaDraft, basePrice, vehiclePrices: vehiclePricesFromBase(basePrice) });
+                      setFormulaDraft({ ...formulaDraft, basePrice, vehiclePrices: vehiclePricesFromBase(basePrice, activeVehicleCategories) });
                     }}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
                   />
@@ -1000,7 +1130,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                 </label>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-6">
-                {VEHICLE_TYPES.map((vehicle) => (
+                {activeVehicleCategories.map((vehicle) => (
                   <label key={vehicle.id} className="text-[0.6875rem] font-semibold text-slate-600">
                     {vehicle.label}
                     <input
@@ -1059,7 +1189,7 @@ export function PricingCatalogView({ station, permissions, onUpdatePricing }: Pr
                     <label className="text-xs font-semibold text-slate-600"><span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />Durée estimée</span><input type="number" min="5" max="1440" value={formula.estimatedMinutes} onChange={(event) => updateLegacyFormula(formula.formulaId, { estimatedMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-                    {VEHICLE_TYPES.map((vehicle: { id: VehicleType; label: string }) => (
+                    {activeVehicleCategories.map((vehicle: { id: VehicleType; label: string }) => (
                       <label key={vehicle.id} className="text-[0.6875rem] text-slate-500">
                         {vehicle.label}
                         <input

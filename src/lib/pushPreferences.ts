@@ -35,7 +35,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
 };
 
 export function categoryFor(notification: AppNotification): PushCategory {
-  if (notification.kind === 'ready') return 'tickets';
+  if (notification.kind === 'ready' || notification.kind === 'assignment') return 'tickets';
   if (notification.kind === 'cancellation') return 'cancellations';
   if (notification.kind === 'cash') return 'cash';
   if (notification.kind === 'subscription') return 'subscription';

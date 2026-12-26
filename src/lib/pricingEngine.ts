@@ -11,6 +11,7 @@ import type {
   StationPricing,
   TicketServiceItem,
   TicketSupplementItem,
+  VehicleCategoryDefinition,
   VehicleType,
   WashTicket,
 } from '../types';
@@ -266,11 +267,13 @@ export function resolveSupplementAmount(
 
 export function resolveLegacyFormulaPrice(
   formula: StationFormulaPricing,
-  vehicleType: VehicleType
+  vehicleType: VehicleType,
+  vehicleCategories?: VehicleCategoryDefinition[]
 ): number {
   const explicit = formula.vehiclePrices?.[vehicleType];
   if (typeof explicit === 'number' && Number.isFinite(explicit)) return toIntegerFcfa(explicit);
-  const vehicle = VEHICLE_TYPES.find((item) => item.id === vehicleType) ?? VEHICLE_TYPES[1]!;
+  const custom = vehicleCategories?.find((item) => item.id === vehicleType);
+  const vehicle = custom ?? VEHICLE_TYPES.find((item) => item.id === vehicleType) ?? VEHICLE_TYPES[1]!;
   return Math.max(500, Math.round((formula.basePrice * vehicle.multiplier) / 100) * 100);
 }
 
@@ -430,7 +433,7 @@ export function calculateTicketPricing(input: CalculateTicketInput): CalculateTi
     if (!legacyFormula || !legacyFormula.enabled) {
       errors.push('Activez une formule avec un prix supérieur à zéro avant de créer le ticket.');
     } else {
-      const price = resolveLegacyFormulaPrice(legacyFormula, input.vehicleType);
+      const price = resolveLegacyFormulaPrice(legacyFormula, input.vehicleType, input.pricing.vehicleCategories);
       if (price <= 0) {
         errors.push(`Le tarif de la formule « ${legacyFormula.name} » doit être supérieur à zéro.`);
       }
@@ -623,6 +626,6 @@ export function getStationFallbackPrice(station: Station | undefined, formulaId:
   const pkg = packages.find((item) => item.id === formulaId);
   if (pkg) return resolveUnitPrice(pkg, vehicleType).amount;
   const formula = station?.pricing?.formulas.find((item) => item.formulaId === formulaId);
-  if (formula && formula.enabled) return resolveLegacyFormulaPrice(formula, vehicleType);
+  if (formula && formula.enabled) return resolveLegacyFormulaPrice(formula, vehicleType, station?.pricing?.vehicleCategories);
   return 0;
 }

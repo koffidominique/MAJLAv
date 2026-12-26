@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Plus,
   CarFront,
+  ChevronDown,
   Wallet,
   Clock,
   CheckCircle2,
@@ -75,7 +75,6 @@ export function DashboardView({
   onToggleTask,
   onDeleteTask,
   onAddTask,
-  onOpenNewTicket,
   onGoToBays,
   onGoToTickets,
 }: Props) {
@@ -85,6 +84,9 @@ export function DashboardView({
   const [burstTaskId, setBurstTaskId] = useState<string | null>(null);
   const [taskError, setTaskError] = useState('');
   const [serverMetrics, setServerMetrics] = useState<StationDashboardMetrics | null>(null);
+  const [tasksExpanded, setTasksExpanded] = useState(() =>
+    tasks.some((t) => t.kind === 'urgent' && !t.completed)
+  );
 
   const todayStart = new Date(nowMs);
   todayStart.setHours(0, 0, 0, 0);
@@ -189,17 +191,6 @@ export function DashboardView({
             <CarFront className="h-4 w-4 text-sky-700" />
             Gérer les baies
           </motion.button>
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.03, y: -2 }}
-            whileTap={{ scale: 0.96 }}
-            transition={MOTION_SPRING}
-            onClick={onOpenNewTicket}
-            className="btn-primary-elevated inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Nouveau ticket
-          </motion.button>
         </div>
       </div>
 
@@ -290,20 +281,35 @@ export function DashboardView({
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Urgent & Routine Tasks */}
+        {/* Urgent & Routine Tasks (collapsible) */}
         <section className="lg:col-span-7 surface-elevated rounded-2xl overflow-hidden">
-          <div className="p-5 border-b border-slate-200/70">
+          <div className={`p-5 ${tasksExpanded ? 'border-b border-slate-200/70' : ''}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-900">
-                  Suivi des tâches urgentes & habituelles
-                </h2>
-                <p className="text-xs text-slate-500 tabular-nums">
-                  {completedTasks} / {tasks.length} accomplies
-                  {urgentPendingCount > 0 ? ` · ${urgentPendingCount} urgente(s) à traiter` : ' · Aucune urgence'}
-                </p>
-              </div>
-              <div className="flex items-center gap-1 rounded-xl bg-slate-200/70 p-1">
+              <button
+                type="button"
+                aria-expanded={tasksExpanded}
+                onClick={() => setTasksExpanded((prev) => !prev)}
+                className="flex flex-1 min-w-0 items-center justify-between gap-3 text-left"
+              >
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900">
+                    Tâches du jour
+                  </h2>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {completedTasks} / {tasks.length} accomplies
+                    {urgentPendingCount > 0 ? ` · ${urgentPendingCount} urgente(s) à traiter` : ' · Aucune urgence'}
+                  </p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600">
+                  {tasksExpanded ? 'Masquer' : 'Afficher'}
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${tasksExpanded ? 'rotate-180' : ''}`} />
+                </span>
+              </button>
+            </div>
+            {tasksExpanded && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-1 rounded-xl bg-slate-200/70 p-1">
                 {(['all', 'urgent', 'routine'] as const).map((tab) => {
                   const active = taskFilter === tab;
                   return (
@@ -361,8 +367,11 @@ export function DashboardView({
                 </motion.button>
               </div>
             </div>
+              </>
+            )}
           </div>
 
+          {tasksExpanded && (
           <div className="divide-y divide-slate-100">
             <AnimatePresence initial={false}>
               {filteredTasks.length === 0 ? (
@@ -464,6 +473,7 @@ export function DashboardView({
               )}
             </AnimatePresence>
           </div>
+          )}
         </section>
 
         {/* Right Column */}
@@ -577,7 +587,7 @@ export function DashboardView({
                         <span className="truncate">{t.plateNumber}</span>
                       </div>
                       <p className="text-xs text-slate-500 truncate">
-                        {getVehicleLabel(t.vehicleType)} · {getTicketStatusLabel(t.status)}
+                        {getVehicleLabel(t.vehicleType, station.pricing?.vehicleCategories)} · {getTicketStatusLabel(t.status)}
                       </p>
                     </div>
                     <div className="text-right shrink-0">

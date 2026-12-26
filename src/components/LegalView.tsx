@@ -151,7 +151,7 @@ export function LegalView({ initialSection = 'legal', onBack }: Props) {
                   <LegalParagraph>Ces données servent à fournir le service, identifier les utilisateurs, suivre l’activité des stations, assurer le support et conserver une trace des actions sensibles. Le mode de paiement actuellement proposé est l’encaissement en espèces.</LegalParagraph>
                 </LegalBlock>
                 <LegalBlock title="3. Stockage et accès">
-                  <LegalParagraph>L’accès aux comptes est protégé par un service de connexion sécurisé. L’application utilise également le stockage local du navigateur et IndexedDB pour conserver une copie de travail et permettre l’accès hors ligne. L’écran du journal global est réservé au propriétaire des stations concernées et au webmaster.</LegalParagraph>
+                  <LegalParagraph>L’accès aux comptes est protégé par un service de connexion sécurisé. L’application utilise également la mémoire locale de votre navigateur afin de conserver une copie de travail et permettre l’accès hors ligne. L’écran du journal global est réservé au propriétaire des stations concernées et au webmaster.</LegalParagraph>
                   <LegalParagraph>Les prestataires techniques, leur localisation et les mesures de sous-traitance doivent être documentés dans la version finale de cette politique.</LegalParagraph>
                 </LegalBlock>
                 <LegalBlock title="4. Conservation et sécurité">

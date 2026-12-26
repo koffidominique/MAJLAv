@@ -104,7 +104,7 @@ export function createFleetInvoice(
 
 export interface AppNotification {
   id: string;
-  kind: 'stock' | 'trial' | 'ready' | 'support' | 'fleet' | 'cash' | 'cancellation' | 'subscription';
+  kind: 'stock' | 'trial' | 'ready' | 'assignment' | 'support' | 'fleet' | 'cash' | 'cancellation' | 'subscription';
   severity: 'info' | 'warning' | 'danger';
   title: string;
   message: string;
@@ -183,6 +183,30 @@ export function buildNotifications(
           tab: 'tickets',
         });
       }
+    });
+
+  const stationBays = db.bays ?? [];
+  const stationWashers = db.washers ?? [];
+  stationTickets
+    .filter((ticket) => ticket.status === 'washing' && isRecentEvent(ticket.startedAt || ticket.createdAt, nowMs))
+    .forEach((ticket) => {
+      const assignedAt = ticket.startedAt || ticket.createdAt;
+      const bayName = ticket.bayId
+        ? stationBays.find((bay) => bay.id === ticket.bayId)?.name ?? 'Baie assignée'
+        : 'Baie assignée';
+      const washerNames = (ticket.washerIds ?? [])
+        .map((id) => stationWashers.find((washer) => washer.id === id)?.fullName.split(' ')[0])
+        .filter((name): name is string => Boolean(name))
+        .join(', ');
+      notifications.push({
+        id: `assignment:${ticket.id}:${assignedAt}`,
+        kind: 'assignment',
+        severity: 'info',
+        title: 'Véhicule affecté en lavage',
+        message: `${ticket.ticketNumber} · ${ticket.plateNumber} → ${bayName}${washerNames ? ` · Laveur : ${washerNames}` : ''}.`,
+        createdAt: assignedAt,
+        tab: 'bays',
+      });
     });
 
   db.supportTickets

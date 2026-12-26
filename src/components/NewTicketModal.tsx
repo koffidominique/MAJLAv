@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
-  ArrowLeft,
   Camera,
   CameraOff,
-  ArrowRight,
   Check,
-  CheckCircle2,
+  ChevronDown,
+  Clock,
   Lock,
+  Play,
   ReceiptText,
   Sparkles,
   Wrench,
@@ -24,9 +24,8 @@ import type {
   WashFormulaId,
   Washer,
 } from '../types';
-import { VEHICLE_CATEGORIES } from '../constants';
 import { formatDuration, formatFCFA } from '../utils/format';
-import { ensureStationCatalog } from '../lib/serviceCatalog';
+import { ensureStationCatalog, getStationVehicleCategories } from '../lib/serviceCatalog';
 import {
   calculateTicketPricing,
   evaluatePackageAvailability,
@@ -75,15 +74,6 @@ interface Props {
   onCreate: (input: CreateTicketInput) => void;
 }
 
-type Step = 1 | 2 | 3 | 4;
-
-const STEP_LABELS: Record<Step, string> = {
-  1: 'Véhicule',
-  2: 'Forfait',
-  3: 'Options',
-  4: 'Validation',
-};
-
 const TIER_BADGES: Record<ServiceTier, string> = {
   standard: 'bg-slate-100 text-slate-700',
   premium: 'bg-sky-100 text-sky-800',
@@ -110,14 +100,36 @@ export function NewTicketModal({
   onCreate,
 }: Props) {
   const catalog = useMemo(() => ensureStationCatalog(station), [station]);
-  const freeBays = bays.filter((bay) => bay.status === 'available');
-  const activePackages = (catalog.packages ?? []).filter((pkg) => !pkg.archived && pkg.enabled);
-  const activeFormulas = catalog.formulas.filter((item) => item.enabled);
-  const activeServices = (catalog.services ?? []).filter((svc) => !svc.archived && svc.enabled);
-  const activeSupplements = (catalog.supplements ?? []).filter((sup) => sup.enabled);
+  const freeBays = useMemo(() => bays.filter((bay) => bay.status === 'available'), [bays]);
+  const activePackages = useMemo(
+    () => (catalog.packages ?? []).filter((pkg) => !pkg.archived && pkg.enabled),
+    [catalog.packages]
+  );
+  const activeFormulas = useMemo(
+    () => catalog.formulas.filter((item) => item.enabled),
+    [catalog.formulas]
+  );
+  const activeServices = useMemo(
+    () => (catalog.services ?? []).filter((svc) => !svc.archived && svc.enabled),
+    [catalog.services]
+  );
+  const activeSupplements = useMemo(
+    () => (catalog.supplements ?? []).filter((sup) => sup.enabled),
+    [catalog.supplements]
+  );
   const equipments = catalog.equipments ?? [];
+  const activeVehicleCategories = useMemo(
+    () => getStationVehicleCategories(catalog),
+    [catalog]
+  );
+  const defaultVehicleId = useMemo(
+    () =>
+      activeVehicleCategories.find((v) => v.id === 'berline')?.id ??
+      activeVehicleCategories[0]?.id ??
+      'berline',
+    [activeVehicleCategories]
+  );
 
-  const [step, setStep] = useState<Step>(1);
   const [plateNumber, setPlateNumber] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
@@ -135,12 +147,16 @@ export function NewTicketModal({
   const [supplementIds, setSupplementIds] = useState<string[]>([]);
   const [bayId, setBayId] = useState('');
   const [washerIds, setWasherIds] = useState<string[]>([]);
+  const [isAutoBay, setIsAutoBay] = useState(false);
+  const [isAutoWasher, setIsAutoWasher] = useState(false);
   const [notes, setNotes] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [paid, setPaid] = useState(false);
   const [partialAmount, setPartialAmount] = useState('');
   const [addonQuery, setAddonQuery] = useState('');
   const [addonCategory, setAddonCategory] = useState('all');
+  const [showOptions, setShowOptions] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [error, setError] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -156,19 +172,18 @@ export function NewTicketModal({
       setCameraActive(false);
       return;
     }
-    setStep(1);
     setPlateNumber(initialPlateNumber ? normalizePlate(initialPlateNumber) : '');
     setClientName('');
     setClientPhone('');
-    setVehicleType('berline');
+    setVehicleType(defaultVehicleId);
     setBrand('');
     setModel('');
     setDirtLevel('normal');
     setSeatCount('');
     const firstSelectablePkg = activePackages.find(
       (pkg) =>
-        evaluatePackageAvailability(pkg, 'berline', activeServices, equipments).selectable &&
-        (resolveUnitPrice(pkg, 'berline').configured || resolveUnitPrice(pkg, 'berline').isOnQuote)
+        evaluatePackageAvailability(pkg, defaultVehicleId, activeServices, equipments).selectable &&
+        (resolveUnitPrice(pkg, defaultVehicleId).configured || resolveUnitPrice(pkg, defaultVehicleId).isOnQuote)
     );
     const firstFml = activeFormulas[0]?.formulaId ?? '';
     setSelectedPackageId(firstSelectablePkg?.id ?? '');
@@ -178,15 +193,27 @@ export function NewTicketModal({
     setAddonQuantities({});
     setAddonQuotes({});
     setSupplementIds([]);
-    setBayId('');
-    setWasherIds([]);
+
+    // Affectation automatique d'une baie libre et d'un laveur disponible
+    const defaultBay = freeBays[0]?.id ?? '';
+    const defaultWasher =
+      washers.find((w) => w.status === 'disponible')?.id ?? washers[0]?.id ?? '';
+    setBayId(defaultBay);
+    setWasherIds(defaultWasher ? [defaultWasher] : []);
+    setIsAutoBay(Boolean(defaultBay));
+    setIsAutoWasher(Boolean(defaultWasher));
+
     setNotes('');
     setDiscountAmount('');
     setPaid(false);
     setPartialAmount('');
     setAddonQuery('');
     setAddonCategory('all');
+    setShowOptions(false);
+    setShowDetails(false);
     setError('');
+    setCameraError('');
+    setCameraMessage('');
   }, [open, initialPlateNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -195,8 +222,14 @@ export function NewTicketModal({
     void (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -206,7 +239,7 @@ export function NewTicketModal({
       } catch {
         if (!cancelled) {
           setCameraActive(false);
-          setCameraError('Caméra indisponible. Autorisez l’accès à la caméra ou saisissez la plaque manuellement.');
+          setCameraError('Caméra indisponible. Autorisez l’accès ou saisissez la plaque manuellement.');
         }
       }
     })();
@@ -233,14 +266,18 @@ export function NewTicketModal({
       const candidate = await recognizePlate(canvas);
       if (candidate) {
         setPlateNumber(normalizePlate(candidate));
-        setCameraMessage(`Plaque détectée : ${normalizePlate(candidate)}. Vérifiez-la avant de continuer.`);
-      } else setCameraMessage('Plaque non reconnue. Rapprochez-la, améliorez l’éclairage ou saisissez-la manuellement.');
+        setCameraMessage(`Plaque détectée : ${normalizePlate(candidate)}.`);
+        setCameraActive(false);
+      } else {
+        setCameraMessage('Plaque non reconnue. Rapprochez-la ou saisissez-la manuellement.');
+      }
     } catch {
-      setCameraMessage('Lecture OCR indisponible. Vous pouvez saisir la plaque manuellement.');
-    } finally { setReadingPlate(false); }
+      setCameraMessage('Lecture indisponible. Saisissez la plaque manuellement.');
+    } finally {
+      setReadingPlate(false);
+    }
   };
 
-  // When vehicle type or package changes, drop incompatible or already-included add-ons so totals stay honest.
   const selectedPackage = selectedPackageId
     ? activePackages.find((pkg) => pkg.id === selectedPackageId)
     : undefined;
@@ -302,59 +339,44 @@ export function NewTicketModal({
   );
 
   const toggleAddon = (serviceId: string) => {
-    setAddonIds((prev) => {
-      if (prev.includes(serviceId)) return prev.filter((id) => id !== serviceId);
-      return [...prev, serviceId];
-    });
+    setAddonIds((prev) =>
+      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
+    );
   };
 
   const toggleSupplement = (supId: string) => {
-    setSupplementIds((prev) => (prev.includes(supId) ? prev.filter((id) => id !== supId) : [...prev, supId]));
+    setSupplementIds((prev) =>
+      prev.includes(supId) ? prev.filter((id) => id !== supId) : [...prev, supId]
+    );
   };
 
   const toggleWasher = (id: string) => {
-    setWasherIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
-  };
-
-  const goNext = () => {
-    setError('');
-    if (step === 1) {
-      setStep(2);
-      return;
-    }
-    if (step === 2) {
-      if (!selectedPackageId && !selectedFormulaId) {
-        setError('Sélectionnez un forfait ou une formule compatible pour ce véhicule.');
-        return;
-      }
-      if (selectedPackage) {
-        const priceInfo = resolveUnitPrice(selectedPackage, vehicleType);
-        if (priceInfo.isOnQuote && toIntegerFcfa(Number(packageQuotePrice)) <= 0) {
-          setError('Ce forfait est sur devis : renseignez le montant approuvé avant de continuer.');
-          return;
-        }
-        if (!priceInfo.isOnQuote && !priceInfo.configured) {
-          setError(`Le tarif du forfait « ${selectedPackage.name} » n’est pas configuré pour ce véhicule.`);
-          return;
-        }
-      }
-      setStep(3);
-      return;
-    }
-    if (step === 3) {
-      if (!calculation.ok && calculation.errors.length > 0) {
-        setError(calculation.errors[0]!);
-        return;
-      }
-      setStep(4);
-    }
+    setIsAutoWasher(false);
+    setWasherIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    if (!selectedPackageId && !selectedFormulaId) {
+      setError('Sélectionnez un forfait ou une formule.');
+      return;
+    }
+    if (selectedPackage) {
+      const priceInfo = resolveUnitPrice(selectedPackage, vehicleType);
+      if (priceInfo.isOnQuote && toIntegerFcfa(Number(packageQuotePrice)) <= 0) {
+        setError('Renseignez le montant approuvé pour ce forfait sur devis.');
+        return;
+      }
+      if (!priceInfo.isOnQuote && !priceInfo.configured) {
+        setError(`Le tarif du forfait « ${selectedPackage.name} » n’est pas configuré pour ce véhicule.`);
+        return;
+      }
+    }
     if (!calculation.ok || calculation.subtotal <= 0) {
-      setError(calculation.errors[0] ?? 'Vérifiez la sélection et les montants avant de créer le ticket.');
+      setError(calculation.errors[0] ?? 'Vérifiez la sélection et les montants avant de valider.');
       return;
     }
     const vehicleMeta: VehicleMetadata | undefined =
@@ -386,7 +408,10 @@ export function NewTicketModal({
       supplementIds: supplementIds.length > 0 ? supplementIds : undefined,
       packageQuotePrice: packageQuotePrice ? toIntegerFcfa(Number(packageQuotePrice)) : undefined,
       discountAmount: canApplyDiscounts && discountAmount ? toIntegerFcfa(Number(discountAmount)) : undefined,
-      amountPaid: canCollectPayment && !paid && partialAmount ? Math.min(calculation.netTotal, toIntegerFcfa(Number(partialAmount))) : undefined,
+      amountPaid:
+        canCollectPayment && !paid && partialAmount
+          ? Math.min(calculation.netTotal, toIntegerFcfa(Number(partialAmount)))
+          : undefined,
     };
 
     const parsed = ticketSchema.safeParse(payload);
@@ -417,9 +442,17 @@ export function NewTicketModal({
     });
   }, [addonCandidates, addonQuery, addonCategory]);
 
-  const balanceDue = !canCollectPayment || paid
-    ? calculation.netTotal * (!canCollectPayment ? 1 : 0)
-    : Math.max(0, calculation.netTotal - (partialAmount ? toIntegerFcfa(Number(partialAmount)) : 0));
+  const selectedBay = bays.find((b) => b.id === bayId);
+  const selectedWasherNames = washers
+    .filter((w) => washerIds.includes(w.id))
+    .map((w) => w.fullName.split(' ')[0]);
+  const optionsCount = addonIds.length + supplementIds.length;
+  const startingNow = Boolean(bayId);
+  const balanceDue = !canCollectPayment
+    ? calculation.netTotal
+    : paid
+      ? 0
+      : Math.max(0, calculation.netTotal - (partialAmount ? toIntegerFcfa(Number(partialAmount)) : 0));
 
   return (
     <AnimatePresence>
@@ -438,314 +471,454 @@ export function NewTicketModal({
             className="surface-elevated flex max-h-[92vh] w-full flex-col rounded-t-3xl pb-safe sm:max-w-2xl sm:rounded-3xl"
           >
             {/* Header */}
-            <div className="border-b border-slate-100 px-5 pt-4 pb-3 sm:px-6">
-              <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
-                    <ReceiptText className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900">Nouveau ticket de lavage</h2>
-                    <p className="text-xs text-slate-500">Étape {step}/4 · {STEP_LABELS[step]}</p>
-                  </div>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 sm:px-6">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                  <ReceiptText className="h-5 w-5" />
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Fermer"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-bold text-slate-900 truncate">
+                    Nouveau ticket
+                  </h2>
+                  <p className="text-xs text-slate-500 truncate">
+                    {startingNow
+                      ? 'Envoi direct en production'
+                      : 'Ajout en file d’attente'}
+                  </p>
+                </div>
               </div>
-
-              {/* Stepper */}
-              <div className="mt-3 grid grid-cols-4 gap-1.5">
-                {([1, 2, 3, 4] as Step[]).map((idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => idx < step && setStep(idx)}
-                    className={`rounded-lg px-2 py-1.5 text-[0.6875rem] font-bold transition-colors ${
-                      idx === step
-                        ? 'bg-sky-700 text-white'
-                        : idx < step
-                          ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                          : 'bg-slate-100 text-slate-400'
-                    }`}
-                  >
-                    {idx}. {STEP_LABELS[idx]}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fermer"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            {/* Body */}
+            {/* Single-screen Express Form */}
             <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
               <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
                 {error && (
-                  <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                  >
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                {/* STEP 1: Vehicle & client */}
-                {step === 1 && (
-                  <div className="space-y-4">
+                {/* 1. Plaque & Véhicule */}
+                <div className="space-y-3">
+                  <div className="flex items-end gap-2">
+                    <label className="flex-1 text-xs font-semibold text-slate-700">
+                      Plaque d’immatriculation{' '}
+                      <span className="font-normal text-slate-400">(optionnelle)</span>
+                      <input
+                        type="text"
+                        value={plateNumber}
+                        onChange={(event) => setPlateNumber(event.target.value)}
+                        placeholder="Ex. 4821 KY 01"
+                        autoFocus
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm font-bold uppercase outline-none focus:border-sky-600"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraError('');
+                        setCameraMessage('');
+                        setCameraActive((active) => !active);
+                      }}
+                      title={cameraActive ? 'Fermer la caméra' : 'Scanner la plaque'}
+                      aria-label={cameraActive ? 'Fermer la caméra' : 'Scanner la plaque'}
+                      className={`inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                        cameraActive
+                          ? 'border-rose-200 bg-rose-50 text-rose-700'
+                          : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                      }`}
+                    >
+                      {cameraActive ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                      <span className="hidden sm:inline">{cameraActive ? 'Arrêter' : 'Scanner'}</span>
+                    </button>
+                  </div>
+
+                  {cameraError && (
+                    <p role="alert" className="text-xs text-rose-700">
+                      {cameraError}
+                    </p>
+                  )}
+                  {cameraMessage && (
+                    <p aria-live="polite" className="text-xs text-slate-600">
+                      {cameraMessage}
+                    </p>
+                  )}
+                  {cameraActive && (
+                    <div className="overflow-hidden rounded-xl bg-slate-950">
+                      <video
+                        ref={videoRef}
+                        muted
+                        playsInline
+                        className="aspect-video w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        disabled={readingPlate}
+                        onClick={() => void capturePlate()}
+                        className="m-2 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50"
+                      >
+                        <Camera className="h-4 w-4" />
+                        {readingPlate ? 'Lecture…' : 'Capturer et lire'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-slate-700">Type de véhicule</p>
+                    <div
+                      className={`grid gap-1.5 ${
+                        activeVehicleCategories.length <= 3
+                          ? 'grid-cols-3'
+                          : activeVehicleCategories.length === 4
+                            ? 'grid-cols-2 sm:grid-cols-4'
+                            : 'grid-cols-3 sm:grid-cols-6'
+                      }`}
+                    >
+                      {activeVehicleCategories.map((category) => {
+                        const active = vehicleType === category.id;
+                        return (
+                          <button
+                            key={category.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setVehicleType(category.id)}
+                            className={`rounded-xl border px-2 py-2 text-center text-xs font-bold transition-colors ${
+                              active
+                                ? 'border-sky-600 bg-sky-50 text-sky-900'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="block truncate">{category.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Forfait / Formule */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-slate-700">Forfait ou formule</p>
+                    <span className="text-[0.6875rem] text-slate-500">
+                      ~{formatDuration(calculation.estimatedMinutes)}
+                    </span>
+                  </div>
+
+                  {activePackages.length > 0 && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {activePackages.map((pkg) => {
+                        const availability = evaluatePackageAvailability(
+                          pkg,
+                          vehicleType,
+                          activeServices,
+                          equipments
+                        );
+                        const priceInfo = resolveUnitPrice(pkg, vehicleType);
+                        const active = selectedPackageId === pkg.id;
+                        const compatibleIncluded = pkg.serviceIds
+                          .map((id) => activeServices.find((s) => s.id === id))
+                          .filter(
+                            (s): s is NonNullable<typeof s> =>
+                              Boolean(s) && getServiceCompatibilityStatus(s!, vehicleType) !== 'no'
+                          );
+                        const unconfiguredPrice = !priceInfo.isOnQuote && !priceInfo.configured;
+                        return (
+                          <button
+                            key={pkg.id}
+                            type="button"
+                            disabled={!availability.selectable || unconfiguredPrice}
+                            aria-pressed={active}
+                            onClick={() => {
+                              setSelectedPackageId(pkg.id);
+                              setSelectedFormulaId('');
+                              setPackageQuotePrice('');
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                              active
+                                ? 'border-sky-600 bg-sky-50'
+                                : availability.selectable && !unconfiguredPrice
+                                  ? 'border-slate-200 bg-white hover:bg-slate-50'
+                                  : 'cursor-not-allowed border-slate-100 bg-slate-50 opacity-60'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-bold text-slate-900">
+                                  {pkg.name}
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase ${TIER_BADGES[pkg.tier]}`}
+                                >
+                                  {pkg.tier}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[0.625rem] text-slate-500">
+                                {compatibleIncluded.length} prest. · ~{formatDuration(pkg.estimatedMinutes)}
+                              </p>
+                              {!availability.selectable && (
+                                <p className="mt-0.5 inline-flex items-center gap-1 text-[0.625rem] font-semibold text-rose-700">
+                                  {availability.blockedBy.length > 0 ? (
+                                    <Wrench className="h-3 w-3" />
+                                  ) : (
+                                    <Lock className="h-3 w-3" />
+                                  )}
+                                  {availability.reason}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`shrink-0 font-mono text-xs font-extrabold tabular-nums ${
+                                unconfiguredPrice ? 'text-amber-700' : 'text-slate-900'
+                              }`}
+                            >
+                              {priceInfo.isOnQuote
+                                ? 'Devis'
+                                : unconfiguredPrice
+                                  ? 'À config.'
+                                  : formatFCFA(priceInfo.amount)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedPackage && resolveUnitPrice(selectedPackage, vehicleType).isOnQuote && (
+                    <label className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                      Montant du forfait sur devis (FCFA) *
+                      <input
+                        type="number"
+                        min={1}
+                        step={100}
+                        required
+                        value={packageQuotePrice}
+                        onChange={(event) => setPackageQuotePrice(event.target.value)}
+                        placeholder="Ex. 25000"
+                        className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+                      />
+                    </label>
+                  )}
+
+                  {activeFormulas.length > 0 && (
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                      {activeFormulas.map((formula) => {
+                        const active = !selectedPackageId && selectedFormulaId === formula.formulaId;
+                        const itemPrice = resolveLegacyFormulaPrice(formula, vehicleType);
+                        return (
+                          <button
+                            key={formula.formulaId}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setSelectedPackageId('');
+                              setSelectedFormulaId(formula.formulaId);
+                            }}
+                            className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-xs ${
+                              active
+                                ? 'border-sky-600 bg-sky-50 text-sky-950'
+                                : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="truncate font-semibold">{formula.name}</span>
+                            <span className="shrink-0 font-mono text-[0.6875rem] font-bold tabular-nums">
+                              {formatFCFA(itemPrice)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Production immédiate (Baie & Laveur) */}
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                      <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                      Production immédiate
+                    </span>
+                    <span className="text-[0.6875rem] font-semibold text-emerald-800">
+                      {selectedBay
+                        ? `→ ${selectedBay.name}${
+                            selectedWasherNames.length > 0
+                              ? ` · Laveur : ${selectedWasherNames.join(', ')}`
+                              : ''
+                          }`
+                        : '→ File d’attente'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="text-[0.6875rem] font-semibold text-slate-700">
+                      <span className="flex items-center gap-1.5">
+                        Baie de lavage
+                        {isAutoBay && selectedBay && (
+                          <span className="rounded bg-emerald-200/80 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-emerald-900">
+                            Auto
+                          </span>
+                        )}
+                      </span>
+                      <select
+                        value={bayId}
+                        onChange={(event) => {
+                          setIsAutoBay(false);
+                          setBayId(event.target.value);
+                        }}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-emerald-600"
+                      >
+                        <option value="">Mettre en file d’attente</option>
+                        {freeBays.map((bay) => (
+                          <option key={bay.id} value={bay.id}>
+                            {bay.name} (Libre)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
                     <div>
-                      <p className="mb-2 text-xs font-semibold text-slate-700">Catégorie de véhicule *</p>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {VEHICLE_CATEGORIES.map((category) => {
-                          const active = vehicleType === category.id;
+                      <p className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-700">
+                        Laveur(s) affecté(s)
+                        {isAutoWasher && washerIds.length > 0 && (
+                          <span className="rounded bg-emerald-200/80 px-1.5 py-0.5 text-[0.5625rem] font-bold uppercase text-emerald-900">
+                            Auto
+                          </span>
+                        )}
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {washers.map((washer) => {
+                          const selected = washerIds.includes(washer.id);
+                          const firstName = washer.fullName.split(' ')[0];
                           return (
                             <button
-                              key={category.id}
+                              key={washer.id}
                               type="button"
-                              aria-pressed={active}
-                              onClick={() => setVehicleType(category.id)}
-                              className={`rounded-xl border p-3 text-left transition-colors ${
-                                active
-                                  ? 'border-sky-600 bg-sky-50 text-sky-950'
+                              aria-pressed={selected}
+                              onClick={() => toggleWasher(washer.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                                selected
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
                                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                               }`}
                             >
-                              <p className="text-xs font-bold">{category.label}</p>
-                              <p className="mt-0.5 line-clamp-1 text-[0.625rem] text-slate-500">{category.description}</p>
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  selected
+                                    ? 'bg-white'
+                                    : washer.status === 'disponible'
+                                      ? 'bg-emerald-500'
+                                      : 'bg-amber-500'
+                                }`}
+                              />
+                              {firstName}
                             </button>
                           );
                         })}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="text-xs font-semibold text-slate-700">
-                        Plaque d’immatriculation <span className="font-normal text-slate-500">(optionnelle)</span>
-                        <input
-                          type="text"
-                          value={plateNumber}
-                          onChange={(event) => setPlateNumber(event.target.value)}
-                          placeholder="Ex. 4821 KY 01"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase outline-none focus:border-sky-600"
-                        />
-                        <button type="button" onClick={() => { setCameraError(''); setCameraMessage(''); setCameraActive((active) => !active); }} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800">
-                          {cameraActive ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-                          {cameraActive ? 'Désactiver la caméra' : 'Scanner la plaque'}
-                        </button>
-                        {cameraError && <p role="alert" className="mt-2 text-xs text-rose-700">{cameraError}</p>}
-                        {cameraMessage && <p aria-live="polite" className="mt-2 text-xs text-slate-600">{cameraMessage}</p>}
-                        {cameraActive && <div className="mt-2 overflow-hidden rounded-xl bg-slate-950">
-                          <video ref={videoRef} muted playsInline className="aspect-video w-full object-cover" />
-                          <button type="button" disabled={readingPlate} onClick={() => void capturePlate()} className="m-2 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-900 disabled:opacity-50">
-                            <Camera className="h-4 w-4" />{readingPlate ? 'Lecture…' : 'Capturer et lire'}
-                          </button>
-                        </div>}
-                      </label>
-                      <label className="text-xs font-semibold text-slate-700">
-                        Niveau de salissure
-                        <select
-                          value={dirtLevel}
-                          onChange={(event) => setDirtLevel(event.target.value as VehicleDirtLevel)}
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-sky-600"
-                        >
-                          {DIRT_LEVELS.map((lvl) => (
-                            <option key={lvl.value} value={lvl.value}>{lvl.label}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="text-xs font-semibold text-slate-700">
-                        Nom du client
-                        <input
-                          type="text"
-                          value={clientName}
-                          onChange={(event) => setClientName(event.target.value)}
-                          placeholder="Ex. M. Koffi / VTC Yango"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-600"
-                        />
-                      </label>
-                      <label className="text-xs font-semibold text-slate-700">
-                        Téléphone (+225)
-                        <input
-                          type="tel"
-                          value={clientPhone}
-                          onChange={(event) => setClientPhone(event.target.value)}
-                          placeholder="+225 07 00 00 00 00"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-600"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-3">
-                      <label className="text-[0.6875rem] font-semibold text-slate-600">
-                        Marque (opt.)
-                        <input
-                          type="text"
-                          value={brand}
-                          onChange={(event) => setBrand(event.target.value)}
-                          placeholder="Toyota"
-                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                      </label>
-                      <label className="text-[0.6875rem] font-semibold text-slate-600">
-                        Modèle (opt.)
-                        <input
-                          type="text"
-                          value={model}
-                          onChange={(event) => setModel(event.target.value)}
-                          placeholder="Rav4 / Hilux"
-                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                      </label>
-                      <label className="text-[0.6875rem] font-semibold text-slate-600">
-                        Places (opt.)
-                        <input
-                          type="number"
-                          min={1}
-                          max={120}
-                          value={seatCount}
-                          onChange={(event) => setSeatCount(event.target.value)}
-                          placeholder="5"
-                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 2: Package or legacy formula */}
-                {step === 2 && (
-                  <div className="space-y-4">
-                    {activePackages.length > 0 && (
-                      <div>
-                        <p className="mb-2 text-xs font-semibold text-slate-700">Forfaits disponibles</p>
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          {activePackages.map((pkg) => {
-                            const availability = evaluatePackageAvailability(pkg, vehicleType, activeServices, equipments);
-                            const priceInfo = resolveUnitPrice(pkg, vehicleType);
-                            const active = selectedPackageId === pkg.id;
-                            const compatibleIncluded = pkg.serviceIds
-                              .map((id) => activeServices.find((s) => s.id === id))
-                              .filter((s): s is NonNullable<typeof s> => Boolean(s) && getServiceCompatibilityStatus(s!, vehicleType) !== 'no');
-                            const unconfiguredPrice = !priceInfo.isOnQuote && !priceInfo.configured;
-                            return (
-                              <button
-                                key={pkg.id}
-                                type="button"
-                                disabled={!availability.selectable || unconfiguredPrice}
-                                aria-pressed={active}
-                                onClick={() => {
-                                  setSelectedPackageId(pkg.id);
-                                  setSelectedFormulaId('');
-                                  setPackageQuotePrice('');
-                                }}
-                                className={`flex flex-col rounded-2xl border p-3.5 text-left transition-colors ${
-                                  active
-                                    ? 'border-sky-600 bg-sky-50'
-                                    : availability.selectable && !unconfiguredPrice
-                                      ? 'border-slate-200 bg-white hover:bg-slate-50'
-                                      : 'cursor-not-allowed border-slate-100 bg-slate-50 opacity-60'
-                                }`}
-                              >
-                                <div className="flex w-full items-start justify-between gap-2">
-                                  <div>
-                                    <span className={`inline-block rounded-md px-2 py-0.5 text-[0.625rem] font-bold uppercase ${TIER_BADGES[pkg.tier]}`}>
-                                      {pkg.tier}
-                                    </span>
-                                    <h3 className="mt-1 text-sm font-bold text-slate-900">{pkg.name}</h3>
-                                  </div>
-                                  <span className={`font-mono text-xs font-extrabold tabular-nums ${unconfiguredPrice ? 'text-amber-700' : 'text-slate-900'}`}>
-                                    {priceInfo.isOnQuote ? 'Sur devis' : unconfiguredPrice ? 'À config.' : formatFCFA(priceInfo.amount)}
-                                  </span>
-                                </div>
-                                <p className="mt-1 text-[0.6875rem] text-slate-500">
-                                  {compatibleIncluded.length} prestation(s) incluse(s) · ~{formatDuration(pkg.estimatedMinutes)}
-                                </p>
-                                {!availability.selectable && (
-                                  <p className="mt-1.5 inline-flex items-center gap-1 text-[0.625rem] font-semibold text-rose-700">
-                                    {availability.blockedBy.length > 0 ? <Wrench className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-                                    {availability.reason}
-                                  </p>
-                                )}
-                                {availability.selectable && availability.warnings.length > 0 && (
-                                  <p className="mt-1.5 text-[0.625rem] font-semibold text-amber-700">
-                                    Matériel optionnel indispo : {availability.warnings.map((w) => w.name).join(', ')}
-                                  </p>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedPackage && resolveUnitPrice(selectedPackage, vehicleType).isOnQuote && (
-                      <label className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-                        Montant du forfait sur devis (approuvé par le client, FCFA) *
-                        <input
-                          type="number"
-                          min={1}
-                          step={100}
-                          required
-                          value={packageQuotePrice}
-                          onChange={(event) => setPackageQuotePrice(event.target.value)}
-                          placeholder="Ex. 25000"
-                          className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
-                        />
-                      </label>
-                    )}
-
-                    {activeFormulas.length > 0 && (
-                      <div>
-                        <p className="mb-2 text-xs font-semibold text-slate-500">Ou formule rapide historique</p>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {activeFormulas.map((formula) => {
-                            const active = !selectedPackageId && selectedFormulaId === formula.formulaId;
-                            const itemPrice = resolveLegacyFormulaPrice(formula, vehicleType);
-                            return (
-                              <button
-                                key={formula.formulaId}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() => {
-                                  setSelectedPackageId('');
-                                  setSelectedFormulaId(formula.formulaId);
-                                }}
-                                className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs ${
-                                  active
-                                    ? 'border-sky-600 bg-sky-50 text-sky-950'
-                                    : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                                }`}
-                              >
-                                <span className="min-w-0 pr-2">
-                                  <span className="block truncate font-bold">{formula.name}</span>
-                                  <span className="block text-[0.625rem] text-slate-500">~{formula.estimatedMinutes} min</span>
-                                </span>
-                                <span className="shrink-0 font-mono font-bold tabular-nums">{formatFCFA(itemPrice)}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* STEP 3: Compatible add-ons & supplements */}
-                {step === 3 && (
-                  <div className="space-y-4">
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-700">Prestations additionnelles (compatibles uniquement)</p>
-                        {includedServiceIds.size > 0 && (
-                          <span className="text-[0.625rem] font-semibold text-emerald-700">
-                            {calculation.serviceItems.filter((item) => item.kind === 'included_service').length} déjà incluse(s) dans le forfait (0 FCFA)
+                        {washers.length === 0 && (
+                          <span className="text-[0.6875rem] text-slate-500">
+                            Aucun laveur enregistré.
                           </span>
                         )}
                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Client & Paiement rapide */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Client <span className="font-normal text-slate-400">(optionnel)</span>
+                    <input
+                      type="text"
+                      value={clientName}
+                      onChange={(event) => setClientName(event.target.value)}
+                      placeholder="Client comptoir"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    Téléphone <span className="font-normal text-slate-400">(optionnel)</span>
+                    <input
+                      type="tel"
+                      value={clientPhone}
+                      onChange={(event) => setClientPhone(event.target.value)}
+                      placeholder="+225 07 00 00 00 00"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600"
+                    />
+                  </label>
+                </div>
+
+                {canCollectPayment && (
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={!paid}
+                      onClick={() => setPaid(false)}
+                      className={`flex-1 rounded-lg py-2 text-xs font-bold transition-colors ${
+                        !paid ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      À payer après
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={paid}
+                      onClick={() => setPaid(true)}
+                      className={`flex-1 rounded-lg py-2 text-xs font-bold transition-colors ${
+                        paid ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      Encaissé maintenant
+                    </button>
+                  </div>
+                )}
+
+                {/* Collapsible optional sections */}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    aria-expanded={showOptions}
+                    onClick={() => setShowOptions((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Options & suppléments
+                    {optionsCount > 0 && (
+                      <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-sky-800">
+                        {optionsCount}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${showOptions ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={showDetails}
+                    onClick={() => setShowDetails((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Détails, remise & acompte
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${showDetails ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                </div>
+
+                {showOptions && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div>
                       <div className="mb-2 flex flex-wrap gap-2">
                         <input
                           type="search"
@@ -753,7 +926,7 @@ export function NewTicketModal({
                           onChange={(event) => setAddonQuery(event.target.value)}
                           placeholder="Rechercher une option…"
                           aria-label="Rechercher une option"
-                          className="min-w-[160px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-sky-600"
+                          className="min-w-[140px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-sky-600"
                         />
                         <select
                           value={addonCategory}
@@ -763,13 +936,20 @@ export function NewTicketModal({
                         >
                           <option value="all">Toutes catégories</option>
                           {addonCategories.map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
                           ))}
                         </select>
                       </div>
-                      <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                      <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                         {visibleAddons.map((service) => {
-                          const availability = evaluateServiceAvailability(service, vehicleType, equipments, includedServiceIds);
+                          const availability = evaluateServiceAvailability(
+                            service,
+                            vehicleType,
+                            equipments,
+                            includedServiceIds
+                          );
                           if (!availability.compatible) return null;
                           const priceInfo = resolveUnitPrice(service, vehicleType);
                           const checked = addonIds.includes(service.id);
@@ -777,12 +957,17 @@ export function NewTicketModal({
 
                           if (availability.includedInPackage) {
                             return (
-                              <div key={service.id} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2 text-xs">
+                              <div
+                                key={service.id}
+                                className="flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-1.5 text-xs"
+                              >
                                 <span className="flex items-center gap-2 font-medium text-emerald-900">
                                   <Check className="h-3.5 w-3.5" />
                                   {service.name}
                                 </span>
-                                <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[0.625rem] font-bold text-emerald-800">Inclus</span>
+                                <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[0.625rem] font-bold text-emerald-800">
+                                  Inclus
+                                </span>
                               </div>
                             );
                           }
@@ -798,7 +983,11 @@ export function NewTicketModal({
                                     : 'border-slate-100 bg-slate-50 opacity-65'
                               }`}
                             >
-                              <label className={`flex items-center justify-between gap-2 ${availability.selectable ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                              <label
+                                className={`flex items-center justify-between gap-2 ${
+                                  availability.selectable ? 'cursor-pointer' : 'cursor-not-allowed'
+                                }`}
+                              >
                                 <span className="flex min-w-0 items-center gap-2">
                                   <input
                                     type="checkbox"
@@ -807,10 +996,14 @@ export function NewTicketModal({
                                     onChange={() => toggleAddon(service.id)}
                                   />
                                   <span className="min-w-0">
-                                    <span className="block truncate font-semibold text-slate-900">{service.name}</span>
+                                    <span className="block truncate font-semibold text-slate-900">
+                                      {service.name}
+                                    </span>
                                     <span className="block text-[0.625rem] text-slate-500">
                                       {service.category}
-                                      {!availability.selectable && availability.reason ? ` · ${availability.reason}` : ''}
+                                      {!availability.selectable && availability.reason
+                                        ? ` · ${availability.reason}`
+                                        : ''}
                                     </span>
                                   </span>
                                 </span>
@@ -820,7 +1013,9 @@ export function NewTicketModal({
                               </label>
                               {checked && service.pricingMode === 'by_quantity' && (
                                 <div className="mt-2 flex items-center gap-2 pl-6">
-                                  <span className="text-[0.6875rem] text-slate-600">Quantité ({service.unitLabel || 'unité'}) :</span>
+                                  <span className="text-[0.6875rem] text-slate-600">
+                                    Quantité ({service.unitLabel || 'unité'}) :
+                                  </span>
                                   <input
                                     type="number"
                                     min={1}
@@ -829,7 +1024,10 @@ export function NewTicketModal({
                                     onChange={(event) =>
                                       setAddonQuantities((prev) => ({
                                         ...prev,
-                                        [service.id]: Math.max(1, Math.min(100, Math.round(Number(event.target.value) || 1))),
+                                        [service.id]: Math.max(
+                                          1,
+                                          Math.min(100, Math.round(Number(event.target.value) || 1))
+                                        ),
                                       }))
                                     }
                                     className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
@@ -838,7 +1036,9 @@ export function NewTicketModal({
                               )}
                               {checked && priceInfo.isOnQuote && (
                                 <div className="mt-2 flex items-center gap-2 pl-6">
-                                  <span className="text-[0.6875rem] font-semibold text-amber-800">Devis approuvé (FCFA) :</span>
+                                  <span className="text-[0.6875rem] font-semibold text-amber-800">
+                                    Devis (FCFA) :
+                                  </span>
                                   <input
                                     type="number"
                                     min={1}
@@ -862,8 +1062,10 @@ export function NewTicketModal({
 
                     {activeSupplements.length > 0 && (
                       <div>
-                        <p className="mb-2 text-xs font-semibold text-slate-700">Suppléments (avec accord du client)</p>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <p className="mb-1.5 text-[0.6875rem] font-semibold text-slate-600">
+                          Suppléments
+                        </p>
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                           {activeSupplements.map((sup) => {
                             const amount = resolveSupplementAmount(sup, vehicleType);
                             const checked = supplementIds.includes(sup.id);
@@ -871,7 +1073,9 @@ export function NewTicketModal({
                               <label
                                 key={sup.id}
                                 className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-                                  checked ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                                  checked
+                                    ? 'border-amber-400 bg-amber-50'
+                                    : 'border-slate-200 bg-white hover:bg-slate-50'
                                 }`}
                               >
                                 <span className="flex min-w-0 items-center gap-2">
@@ -880,7 +1084,9 @@ export function NewTicketModal({
                                     checked={checked}
                                     onChange={() => toggleSupplement(sup.id)}
                                   />
-                                  <span className="truncate font-semibold text-slate-900">{sup.name}</span>
+                                  <span className="truncate font-semibold text-slate-900">
+                                    {sup.name}
+                                  </span>
                                 </span>
                                 <span className="shrink-0 font-mono font-bold tabular-nums text-amber-900">
                                   +{formatFCFA(amount)}
@@ -894,214 +1100,137 @@ export function NewTicketModal({
                   </div>
                 )}
 
-                {/* STEP 4: Assignment & final summary */}
-                {step === 4 && (
-                  <div className="space-y-4">
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
-                          <Sparkles className="h-3.5 w-3.5 text-sky-700" />
-                          Récapitulatif détaillé ({calculation.estimatedMinutes} min)
-                        </span>
-                        <span className="font-mono font-bold text-slate-600">{normalizePlate(plateNumber)}</span>
-                      </div>
-                      <ul className="mt-2.5 space-y-1.5">
-                        {calculation.serviceItems
-                          .filter((item) => item.kind !== 'included_service')
-                          .map((item) => (
-                            <li key={item.id} className="flex items-center justify-between gap-2">
-                              <span className="truncate text-slate-700">
-                                {item.quantity > 1 ? `${item.quantity}× ` : ''}
-                                {item.name}
-                              </span>
-                              <span className="shrink-0 font-mono font-semibold tabular-nums text-slate-900">
-                                {formatFCFA(item.totalPrice)}
-                              </span>
-                            </li>
-                          ))}
-                      </ul>
-                      {calculation.discountAmount > 0 && (
-                        <div className="mt-2 flex justify-between text-indigo-700">
-                          <span>Remise</span>
-                          <span className="font-mono font-semibold">-{formatFCFA(calculation.discountAmount)}</span>
-                        </div>
-                      )}
-                      <div className="mt-2.5 flex items-baseline justify-between border-t border-slate-200 pt-2">
-                        <span className="font-bold uppercase tracking-wide text-slate-600">Net à payer</span>
-                        <span className="font-display text-xl font-extrabold tabular-nums text-slate-950">
-                          {formatFCFA(calculation.netTotal)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="text-xs font-semibold text-slate-700">
-                        Assigner une baie (optionnel)
+                {showDetails && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <label className="text-[0.6875rem] font-semibold text-slate-600">
+                        Marque
+                        <input
+                          type="text"
+                          value={brand}
+                          onChange={(event) => setBrand(event.target.value)}
+                          placeholder="Toyota"
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <label className="text-[0.6875rem] font-semibold text-slate-600">
+                        Modèle
+                        <input
+                          type="text"
+                          value={model}
+                          onChange={(event) => setModel(event.target.value)}
+                          placeholder="Rav4"
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <label className="text-[0.6875rem] font-semibold text-slate-600">
+                        Salissure
                         <select
-                          value={bayId}
-                          onChange={(event) => setBayId(event.target.value)}
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                          value={dirtLevel}
+                          onChange={(event) => setDirtLevel(event.target.value as VehicleDirtLevel)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
                         >
-                          <option value="">Mettre en file d’attente</option>
-                          {freeBays.map((bay) => (
-                            <option key={bay.id} value={bay.id}>{bay.name} (Libre)</option>
+                          {DIRT_LEVELS.map((lvl) => (
+                            <option key={lvl.value} value={lvl.value}>
+                              {lvl.label}
+                            </option>
                           ))}
                         </select>
                       </label>
-                      {canApplyDiscounts ? (
-                        <label className="text-xs font-semibold text-slate-700">
-                          Remise (FCFA, optionnel)
+                      <label className="text-[0.6875rem] font-semibold text-slate-600">
+                        Places
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={seatCount}
+                          onChange={(event) => setSeatCount(event.target.value)}
+                          placeholder="5"
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {canApplyDiscounts && (
+                        <label className="text-[0.6875rem] font-semibold text-slate-600">
+                          Remise commerciale (FCFA)
                           <input
                             type="number"
                             min={0}
-                            max={calculation.subtotal}
                             step={100}
                             value={discountAmount}
                             onChange={(event) => setDiscountAmount(event.target.value)}
                             placeholder="0"
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs"
                           />
                         </label>
-                      ) : (
-                        <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[0.6875rem] text-slate-500">
-                          <Lock className="h-3.5 w-3.5 shrink-0" />
-                          Remises non autorisées pour votre rôle.
-                        </div>
+                      )}
+                      {canCollectPayment && !paid && (
+                        <label className="text-[0.6875rem] font-semibold text-slate-600">
+                          Acompte versé (FCFA)
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={partialAmount}
+                            onChange={(event) => setPartialAmount(event.target.value)}
+                            placeholder="0"
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs"
+                          />
+                        </label>
                       )}
                     </div>
 
-                    {washers.length > 0 && (
-                      <div>
-                        <p className="mb-1.5 text-xs font-semibold text-slate-700">Laveur(s) assigné(s)</p>
-                        <div className="flex flex-wrap gap-2">
-                          {washers.map((washer) => {
-                            const selected = washerIds.includes(washer.id);
-                            return (
-                              <button
-                                key={washer.id}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() => toggleWasher(washer.id)}
-                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                                  selected
-                                    ? 'border-sky-600 bg-sky-700 text-white'
-                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                                }`}
-                              >
-                                {washer.fullName}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Note client / consignes (optionnel)
+                    <label className="block text-[0.6875rem] font-semibold text-slate-600">
+                      Notes atelier
                       <input
                         type="text"
                         value={notes}
                         onChange={(event) => setNotes(event.target.value)}
-                        placeholder="Ex. Bien nettoyer le coffre, sans parfum"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        placeholder="Ex. Insister sur les jantes, tapis très sales…"
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                       />
                     </label>
-
-                    {canCollectPayment ? (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-                          <input
-                            type="checkbox"
-                            checked={paid}
-                            onChange={(event) => setPaid(event.target.checked)}
-                            className="h-4 w-4 rounded border-slate-300 text-sky-700"
-                          />
-                          <span className="text-xs font-semibold text-slate-800">
-                            Encaissé en totalité ({formatFCFA(calculation.netTotal)})
-                          </span>
-                        </label>
-                        {!paid && (
-                          <label className="text-xs font-semibold text-slate-700">
-                            Acompte versé (reste : {formatFCFA(balanceDue)})
-                            <input
-                              type="number"
-                              min={0}
-                              max={calculation.netTotal}
-                              step={100}
-                              value={partialAmount}
-                              onChange={(event) => setPartialAmount(event.target.value)}
-                              placeholder="0"
-                              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
-                            />
-                            {partialAmount && toIntegerFcfa(Number(partialAmount)) >= calculation.netTotal && calculation.netTotal > 0 && (
-                              <span className="mt-0.5 block text-[0.625rem] font-medium text-emerald-700">
-                                Le ticket sera marqué encaissé en totalité.
-                              </span>
-                            )}
-                          </label>
-                        )}
-                      </div>
-                    ) : (
-                      <p className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                        <Lock className="h-3.5 w-3.5 shrink-0" />
-                        Votre rôle ne permet pas d’encaisser : le ticket sera créé en attente de paiement.
+                    {canCollectPayment && !paid && partialAmount && (
+                      <p className="text-[0.6875rem] font-semibold text-slate-600">
+                        Solde restant : <span className="font-mono text-slate-900">{formatFCFA(balanceDue)}</span>
                       </p>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
-                <div>
-                  <p className="text-[0.6875rem] text-slate-500">
-                    Total estimé ({formatDuration(calculation.estimatedMinutes)})
+              {/* Sticky Footer */}
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5 sm:px-6">
+                <div className="min-w-0">
+                  <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">
+                    Total net
                   </p>
-                  <p className="font-display text-xl font-extrabold tabular-nums text-slate-900">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-slate-950 leading-tight">
                     {formatFCFA(calculation.netTotal)}
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  {step > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => { setError(''); setStep((prev) => (prev - 1) as Step); }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" />
-                      Retour
-                    </button>
+                <button
+                  type="submit"
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors ${
+                    startingNow
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-sky-700 hover:bg-sky-800'
+                  }`}
+                >
+                  {startingNow ? (
+                    <>
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>Lancer en lavage</span>
+                    </>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      Annuler
-                    </button>
+                    <>
+                      <Clock className="h-4 w-4" />
+                      <span>Ajouter en attente</span>
+                    </>
                   )}
-
-                  {step < 4 ? (
-                    <button
-                      type="button"
-                      onClick={goNext}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-sky-800"
-                    >
-                      Suivant
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="submit"
-                      disabled={!calculation.ok || calculation.subtotal <= 0}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      Créer le ticket
-                    </button>
-                  )}
-                </div>
+                </button>
               </div>
             </form>
           </motion.div>

@@ -220,7 +220,7 @@ export function TicketReceipt({
           <div className="flex justify-between gap-2">
             <span className="text-slate-500">VÉHICULE</span>
             <span className="text-right">
-              {getVehicleLabel(ticket.vehicleType)}
+              {getVehicleLabel(ticket.vehicleType, station?.pricing?.vehicleCategories)}
               {vehicleMetaLabel ? ` (${vehicleMetaLabel})` : ''}
             </span>
           </div>
@@ -419,7 +419,7 @@ export function TicketReceipt({
             </div>
             <div>
               <p className="text-[0.625rem] font-semibold uppercase tracking-wider text-slate-400">Véhicule</p>
-              <p className="mt-0.5 font-semibold text-slate-900">{getVehicleLabel(ticket.vehicleType)}</p>
+              <p className="mt-0.5 font-semibold text-slate-900">{getVehicleLabel(ticket.vehicleType, station?.pricing?.vehicleCategories)}</p>
               <p className="text-[0.6875rem] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
             </div>
             <div>
@@ -676,7 +676,7 @@ export function TicketReceipt({
             <CarFront className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
             <div className="min-w-0">
               <p className="text-[0.625rem] font-medium text-slate-400">Véhicule</p>
-              <p className="truncate font-semibold text-slate-800">{getVehicleLabel(ticket.vehicleType)}</p>
+              <p className="truncate font-semibold text-slate-800">{getVehicleLabel(ticket.vehicleType, station?.pricing?.vehicleCategories)}</p>
               <p className="text-[0.625rem] text-slate-500">{getTicketStatusLabel(ticket.status)}</p>
             </div>
           </div>
