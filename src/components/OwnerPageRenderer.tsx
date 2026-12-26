@@ -448,7 +448,6 @@ const appActions = useAppActions();
             station={activeStation}
             tickets={stationTickets}
             inventory={stationInventory}
-            clients={stationClients}
             plan={plan}
             canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
             onUpdateStock={handleUpdateStock}
