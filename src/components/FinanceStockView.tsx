@@ -188,7 +188,7 @@ export function FinanceStockView({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
-            Caisse, stocks & fidélité
+            Finances & stocks
           </h1>
           <p className="text-sm text-slate-600">
             Ventilation par mode de paiement en Côte d’Ivoire (Wave, OM, MTN, Moov, Espèces)
