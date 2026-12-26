@@ -36,7 +36,8 @@
     "test:route-lazy": "tsx --test tests/route-lazy-loading.test.ts",
     "test:sync-conflict": "node --experimental-test-module-mocks --import tsx --test tests/sync-conflict-resolution.test.ts",
     "test:offline": "tsx --test tests/offline-resilience.test.ts",
-    "test:pwa": "tsx --test tests/pwa-resources.test.ts"
+    "test:pwa": "tsx --test tests/pwa-resources.test.ts",
+    "test:guide": "tsx --test tests/practical-guide.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.24",
