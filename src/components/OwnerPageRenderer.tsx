@@ -144,7 +144,7 @@ export function OwnerPageRenderer(props: OwnerPageRendererProps) {
     serverTicketsMode,
     subscriptionMessages,
   } = props;
-  const { handleOpenCash, handleCloseCash, handleAddExpense } = cashActions;
+  const { handleOpenCash, handleCloseCash, handleAddExpense, handleDeleteExpense } = cashActions;
   const {
     handleUpdateProfileSettings,
     handleUpdatePasswordSettings,
@@ -439,6 +439,7 @@ const appActions = useAppActions();
               onOpen={(id, input) => handleOpenCash(input.openingFloat, id, input.notes)}
               onClose={(id, sessionId, actual, notes) => handleCloseCash(sessionId, actual, notes, id)}
               onAddExpense={(id, input) => handleAddExpense(input, id)}
+              onDeleteExpense={handleDeleteExpense}
               onBack={() => setActiveTab('tickets')}
             />
         );
