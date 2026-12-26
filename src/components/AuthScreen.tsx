@@ -8,7 +8,6 @@ import {
   MailCheck,
   Database,
 } from 'lucide-react';
-import type { PlanId } from '../types';
 import { HERO_STATION_IMAGE, PLAN_LIST } from '../constants';
 import { formatFCFA } from '../utils/format';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -32,7 +31,7 @@ export interface RegisterPayload {
   phone: string;
   password: string;
   city: string;
-  requestedPlan: PlanId;
+  requestedPlan: 'free_trial';
 }
 
 export interface AuthResult {
@@ -72,7 +71,7 @@ export function AuthScreen({
   const [regPassword, setRegPassword] = useState('');
   const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
-  const [requestedPlan, setRequestedPlan] = useState<PlanId>(() =>
+  const [requestedPlan, setRequestedPlan] = useState<'free_trial'>(() =>
     routerHash ? getRequestedPlan(routerHash) : 'free_trial'
   );
 
@@ -449,34 +448,33 @@ export function AuthScreen({
               Trois plans simples en FCFA
             </h2>
             <p className="text-sm text-slate-600">
-              Commencez avec l’essai gratuit de 5 jours puis évoluez à votre rythme.
+              Commencez avec l’essai gratuit de 5 jours. Les autres offres ne sont pas disponibles à l’inscription.
             </p>
           </div>
           <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
             {PLAN_LIST.map((plan) => {
-              const isPro = plan.id === 'pro';
-              const isStarter = plan.id === 'starter';
+              const available = plan.id === 'free_trial';
               return (
                 <StaggerItem key={plan.id} className="flex">
                   <ElevatedCard
-                    variant={isPro ? 'obsidian' : isStarter ? 'sky' : 'default'}
-                    className="flex flex-col w-full rounded-3xl p-6 sm:p-7"
+                    interactive={available}
+                    className={`flex flex-col w-full rounded-3xl p-6 sm:p-7 ${available ? '' : 'grayscale opacity-80'}`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="font-display text-lg font-extrabold">{plan.name}</h3>
-                      {isPro && (
-                        <span className="text-xs font-semibold text-amber-300">Recommandé</span>
+                      <h3 className={`font-display text-lg font-extrabold ${available ? '' : 'text-slate-600 dark:text-slate-300'}`}>{plan.name}</h3>
+                      {!available && (
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Indisponible</span>
                       )}
                     </div>
-                    <p className={`mt-1 text-xs ${isPro ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <p className={`mt-1 text-xs ${available ? 'text-slate-500' : 'text-slate-600 dark:text-slate-400'}`}>
                       {plan.tagline}
                     </p>
                     <div className="mt-5 pb-5 border-b border-current/12">
-                      <span className="font-display text-3xl font-extrabold tabular-nums">
+                      <span className={`font-display text-3xl font-extrabold tabular-nums ${available ? '' : 'text-slate-600 dark:text-slate-300'}`}>
                         {plan.priceMonthly === 0 ? '0 FCFA' : formatFCFA(plan.priceMonthly)}
                       </span>
                       <span
-                        className={`ml-1.5 text-xs ${isPro ? 'text-slate-300' : 'text-slate-500'}`}
+                        className={`ml-1.5 text-xs ${available ? 'text-slate-500' : 'text-slate-600 dark:text-slate-400'}`}
                       >
                         {plan.priceMonthly === 0 ? '/ 5 jours' : '/ mois'}
                       </span>
@@ -486,10 +484,10 @@ export function AuthScreen({
                         <li key={feat} className="flex items-start gap-2.5 text-sm">
                           <Check
                             className={`h-4 w-4 shrink-0 mt-0.5 ${
-                              isPro ? 'text-amber-300' : 'text-sky-700'
+                              available ? 'text-sky-700' : 'text-slate-500 dark:text-slate-400'
                             }`}
                           />
-                          <span className={isPro ? 'text-slate-100' : 'text-slate-700'}>
+                          <span className={available ? 'text-slate-700' : 'text-slate-600 dark:text-slate-400'}>
                             {feat}
                           </span>
                         </li>
@@ -497,23 +495,24 @@ export function AuthScreen({
                     </ul>
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.02, y: -1 }}
-                      whileTap={{ scale: 0.965 }}
+                      disabled={!available}
+                      aria-label={available ? undefined : `${plan.name} : indisponible à l’inscription`}
+                      whileHover={available ? { scale: 1.02, y: -1 } : undefined}
+                      whileTap={available ? { scale: 0.965 } : undefined}
                       transition={MOTION_SPRING}
                       onClick={() => {
+                        if (plan.id !== 'free_trial') return;
                         setRequestedPlan(plan.id);
                         switchMode('register');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                       className={`mt-6 w-full min-h-[46px] rounded-xl px-4 py-3 text-sm font-bold ${
-                        isPro
-                          ? 'bg-white text-slate-900 shadow-lg hover:bg-slate-100'
-                          : isStarter
-                            ? 'btn-primary-elevated text-white'
-                            : 'btn-dark-elevated text-white'
+                        available
+                          ? 'btn-dark-elevated text-white'
+                          : 'cursor-not-allowed border border-slate-300 bg-slate-200 text-slate-600 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      Choisir {plan.name}
+                      {available ? `Choisir ${plan.name}` : 'Indisponible à l’inscription'}
                     </motion.button>
                   </ElevatedCard>
                 </StaggerItem>

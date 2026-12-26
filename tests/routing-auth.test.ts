@@ -63,7 +63,10 @@ test('publicRoutes: parses landing, auth, plan, and legal sections safely', () =
   assert.equal(isLandingRoute('#/landing'), true);
   assert.equal(getAuthRoute('#/login'), 'login');
   assert.equal(getAuthRoute('#/register?plan=pro'), 'register');
-  assert.equal(getRequestedPlan('#/register?plan=pro'), 'pro');
+  assert.equal(getRequestedPlan('#/register?plan=pro'), 'free_trial');
+  assert.equal(getRequestedPlan('#/register?plan=starter'), 'free_trial');
+  assert.equal(getRequestedPlan('#/register?plan=free_trial'), 'free_trial');
+  assert.equal(getRequestedPlan('#/register'), 'free_trial');
   assert.equal(getRequestedPlan('#/register?plan=enterprise'), 'free_trial');
   assert.equal(getLegalSection('#/confidentialite'), 'privacy');
   assert.equal(getLegalSection('#/legal?section=cgu'), 'cgu');

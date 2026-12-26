@@ -16,7 +16,6 @@ import {
 import { CI_CITIES_COMMUNES, PLAN_LIST } from '../constants';
 import { EmailAvatar } from './EmailAvatar';
 import { emailSchema } from '../lib/validation/schemas';
-import type { PlanId } from '../types';
 import type { AuthResult } from './AuthScreen';
 
 type Setter<T> = (value: T) => void;
@@ -209,8 +208,8 @@ export interface AuthRegisterFormProps {
   setRegPasswordConfirm: Setter<string>,
   showRegPassword: boolean,
   setShowRegPassword: Dispatch<SetStateAction<boolean>>,
-  requestedPlan: PlanId,
-  setRequestedPlan: Setter<PlanId>,
+  requestedPlan: 'free_trial',
+  setRequestedPlan: Setter<'free_trial'>,
   submitting: boolean,
   handleRegisterSubmit: (e: FormEvent) => Promise<void>
 }
@@ -376,26 +375,35 @@ export function AuthRegisterForm({
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Formule souhaitée
                       </label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Formule souhaitée" className="grid grid-cols-3 gap-2">
                         {PLAN_LIST.map((p) => {
+                          const available = p.id === 'free_trial';
                           const selected = requestedPlan === p.id;
                           return (
                             <button
                               key={p.id}
                               type="button"
-                              onClick={() => setRequestedPlan(p.id)}
+                              disabled={!available}
+                              aria-pressed={selected}
+                              aria-label={available ? p.name : `${p.name} : indisponible à l’inscription`}
+                              onClick={() => {
+                                if (p.id === 'free_trial') setRequestedPlan(p.id);
+                              }}
                               className={`rounded-xl border p-2.5 text-left transition-all min-h-[60px] ${
                                 selected
                                   ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-500/20'
-                                  : 'border-slate-200 bg-white hover:border-slate-300'
+                                  : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400'
                               }`}
                             >
-                              <p className="text-[0.6875rem] font-extrabold text-slate-900 truncate">
+                              <p className={`text-[0.6875rem] font-extrabold truncate ${available ? 'text-slate-900' : 'text-slate-500 dark:text-slate-400'}`}>
                                 {p.name.replace('Professionnel', 'Pro').replace('Essai Gratuit', 'Essai 5j')}
                               </p>
-                              <p className="mt-0.5 font-mono text-[0.625rem] font-bold text-sky-700 tabular-nums">
+                              <p className={`mt-0.5 font-mono text-[0.625rem] font-bold tabular-nums ${available ? 'text-sky-700' : 'text-slate-500 dark:text-slate-400'}`}>
                                 {p.priceMonthly === 0 ? '0 F' : `${(p.priceMonthly / 1000).toFixed(0)}k F`}
                               </p>
+                              {!available && (
+                                <p className="mt-0.5 text-[0.5625rem] font-semibold leading-tight">Indisponible</p>
+                              )}
                             </button>
                           );
                         })}
