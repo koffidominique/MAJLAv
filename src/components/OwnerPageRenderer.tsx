@@ -22,7 +22,6 @@ import {
   selectAuthProfile,
   selectPlanQuotas,
   selectStationBays,
-  selectStationCashSessions,
   selectStationClients,
   selectStationExpenses,
   selectStationInventory,
@@ -59,7 +58,6 @@ const TeamView = lazy(() => import('./TeamView').then((module) => ({ default: mo
 const FinanceStockView = lazy(() => import('./FinanceStockView').then((module) => ({ default: module.FinanceStockView })));
 const WasherAttendanceView = lazy(() => import('./WasherAttendanceView').then((module) => ({ default: module.WasherAttendanceView })));
 const WasherPerformanceView = lazy(() => import('./WasherPerformanceView').then((module) => ({ default: module.WasherPerformanceView })));
-const FinanceP1View = lazy(() => import('./FinanceP1View').then((module) => ({ default: module.FinanceP1View })));
 const PayrollView = lazy(() => import('./PayrollView').then((module) => ({ default: module.PayrollView })));
 const PricingCatalogView = lazy(() => import('./PricingCatalogView').then((module) => ({ default: module.PricingCatalogView })));
 const WavePaymentPanel = lazy(() => import('./WavePaymentPanel').then((module) => ({ default: module.WavePaymentPanel })));
@@ -215,7 +213,6 @@ const appActions = useAppActions();
   const stationClients = selectStationClients({ loyalty }, stationId);
   const stationTasks = selectStationTasks({ operations }, stationId);
   const stationExpenses = selectStationExpenses({ finance }, stationId);
-  const stationCashSessions = selectStationCashSessions({ finance }, stationId);
   const stationPayroll = selectStationPayroll({ finance }, stationId);
   const stationAttendances = selectStationAttendances({ finance }, stationId);
   const stationWasherPerformances = selectStationWasherPerformances({ finance }, stationId);
@@ -413,8 +410,6 @@ const appActions = useAppActions();
               stations={userStations}
               plan={plan}
               canManageStations={permissions.canManageStations}
-              canManagePricing={permissions.canManagePricing}
-              onUpdatePricing={(stationId, pricing) => handleUpdatePricing(pricing, stationId)}
               employees={db.users.filter((user) => user.ownerId === activeStation?.ownerId && (user.role === 'manager' || user.role === 'cashier'))}
               canEditPermissions={currentUser.role === 'owner' || currentUser.role === 'super_admin'}
               onUpdateEmployeePermissions={handleUpdateEmployeePermissions}
@@ -444,46 +439,26 @@ const appActions = useAppActions();
               onOpen={(id, input) => handleOpenCash(input.openingFloat, id, input.notes)}
               onClose={(id, sessionId, actual, notes) => handleCloseCash(sessionId, actual, notes, id)}
               onAddExpense={(id, input) => handleAddExpense(input, id)}
+              onDeleteExpense={handleDeleteExpense}
               onBack={() => setActiveTab('tickets')}
             />
         );
       case 'finance':
-        return (
-          <>
-          {activeStation && (
-            <FinanceP1View
-              station={activeStation}
-              tickets={stationTickets}
-              expenses={stationExpenses}
-              cashSessions={stationCashSessions}
-              payrollEntries={stationPayroll}
-              washers={stationWashers}
-              permissions={permissions}
-              onOpenCash={handleOpenCash}
-              onCloseCash={handleCloseCash}
-              onAddExpense={handleAddExpense}
-              onDeleteExpense={handleDeleteExpense}
-              onUpdatePricing={handleUpdatePricing}
-            />
-          )}
-          {activeStation && (
-            <FinanceStockView
-              station={activeStation}
-              tickets={stationTickets}
-              inventory={stationInventory}
-              clients={stationClients}
-              plan={plan}
-              canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
-              onUpdateStock={handleUpdateStock}
-              onAddStockItem={handleAddStockItem}
-              onUpdateStockItem={handleUpdateStockItem}
-              onRemoveStockItem={handleDeleteStockItem}
-              onMarkStockOrdered={handleMarkStockOrdered}
-              onUpgradeClick={openSubscription}
-              fireToast={fireToast}
-            />
-          )}
-          </>
+        return activeStation && (
+          <FinanceStockView
+            station={activeStation}
+            tickets={stationTickets}
+            inventory={stationInventory}
+            plan={plan}
+            canViewFinancials={permissions.canViewProfit || permissions.canCloseCash}
+            onUpdateStock={handleUpdateStock}
+            onAddStockItem={handleAddStockItem}
+            onUpdateStockItem={handleUpdateStockItem}
+            onRemoveStockItem={handleDeleteStockItem}
+            onMarkStockOrdered={handleMarkStockOrdered}
+            onUpgradeClick={openSubscription}
+            fireToast={fireToast}
+          />
         );
       case 'fleets':
         return activeStation && (

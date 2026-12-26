@@ -16,6 +16,7 @@ import { MOTION_SPRING } from './MotionPrimitives';
 import { getVisibleOwnerNavItems, OwnerNavigation } from './OwnerNavigation';
 import { PowerUpDock, loadPowerUpPrefs, savePowerUpPrefs } from './PowerUpDock';
 import { ThemeToggle } from './ThemeToggle';
+import { PracticalGuideButton } from './guide/PracticalGuideButton';
 import { SeasonalExperience } from '../features/seasonal-experience/components/SeasonalExperience';
 import { DEFAULT_APP_NAME, getAccentPalette, resolveStationBranding } from '../lib/branding';
 import { useEffect, useState } from 'react';
@@ -186,6 +187,11 @@ export function OwnerLayout({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <PracticalGuideButton
+              guideId={activeTab}
+              compact
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
+            />
             <button
               type="button"
               onClick={() => setScannerOpen(true)}

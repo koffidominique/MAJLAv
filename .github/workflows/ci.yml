@@ -35,6 +35,7 @@ jobs:
       - run: npm run test:fleet
       - run: npm run test:mapper
       - run: npm run test:routing
+      - run: npm run test:guide
       - run: npm run test:pwa
       - run: npm run test:cash:postgres
       - run: npm run test:financial:postgres

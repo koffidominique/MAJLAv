@@ -24,6 +24,7 @@ import { SuperAdminAccessCenter } from './superadmin/AccessCenter';
 import { GlobalCatalogManager } from './superadmin/GlobalCatalogManager';
 import { Badge, Panel, SUPPORT_STATUS_LABELS } from './superadmin/ui';
 import { SeasonalCampaignManager } from '../features/seasonal-experience/SeasonalCampaignManager';
+import { PracticalGuideButton } from './guide/PracticalGuideButton';
 
 export type SuperAdminTab = 'dashboard' | 'clients' | 'payments' | 'support' | 'audit' | 'access' | 'password' | 'seasonal' | 'catalog';
 
@@ -131,7 +132,10 @@ export function SuperAdminWorkspace(props: SuperAdminWorkspaceProps) {
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">{currentPage?.label ?? 'Espace Webmaster'}</h1>
           <p className="mt-1 text-sm text-slate-500">{pageDescriptions[tab]}</p>
         </div>
-        {currentUser && <Badge tone="violet">{currentUser.fullName} · Webmaster</Badge>}
+        <div className="flex items-center gap-2">
+          <PracticalGuideButton guideId={`webmaster-${tab}`} />
+          {currentUser && <Badge tone="violet">{currentUser.fullName} · Webmaster</Badge>}
+        </div>
       </header>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[235px_minmax(0,1fr)] lg:items-start">

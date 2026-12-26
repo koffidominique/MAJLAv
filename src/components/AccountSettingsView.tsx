@@ -7,7 +7,6 @@ import {
   KeyRound,
   Lock,
   Palette,
-  Tags,
   Plus,
   Save,
   Settings2,
@@ -15,7 +14,7 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
-import type { ManagerPermissions, PlanDefinition, Station, StationBranding, StationPricing, UserAccount } from '../types';
+import type { ManagerPermissions, PlanDefinition, Station, StationBranding, UserAccount } from '../types';
 import { TeamPermissionsPanel } from './settings/TeamPermissionsPanel';
 import { CI_CITIES_COMMUNES } from '../constants';
 import { resolveStationBranding } from '../lib/branding';
@@ -23,7 +22,6 @@ import { passwordChangeSchema, profileSchema, stationSchema } from '../lib/valid
 import { EmailAvatar } from './EmailAvatar';
 import { BrandingSettingsTab } from './settings/BrandingSettingsTab';
 import { CustomerExperienceTab } from './settings/CustomerExperienceTab';
-import { PricingCatalogView } from './PricingCatalogView';
 
 export interface StationSettingsInput {
   name: string;
@@ -43,7 +41,7 @@ export interface SettingsResult {
   cancelled?: boolean;
 }
 
-type SettingsTab = 'branding' | 'customer_xp' | 'services' | 'stations' | 'profile' | 'team_permissions';
+type SettingsTab = 'branding' | 'customer_xp' | 'stations' | 'profile' | 'team_permissions';
 
 interface Props {
   user: UserAccount;
@@ -52,8 +50,6 @@ interface Props {
   canManageStations?: boolean;
   employees?: UserAccount[];
   canEditPermissions?: boolean;
-  canManagePricing?: boolean;
-  onUpdatePricing?: (stationId: string, pricing: StationPricing) => void;
   onUpdateEmployeePermissions?: (employeeId: string, permissions: ManagerPermissions) => Promise<void> | void;
   onUpdateProfile: (input: { fullName: string; phone: string; city: string }) => Promise<SettingsResult> | SettingsResult;
   onUpdatePassword: (password: string) => Promise<SettingsResult>;
@@ -96,8 +92,6 @@ export function AccountSettingsView({
   canManageStations = true,
   employees = [],
   canEditPermissions = false,
-  canManagePricing = false,
-  onUpdatePricing,
   onUpdateEmployeePermissions = () => undefined,
   onUpdateProfile,
   onUpdatePassword,
@@ -249,12 +243,11 @@ export function AccountSettingsView({
   const allTabs: Array<{ id: SettingsTab; label: string; icon: typeof Palette }> = [
     { id: 'branding', label: 'Identité & App', icon: Palette },
     { id: 'customer_xp', label: 'Expérience client', icon: Sparkles },
-    { id: 'services', label: 'Prestations & tarifs', icon: Tags },
     { id: 'stations', label: 'Mes stations', icon: Building2 },
     { id: 'profile', label: 'Profil & Sécurité', icon: UserRound },
     { id: 'team_permissions', label: 'Permissions équipe', icon: ShieldCheck },
   ];
-  const tabs = allTabs.filter((tab) => tab.id !== 'services' || (canManagePricing && Boolean(onUpdatePricing)));
+  const tabs = allTabs;
 
   return (
     <div className="space-y-6">
@@ -266,7 +259,7 @@ export function AccountSettingsView({
           </p>
         </div>
 
-        {stations.length > 1 && (activeSubTab === 'branding' || activeSubTab === 'customer_xp' || activeSubTab === 'services' || activeSubTab === 'team_permissions') && (
+        {stations.length > 1 && (activeSubTab === 'branding' || activeSubTab === 'customer_xp' || activeSubTab === 'team_permissions') && (
           <select
             value={selectedId}
             onChange={(event) => {
@@ -379,20 +372,6 @@ export function AccountSettingsView({
         ) : (
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
             <p className="text-sm font-semibold text-slate-700">Créez d’abord une station pour configurer les reçus et WhatsApp.</p>
-          </div>
-        )
-      )}
-
-      {activeSubTab === 'services' && canManagePricing && onUpdatePricing && (
-        selectedStation ? (
-          <PricingCatalogView
-            station={selectedStation}
-            permissions={{ canManagePricing }}
-            onUpdatePricing={(pricing) => onUpdatePricing(selectedStation.id, pricing)}
-          />
-        ) : (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
-            <p className="text-sm font-semibold text-slate-700">Créez d’abord une station pour définir vos prestations et tarifs.</p>
           </div>
         )
       )}
