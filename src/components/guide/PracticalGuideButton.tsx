@@ -6,12 +6,14 @@ interface PracticalGuideButtonProps {
   guideId: GuideId;
   className?: string;
   label?: string;
+  compact?: boolean;
 }
 
 export function PracticalGuideButton({
   guideId,
   className,
   label = 'Guide',
+  compact = false,
 }: PracticalGuideButtonProps) {
   const guide = getPracticalGuide(guideId);
   const [open, setOpen] = useState(false);
@@ -59,7 +61,7 @@ export function PracticalGuideButton({
         className={className ?? 'inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600'}
       >
         <BookOpen className="h-4 w-4 shrink-0" />
-        <span>{label}</span>
+        <span className={compact ? 'sr-only' : undefined}>{label}</span>
       </button>
 
       <dialog
