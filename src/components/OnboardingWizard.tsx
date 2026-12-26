@@ -17,6 +17,7 @@ import { CI_CITIES_COMMUNES, PLANS, CASH_ONLY_PAYMENTS } from '../constants';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { MOTION_EASE } from './MotionPrimitives';
 import { StationStep, BaysStep, TeamStep, PaymentStep } from './OnboardingSteps';
+import { PracticalGuideButton } from './guide/PracticalGuideButton';
 import { onboardingSchema, stationSchema, washerSchema, withCiPhoneFallback } from '../lib/validation/schemas';
 
 export interface OnboardingSubmission {
@@ -286,6 +287,7 @@ export function OnboardingWizard({ user, onComplete, onLogout }: Props) {
             </p>
           </div>
         </div>
+        <PracticalGuideButton guideId="onboarding" />
         <button
           type="button"
           onClick={onLogout}
